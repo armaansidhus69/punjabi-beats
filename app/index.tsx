@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react';
+import { Image } from 'expo-image';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { router } from 'expo-router';
+import { fetchHome, searchSongs, type SearchSection, type Song } from '../src/api/saavn';
+import { OptionsSheet } from '../src/components/OptionsSheet';
+import { usePlayer } from '../src/store/player';
+import { useScale } from '../src/theme/layout';
+import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
+
+const RELAX_QUERIES = ['punjabi lofi chill', 'soft punjabi songs', 'acoustic punjabi'];
+
+const NOSTALGIA = [
+  { label: '00s Bollywood Romance', query: '2000s bollywood romance' },
+  { label: '90s Bollywood Dance', query: '90s bollywood dance' },
+  { label: 'Retro Disco', query: 'retro disco hits' },
+];
+
+/** "[PUNJABI_HITS]" → "Punjabi Hits" */
+function prettyLabel(l: string): string {
+  return l.replace(/[[\]]/g, '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+}
+
+function MoodCard({ k }: { k: number }) {
+  const playSong = usePlayer((s) => s.playSong);
+  const [songs, setSongs] = useState<Song[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const tries = [...RELAX_QUERIES];
+    (async function next() {
+      while (alive && tries.length) {
+        const q = tries.shift()!;
+        try {
+          const res = await searchSongs(q, 12);
+          if (alive && res.length) { setSongs(res); return; }
+        } catch { /* try next seed */ }
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
+  const start = () => { if (songs.length) playSong(songs[0], songs, 'Mood for You'); };
+  return (
+    <Pressable
+      onPress={start}
+      style={({ pressed }) => [
+        { width: 235 * k, height: 313 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E', justifyContent: 'flex-end', padding: 18 * k },
+        pressed && { opacity: 0.85 },
+      ]}
+    >
+      {songs[0]?.artwork ? <Image source={{ uri: songs[0].artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} /> : null}
+      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.85)']} style={StyleSheet.absoluteFill} />
+      <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.8)' }}>Mood for You</Text>
+      <Text style={{ fontFamily: FONT_BOLD, fontSize: 30 * k, color: '#FFFFFF', marginTop: 2 * k }}>Relax</Text>
+      <Text numberOfLines={2} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.8)', marginTop: 4 * k }}>
+        Easy, soothing Punjabi beats to slow things down.
+      </Text>
+    </Pressable>
+  );
+}
+
+function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[]; from: string; k: number; onOptions: (s: Song) => void }) {
+  const playSong = usePlayer((s) => s.playSong);
+  return (
+    <Pressable
+      onPress={() => playSong(song, queue, from)}
+      onLongPress={() => onOptions(song)}
+      delayLongPress={280}
+      style={({ pressed }) => [{ width: 163 * k }, pressed && { opacity: 0.8 }]}
+    >
+      <View style={{ width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E' }}>
+        {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
+      </View>
+      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF', marginTop: 8 * k }}>{song.title}</Text>
+      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
+    </Pressable>
+  );
+}
+
+function Row({ label, songs, k, onOptions }: { label: string; songs: Song[]; k: number; onOptions: (s: Song) => void }) {
+  return (
+    <View style={{ marginBottom: 28 * k }}>
+      <Text style={{ fontFamily: FONT_SEMI, fontSize: 20 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginBottom: 12 * k }}>{label}</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 13 * k, paddingHorizontal: 20 * k }}>
+        {songs.map((song) => (
+          <Cover key={song.id} song={song} queue={songs} from={label} k={k} onOptions={onOptions} />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
+export default function Home() {
+  const [sections, setSections] = useState<SearchSection[]>([]);
+  const [nostalgia, setNostalgia] = useState<SearchSection[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Song | null>(null);
+  const k = useScale();
+
+  const load = () => {
+    setLoading(true);
+    fetchHome()
+      .then(setSections)
+      .catch(() => setSections([]))
+      .finally(() => setLoading(false));
+  };
+  useEffect(load, []);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.allSettled(NOSTALGIA.map((n) => searchSongs(n.query, 8))).then((rs) => {
+      if (!alive) return;
+      setNostalgia(
+        rs.map((r, i) => (r.status === 'fulfilled' && r.value.length ? { label: NOSTALGIA[i].label, songs: r.value } : null)).filter(Boolean) as SearchSection[],
+      );
+    });
+    return () => { alive = false; };
+  }, []);
+
+  return (
+    <ScrollView
+      style={s.scroll}
+      contentContainerStyle={{ paddingBottom: 170 * k, paddingTop: 8 * k }}
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor="#FFFFFF" />}
+    >
+      <View style={[s.topBar, { paddingHorizontal: 20 * k }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
+          <Image source={require('../assets/icon.png')} style={{ width: 32 * k, height: 32 * k, borderRadius: 8 * k }} />
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFFFFF' }}>Punjabi Beats</Text>
+        </View>
+        <Pressable
+          onPress={() => router.push('/settings')}
+          style={({ pressed }) => [{ width: 47 * k, height: 47 * k, borderRadius: 47 * k / 2, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
+        >
+          <Svg width={22 * k} height={22 * k} viewBox="0 0 24 24">
+            <Circle cx="12" cy="8" r="4" stroke="#FFFFFF" strokeWidth={1.8} fill="none" />
+            <Path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="#FFFFFF" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+          </Svg>
+        </Pressable>
+      </View>
+
+      <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 12 * k, marginBottom: 18 * k }}>Home</Text>
+
+      <View style={{ paddingHorizontal: 20 * k, marginBottom: 28 * k }}>
+        <MoodCard k={k} />
+      </View>
+
+      {nostalgia.map((sec) => (
+        <Row key={sec.label} label={sec.label} songs={sec.songs} k={k} onOptions={setSelected} />
+      ))}
+
+      {loading && sections.length === 0 ? (
+        <ActivityIndicator color="#FFFFFF" style={{ marginTop: 40 }} />
+      ) : sections.length === 0 ? (
+        <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', paddingHorizontal: 20 * k }}>Couldn't load music. Pull down to retry.</Text>
+      ) : (
+        sections.map((sec) => <Row key={sec.label} label={prettyLabel(sec.label)} songs={sec.songs} k={k} onOptions={setSelected} />)
+      )}
+
+      <OptionsSheet song={selected} onClose={() => setSelected(null)} />
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: '#000000' },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+});

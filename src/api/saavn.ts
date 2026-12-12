@@ -1,0 +1,155 @@
+/**
+ * JioSaavn catalogue + streams via the public saavn.dev-format API — the same
+ * primary source chain the Android app uses (StreamResolver: source-first).
+ * Audius is the fallback stream host when a Saavn URL fails.
+ * saavn.dev itself no longer resolves; we use format-compatible mirrors and
+ * fail over automatically.
+ */
+
+const BASES = [
+  'https://jiosavan-api-with-playlist.vercel.app/api',
+  'https://saavnx.vercel.app/api',
+];
+let activeBase: string | null = null;
+
+async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const bases = activeBase ? [activeBase, ...BASES.filter((b) => b !== activeBase)] : BASES;
+  let lastErr: unknown = null;
+  for (const base of bases) {
+    try {
+      const res = await fetch(base + path, { signal });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = (await res.json()) as T;
+      activeBase = base;
+      return json;
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      lastErr = e;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('ALL_MIRRORS_DOWN');
+}
+
+export interface Song {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number; // seconds
+  artwork: string; // 500x500
+  streamUrl: string; // 320kbps mp3
+}
+
+export interface SearchSection {
+  label: string;
+  songs: Song[];
+}
+
+interface RawMedia {
+  quality?: string;
+  url?: string;
+  link?: string;
+}
+interface RawSong {
+  id: string;
+  name: string;
+  album?: { name?: string } | null;
+  duration?: string | number;
+  image?: RawMedia[];
+  downloadUrl?: RawMedia[];
+  artists?: { primary?: { name?: string }[] };
+  primaryArtists?: string | { name?: string }[];
+}
+
+function media(list: RawMedia[] | undefined, suffix: string): string {
+  if (!list?.length) return '';
+  const sorted = [...list].sort((a, b) => (parseInt(b.quality || '0', 10) || 0) - (parseInt(a.quality || '0', 10) || 0));
+  const any = sorted[0];
+  return (any?.url || any?.link || '').replace('50x50', suffix).replace('150x150', suffix);
+}
+
+function mapSong(r: RawSong): Song {
+  let artist = 'UNKNOWN';
+  const prim = r.artists?.primary;
+  if (prim?.length && prim[0]?.name) artist = prim.map((a) => a?.name).filter(Boolean).join(', ');
+  else if (typeof r.primaryArtists === 'string') artist = r.primaryArtists;
+  else if (Array.isArray(r.primaryArtists) && r.primaryArtists[0]?.name) artist = r.primaryArtists.map((a) => a?.name).join(', ');
+  return {
+    id: r.id,
+    title: r.name || 'SYSTEM_IDLE',
+    artist,
+    album: r.album?.name || '',
+    duration: parseInt(String(r.duration ?? '0'), 10) || 0,
+    artwork: media(r.image, '500x500'),
+    streamUrl: media(r.downloadUrl, '320kbps'),
+  };
+}
+
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json() as Promise<T>;
+}
+
+export async function searchSongs(query: string, limit = 20, signal?: AbortSignal): Promise<Song[]> {
+  const json = await apiGet<{ data?: { results?: RawSong[] } }>(
+    `/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,
+    signal,
+  );
+  return (json.data?.results || []).map(mapSong).filter((s) => s.streamUrl);
+}
+
+/** Home feed: parallel seed-query sections, mirrors the Android HomeViewModel. */
+export async function fetchHome(signal?: AbortSignal): Promise<SearchSection[]> {
+  const seeds: [string, string][] = [
+    ['[PUNJABI_HITS]', 'punjabi hits'],
+    ['[DILJIT]', 'diljit dosanjh'],
+    ['[AP_DHILLON]', 'ap dhillon'],
+    ['[KARAN_AUJLA]', 'karan aujla'],
+    ['[CHARTBUSTERS]', 'punjabi top songs'],
+  ];
+  const settled = await Promise.allSettled(seeds.map(([, q]) => searchSongs(q, 10, signal)));
+  return settled
+    .map((r, i) => (r.status === 'fulfilled' && r.value.length ? { label: seeds[i][0], songs: r.value } : null))
+    .filter(Boolean) as SearchSection[];
+}
+
+/** Explore moods — each card is a themed search (mirrors the YT Music moods grid). */
+export const MOODS: { label: string; query: string; color: string }[] = [
+  { label: 'Chill', query: 'punjabi lofi chill', color: '#7BA3E8' },
+  { label: 'Energize', query: 'punjabi pump up songs', color: '#C8B84A' },
+  { label: 'Feel good', query: 'happy punjabi songs', color: '#63C88A' },
+  { label: 'Focus', query: 'lofi study beats', color: '#8A8F98' },
+  { label: 'Party', query: 'bollywood party dance', color: '#9B59D0' },
+  { label: 'Romance', query: 'punjabi romantic songs', color: '#C0392B' },
+  { label: 'Sad', query: 'sad punjabi songs', color: '#5D6470' },
+  { label: 'Workout', query: 'gym workout punjabi mix', color: '#B0722E' },
+  { label: 'Sleep', query: 'sleep soft instrumental', color: '#6E5BB8' },
+  { label: 'Throwback', query: '90s bollywood hits', color: '#2E86C1' },
+];
+
+/** Plain (unsynced) lyrics from Saavn, synced lyrics from LRCLIB. */
+export async function fetchLyrics(song: Song): Promise<{ synced: string | null; plain: string | null }> {
+  try {
+    const lr = await getJson<{ syncedLyrics?: string | null; plainLyrics?: string | null }>(
+      `https://lrclib.net/api/get?track_name=${encodeURIComponent(song.title)}&artist_name=${encodeURIComponent(song.artist)}`,
+    );
+    if (lr.syncedLyrics || lr.plainLyrics) return { synced: lr.syncedLyrics || null, plain: lr.plainLyrics || null };
+  } catch { /* fall through */ }
+  return { synced: null, plain: null };
+}
+
+/** Audius fallback stream for a title/artist when the Saavn URL fails. */
+export async function audiusFallback(song: Song): Promise<string | null> {
+  try {
+    const hosts = ['https://discoveryprovider.audius.co', 'https://audius-discovery-1.altego.net'];
+    for (const host of hosts) {
+      const res = await fetch(`${host}/v1/tracks/search?query=${encodeURIComponent(song.title + ' ' + song.artist)}&app_name=PunjabiBeats`);
+      if (!res.ok) continue;
+      const json = (await res.json()) as { data?: { id: string }[] };
+      const id = json.data?.[0]?.id;
+      if (id) return `${host}/v1/tracks/${id}/stream?app_name=PunjabiBeats`;
+    }
+  } catch { /* ignore */ }
+  return null;
+}

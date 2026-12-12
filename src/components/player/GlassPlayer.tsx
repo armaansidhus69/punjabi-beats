@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { router } from 'expo-router';
+import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
+import { usePlayer } from '../../store/player';
+import { fetchLyrics } from '../../api/saavn';
+import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Background } from './Background';
+import { Artwork } from './Artwork';
+import { useCoverBrightness } from './useCoverBrightness';
+import { useCoverTint } from './useCoverTint';
+import { PillBox } from './Pill';
+import { TrackInfo } from './TrackInfo';
+import { ProgressBar, ProgressTimes } from './ProgressBar';
+import { Controls } from './Controls';
+import { VolumeBar } from './VolumeBar';
+import { BottomActions } from './BottomActions';
+import { QueueView } from './QueueView';
+import { OptionsSheet } from '../OptionsSheet';
+import { AudioOutputSheet } from '../AudioOutputSheet';
+
+/**
+ * Liquid Glass player — layout per 393×873 dp spec.
+ * All controls absolutely anchored by y-center, scaled to the live screen.
+ */
+export function GlassPlayer() {
+  const current = usePlayer((s) => s.current);
+  const playing = usePlayer((s) => s.playing);
+  const position = usePlayer((s) => s.position);
+  const duration = usePlayer((s) => s.duration);
+  const from = usePlayer((s) => s.from);
+  const volume = usePlayer((s) => s.volume);
+  const setVolume = usePlayer((s) => s.setVolume);
+  const toggle = usePlayer((s) => s.toggle);
+  const next = usePlayer((s) => s.next);
+  const prev = usePlayer((s) => s.prev);
+  const seek = usePlayer((s) => s.seek);
+  const setExpanded = usePlayer((s) => s.setExpanded);
+  const queue = usePlayer((s) => s.queue);
+  const queueIndex = usePlayer((s) => s.index);
+  const jumpTo = usePlayer((s) => s.jumpTo);
+  const autoplay = usePlayer((s) => s.autoplay);
+  const setAutoplay = usePlayer((s) => s.setAutoplay);
+  const shuffle = usePlayer((s) => s.shuffle);
+  const repeat = usePlayer((s) => s.repeat);
+  const toggleShuffle = usePlayer((s) => s.toggleShuffle);
+  const cycleRepeat = usePlayer((s) => s.cycleRepeat);
+  const moveQueue = usePlayer((s) => s.moveQueue);
+
+  const bright = useCoverBrightness(current?.artwork);
+  const tint = useCoverTint(current?.artwork);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [audioOpen, setAudioOpen] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+
+  // Desktop web: centred 9:20 frame that fits the window. Phones fill the full (dvh) screen.
+  const { width: winW, height: winH } = useWindowDimensions();
+  const framed = Platform.OS === 'web' && winW >= 600;
+  const H = framed ? Math.min(winH, (winW * 20) / 9) : winH;
+  const W = framed ? (H * 9) / 20 : winW;
+  const S = Math.min(W / 358, H / 795);
+  const pad = 30 * (W / 358);
+
+  useEffect(() => {
+    if (!current) return;
+    setLines([]);
+    fetchLyrics(current).then(({ synced }) => { if (synced) setLines(parseLrc(synced)); }).catch(() => {});
+  }, [current?.id]);
+
+  if (!current) return null;
+
+  const lyricIdx = activeLineIndex(lines, position);
+  const activeLyric = lyricIdx >= 0 ? lines[lyricIdx].text : null;
+
+  /** anchor by centre: pct = fraction of player height (0–1), h = element height in base px */
+  const A = (pct: number, h: number) => ({ top: pct * H - (h * S) / 2 });
+
+  return (
+    <View style={[framed ? { position: 'absolute', left: (winW - W) / 2, top: (winH - H) / 2, width: W, height: H, borderRadius: 28 } : StyleSheet.absoluteFill, { overflow: 'hidden' }]} onStartShouldSetResponder={() => false}>
+      {/* L1+L2 */}
+      <Background uri={current.artwork} bright={bright} />
+      {/* L3 — clean artwork, 3:4, gradient-masked fog */}
+      {!queueOpen && <Artwork uri={current.artwork} width={W} height={H * 0.6} />}
+      {/* dark gradient under text + controls: transparent 40% → black 30% at 60% → black 45% at bottom */}
+      <LinearGradient
+        colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.45)']}
+        locations={[0.4, 0.6, 1]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+      {/* top gradient: black 30% → transparent over 100px, behind handle + caption */}
+      <LinearGradient
+        colors={['rgba(0,0,0,0.3)', 'rgba(0,0,0,0)']}
+        locations={[0, 1]}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 100 }}
+        pointerEvents="none"
+      />
+
+      {/* L4 — controls */}
+      {/* drag handle y=49 */}
+      <View style={[{ position: 'absolute', alignSelf: 'center', width: 42 * S, height: 5 * S, borderRadius: 3 * S, backgroundColor: 'rgba(255,255,255,0.55)' }, A(0.056, 5)]} />
+      <Pressable style={[StyleSheet.absoluteFill, { zIndex: 1 }]} onPress={() => setExpanded(false)} />
+
+      {/* controls layer — above background/gradient/fade; box-none so empty space still collapses */}
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 10 }]}>
+      {/* caption y=67 */}
+      {!queueOpen && <Text style={[{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: FONT_SEMI, fontSize: 12 * S, color: 'rgba(255,255,255,0.85)' }, A(0.077, 15)]}>
+        Playing from {from}
+      </Text>}
+
+      {queueOpen ? (
+        <QueueView
+          W={W}
+          H={H}
+          S={W / 393}
+          pad={33 * (W / 393)}
+          current={current}
+          queue={queue}
+          index={queueIndex}
+          autoplay={autoplay}
+          shuffle={shuffle}
+          repeat={repeat}
+          playing={playing}
+          position={position}
+          duration={duration}
+          volume={volume}
+          activeLyric={activeLyric}
+          onAutoplay={() => setAutoplay(!autoplay)}
+          onShuffle={toggleShuffle}
+          onRepeat={cycleRepeat}
+          onJump={jumpTo}
+          onMove={moveQueue}
+          onMore={() => setOptionsOpen(true)}
+          onAddToPlaylist={() => setOptionsOpen(true)}
+          onToggle={toggle}
+          onPrev={prev}
+          onNext={next}
+          onSeek={seek}
+          onVolume={setVolume}
+          onClose={() => setQueueOpen(false)}
+        />
+      ) : (
+        <>
+          {/* Best Part pill y=389 */}
+          <PillBox radius={18 * S} style={[{ position: 'absolute', left: W / 2 - (113 / 2) * S, width: 113 * S, height: 36 * S }, A(0.445, 36)]}>
+            <Pressable onPress={() => seek(duration * 0.32)} style={StyleSheet.absoluteFill} />
+            <Text style={{ fontFamily: FONT_MED, fontSize: 15 * S, color: '#fff' }}>♫ Best Part</Text>
+          </PillBox>
+
+          {/* title 49% / artist 52% / ⋯ centred between */}
+          <TrackInfo
+            title={current.title}
+            artist={current.artist}
+            onMore={() => setOptionsOpen(true)}
+            scale={S}
+            pad={pad}
+            titleTop={A(0.49, 26).top}
+            artistTop={A(0.52, 26).top}
+            moreTop={A(0.505, 36).top}
+          />
+
+          {/* lyric line y=519 */}
+          <Pressable onPress={() => router.push('/lyrics')} style={[{ position: 'absolute', left: pad, right: pad }, A(0.595, 24)]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * S }}>
+              <Text style={{ fontFamily: FONT, fontSize: 17 * S, color: 'rgba(255,255,255,0.85)' }}>♫</Text>
+              <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_MED, fontSize: 17 * S, color: 'rgba(255,255,255,0.75)' }}>
+                {activeLyric || (queue.length ? `${queue.length} tracks in queue` : 'Instrumental')}
+              </Text>
+              <Text style={{ fontFamily: FONT, fontSize: 18 * S, color: 'rgba(255,255,255,0.5)' }}>›</Text>
+            </View>
+          </Pressable>
+
+          {/* progress bar 63% */}
+          <View style={[{ position: 'absolute', left: pad, right: pad }, A(0.63, 30)]}>
+            <ProgressBar position={position} duration={duration} onSeek={seek} scale={S} />
+          </View>
+          {/* times 65% */}
+          <View style={[{ position: 'absolute', left: pad, right: pad }, A(0.65, 16)]}>
+            <ProgressTimes position={position} duration={duration} scale={S} />
+          </View>
+
+          {/* transport y=641 */}
+          <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.735, 52)]}>
+            <Controls playing={playing} canPrev={queue.length > 1} onPrev={prev} onToggle={toggle} onNext={next} scale={S} width={W} />
+          </View>
+
+          {/* volume y=722 */}
+          <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.83, 26)]}>
+            <VolumeBar volume={volume} onVolume={setVolume} scale={S} />
+          </View>
+
+          {/* bottom actions y=770 */}
+          <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.88, 30)]}>
+            <BottomActions onLyrics={() => router.push('/lyrics')} onOutput={() => setAudioOpen(true)} onQueue={() => setQueueOpen(true)} queueActive={false} scale={S} width={W} bright={bright} />
+          </View>
+
+          {/* device name y=821 */}
+          <Text style={[{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: FONT_MED, fontSize: 12 * S, color: 'rgba(255,255,255,0.5)' }, A(0.94, 15)]}>
+            This device
+          </Text>
+        </>
+      )}
+
+      </View>
+
+      <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={W} height={H} tint={tint} />
+      <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
+    </View>
+  );
+}
+

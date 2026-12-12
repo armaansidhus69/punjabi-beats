@@ -1,0 +1,277 @@
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import * as Haptics from 'expo-haptics';
+import { audiusFallback, searchSongs, type Song } from '../api/saavn';
+import { useLibrary } from './library';
+import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
+
+export type RepeatMode = 'off' | 'all' | 'one';
+
+/**
+ * Global playback engine — one AudioPlayer for the whole app (mirrors the
+ * Android app's single Media3 ExoPlayer + PlayerViewModel pattern).
+ */
+
+interface PlayerState {
+  current: Song | null;
+  queue: Song[];
+  index: number;
+  playing: boolean;
+  position: number; // seconds
+  duration: number;
+  buffering: boolean;
+  error: string | null;
+  expanded: boolean; // full player deck open
+  from: string; // "Search" | "Home" | … for the deck caption
+  autoplay: boolean; // AutoDJ — endless queue from related artists
+  volume: number; // 0..1
+  shuffle: boolean; // upcoming songs are shuffled (persisted)
+  repeat: RepeatMode; // off → all → one (persisted)
+  preShuffle: Song[]; // queue order before shuffle was turned on
+}
+
+interface PlayerActions {
+  playSong: (song: Song, queue?: Song[], from?: string) => void;
+  toggle: () => void;
+  next: () => void;
+  prev: () => void;
+  seek: (seconds: number) => void;
+  setExpanded: (v: boolean) => void;
+  toggleLike: (song: Song) => void;
+  isLiked: (id: string) => boolean;
+  insertNext: (song: Song) => void;
+  appendQueue: (song: Song) => void;
+  jumpTo: (index: number) => void;
+  /** Reorder the queue only — the playing track keeps playing; index follows it. */
+  moveQueue: (from: number, to: number) => void;
+  setAutoplay: (v: boolean) => void;
+  setVolume: (v: number) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  onEnded: () => void;
+}
+
+let player: AudioPlayer | null = null;
+
+function ensurePlayer(uri: string): AudioPlayer {
+  if (!player) {
+    player = createAudioPlayer({ uri });
+    player.volume = usePlayer.getState().volume;
+    player.addListener('playbackStatusUpdate', (s) => {
+      const st = usePlayer.getState();
+      if (st.current === null) return;
+      usePlayer.setState({
+        position: s.currentTime ?? 0,
+        duration: s.duration ?? 0,
+        buffering: Boolean(s.isBuffering),
+      });
+      if (s.didJustFinish) usePlayer.getState().onEnded();
+    });
+    return player;
+  }
+  if (uri) {
+    player.replace({ uri });
+  }
+  return player;
+}
+
+function load(song: Song, url: string) {
+  const p = ensurePlayer(url);
+  p.play();
+}
+
+export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get) => ({
+  current: null,
+  queue: [],
+  index: -1,
+  playing: false,
+  position: 0,
+  duration: 0,
+  buffering: false,
+  error: null,
+  expanded: false,
+  from: 'Home',
+  autoplay: true,
+  volume: 1,
+  shuffle: false,
+  repeat: 'off',
+  preShuffle: [],
+
+  playSong: (song, queue, from) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    let q = queue && queue.length ? queue : [song];
+    const index = Math.max(0, q.findIndex((s) => s.id === song.id));
+    let preShuffle: Song[] = [];
+    if (get().shuffle) {
+      preShuffle = q;
+      q = shuffleUpcoming(q, index);
+    }
+    set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
+    useLibrary.getState().pushRecent(song);
+    load(song, song.streamUrl);
+
+    // Sanity-check the stream shortly after start; fall back to Audius on failure.
+    setTimeout(() => {
+      const st = get();
+      if (st.current?.id === song.id && st.position < 0.3 && st.buffering) {
+        audiusFallback(song).then((alt) => {
+          if (alt && get().current?.id === song.id) load(song, alt);
+        });
+      }
+    }, 4000);
+  },
+
+  toggle: () => {
+    if (!player) return;
+    if (get().playing) {
+      player.pause();
+      set({ playing: false });
+    } else {
+      player.play();
+      set({ playing: true, error: null });
+    }
+  },
+
+  onEnded: () => {
+    if (get().repeat === 'one') {
+      player?.seekTo(0);
+      player?.play();
+      set({ position: 0, playing: true });
+      return;
+    }
+    get().next();
+  },
+
+  next: () => {
+    const { queue, index, autoplay, repeat } = get();
+    if (queue.length === 0) return;
+    const nextIndex = index + 1;
+    if (nextIndex < queue.length) {
+      const song = queue[nextIndex];
+      set({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
+      load(song, song.streamUrl);
+      return;
+    }
+    if (repeat === 'all') {
+      const song = queue[0];
+      set({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
+      load(song, song.streamUrl);
+      return;
+    }
+    if (!autoplay) {
+      // Repeat off: stop after the last song.
+      player?.pause();
+      set({ playing: false });
+      return;
+    }
+    // AutoDJ: queue ran dry — extend with tracks related to the last song.
+    const seed = queue[queue.length - 1];
+    searchSongs(seed.artist || seed.title, 10)
+      .then((related) => {
+        const st = get();
+        const fresh = related.filter((r) => !st.queue.some((q) => q.id === r.id)).slice(0, 8);
+        if (!fresh.length) { get().next(); return; } // nothing new — loop
+        const q2 = [...st.queue, ...fresh];
+        const song = q2[st.index + 1];
+        set({ queue: q2, current: song, index: st.index + 1, playing: true, position: 0, duration: song.duration, error: null });
+        useLibrary.getState().pushRecent(song);
+        load(song, song.streamUrl);
+      })
+      .catch(() => {
+        const { queue: q } = get();
+        const song = q[0];
+        set({ current: song, index: 0, playing: true, position: 0, duration: song.duration });
+        load(song, song.streamUrl);
+      });
+  },
+
+  insertNext: (song) => {
+    const { queue, index } = get();
+    if (queue.some((q) => q.id === song.id)) return;
+    const q2 = [...queue.slice(0, index + 1), song, ...queue.slice(index + 1)];
+    set({ queue: q2 });
+  },
+
+  appendQueue: (song) => {
+    const { queue } = get();
+    if (queue.some((q) => q.id === song.id)) return;
+    set({ queue: [...queue, song] });
+  },
+
+  jumpTo: (index) => {
+    const { queue } = get();
+    const song = queue[index];
+    if (!song) return;
+    set({ current: song, index, playing: true, position: 0, duration: song.duration, error: null });
+    useLibrary.getState().pushRecent(song);
+    load(song, song.streamUrl);
+  },
+
+  moveQueue: (from, to) => {
+    const { queue, index } = get();
+    if (from === to || from < 0 || to < 0 || from >= queue.length || to >= queue.length) return;
+    const q = [...queue];
+    const [moved] = q.splice(from, 1);
+    q.splice(to, 0, moved);
+    let idx = index;
+    if (index === from) idx = to;
+    else if (from < index && to >= index) idx = index - 1;
+    else if (from > index && to <= index) idx = index + 1;
+    set({ queue: q, index: idx });
+  },
+
+  setAutoplay: (v) => set({ autoplay: v }),
+
+  setVolume: (v) => {
+    if (player) player.volume = Math.max(0, Math.min(1, v));
+    set({ volume: Math.max(0, Math.min(1, v)) });
+  },
+
+  toggleShuffle: () => {
+    const { shuffle, queue, index, preShuffle } = get();
+    if (!shuffle) {
+      set({ shuffle: true, preShuffle: queue, queue: shuffleUpcoming(queue, index) });
+    } else {
+      set({ shuffle: false, preShuffle: [], queue: unshuffleUpcoming(queue, index, preShuffle) });
+    }
+  },
+
+  cycleRepeat: () => {
+    const next = { off: 'all', all: 'one', one: 'off' } as const;
+    set({ repeat: next[get().repeat] });
+  },
+
+  prev: () => {
+    const { queue, index, position } = get();
+    if (position > 5) {
+      get().seek(0);
+      return;
+    }
+    if (queue.length === 0) return;
+    const prevIndex = (index - 1 + queue.length) % queue.length;
+    const song = queue[prevIndex];
+    set({ current: song, index: prevIndex, playing: true, position: 0, duration: song.duration, error: null });
+    load(song, song.streamUrl);
+  },
+
+  seek: (seconds) => {
+    if (!player) return;
+    player.seekTo(seconds);
+    set({ position: seconds });
+  },
+
+  setExpanded: (v) => set({ expanded: v }),
+
+  toggleLike: (song) => {
+    // wired to library store via subscription in library.ts
+    useLibrary.getState().toggleLike(song);
+  },
+
+  isLiked: (id) => useLibrary.getState().likes.some((s) => s.id === id),
+}), {
+  name: 'pb-player',
+  storage: createJSONStorage(() => AsyncStorage),
+  partialize: (s) => ({ shuffle: s.shuffle, repeat: s.repeat }),
+}));

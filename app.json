@@ -1,13 +1,14 @@
 {
   "expo": {
-    "name": "punjabi-beats-react",
+    "name": "Punjabi Beats",
     "slug": "punjabi-beats-react",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "backgroundColor": "#050805"
     },
     "android": {
       "adaptiveIcon": {
@@ -16,10 +17,30 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "backgroundColor": "#050805",
+      "intentFilters": [
+        {
+          "action": [
+            "android.intent.action.MAIN"
+          ],
+          "category": [
+            "android.intent.category.LEANBACK_LAUNCHER",
+            "android.intent.category.LAUNCHER"
+          ],
+          "data": {}
+        }
+      ],
+      "screenOrientation": "landscape"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "scheme": "punjabibeats",
+    "backgroundColor": "#050805",
+    "plugins": [
+      "expo-router"
+    ]
   }
 }
