@@ -27,6 +27,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/react": "~19.3.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
@@ -40,7 +41,8 @@
     "desktop": "electron electron/main.js",
     "desktop:build": "electron-builder",
     "export": "expo export --platform web",
-    "desktop:pack": "npm run export && electron-builder --dir"
+    "desktop:pack": "npm run export && electron-builder --dir",
+    "test:e2e": "playwright test"
   },
   "private": true,
   "build": {

@@ -25,6 +25,7 @@ import { parseLrc, activeLineIndex, type Line } from '../api/lrc';
  */
 export function PlayerDeck() {
   const current = usePlayer((s) => s.current);
+  const expanded = usePlayer((s) => s.expanded);
   const playing = usePlayer((s) => s.playing);
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
@@ -77,7 +78,7 @@ export function PlayerDeck() {
   };
 
   return (
-    <Modal visible animationType="slide" statusBarTranslucent onRequestClose={() => setExpanded(false)}>
+    <Modal visible={expanded} animationType="slide" statusBarTranslucent onRequestClose={() => setExpanded(false)}>
       <View style={[s.root, { backgroundColor: skin.bg }]}>
         {!glass && <CrtOverlay />}
 
