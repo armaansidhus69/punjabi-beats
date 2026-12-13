@@ -9,14 +9,12 @@ import { MiniPlayer } from '../src/components/MiniPlayer';
 import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
 import { useState } from 'react';
-import { useUi } from '../src/store/ui';
 import { G } from '../src/theme/glass';
 
 function Chrome({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
-  const mode = useUi((s) => s.mode);
   return (
-    <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: mode === 'glass' ? G.bg : C.bg }]}>
+    <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: G.bg }]}>
       <View style={s.screen}>{children}</View>
       <MiniPlayer />
       <NavDock />

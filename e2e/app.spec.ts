@@ -112,19 +112,25 @@ test('all screens open and respond at the phone viewport', async ({ page }) => {
   expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
 });
 
-test('mini player opens above the dock and Settings persist', async ({ page }) => {
+test('mini player opens above the dock, AutoDJ persists and BitChord migrates to Glass', async ({ page }) => {
+  // A previously saved BitChord preference must come back as Glass.
+  await page.addInitScript(() => {
+    localStorage.setItem('pb-ui', JSON.stringify({ state: { mode: 'bitchord' }, version: 0 }));
+  });
   await page.goto('/settings');
   await expect(page.getByText('Settings', { exact: true }).first()).toBeVisible();
 
-  await page.getByTestId('settings-style-bitchord').click();
+  // The Glass/BitChord switch is gone.
+  await expect(page.getByText('Player style', { exact: true })).toHaveCount(0);
+  await expect(page.getByTestId('settings-style-bitchord')).toHaveCount(0);
+
   await page.getByTestId('settings-autodj-toggle').click();
   await page.reload();
-  await expect(page.getByTestId('settings-style-bitchord')).toBeVisible();
   const persisted = await page.evaluate(() => ({
     ui: JSON.parse(localStorage.getItem('pb-ui') || '{}'),
     player: JSON.parse(localStorage.getItem('pb-player') || '{}'),
   }));
-  expect(persisted.ui.state?.mode).toBe('bitchord');
+  expect(persisted.ui.state?.mode).toBe('glass');
   expect(persisted.player.state?.autoplay).toBe(false);
 
   await page.goto('/');
@@ -136,26 +142,12 @@ test('mini player opens above the dock and Settings persist', async ({ page }) =
   expect(box).not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-
-  await page.goto('/settings');
-  await page.getByTestId('settings-style-glass').click();
-  await page.goto('/');
-  await page.getByText('Test Song', { exact: true }).first().click();
-  await expect(mini).toBeVisible();
   await screenshot(page, 'mini-glass');
 
-  await page.goto('/settings');
-  await page.getByTestId('settings-style-bitchord').click();
-  await page.goto('/');
-  await page.getByText('Test Song', { exact: true }).first().click();
-  await expect(mini).toBeVisible();
-  await screenshot(page, 'mini-bitchord');
-
   await page.getByTestId('mini-player-open').click();
-  await expect(page.getByTestId('bitchord-full-player')).toBeVisible();
-  await page.getByTestId('bitchord-seek-10').evaluate((el) => (el as HTMLElement).click());
-  await expect(page.getByText(/01:30|1:30/)).toBeVisible();
-  await page.getByText('[\\/]', { exact: true }).click();
+  await expect(page.getByTestId('glass-full-player')).toBeVisible();
+  await screenshot(page, 'full-player');
+
   const progressWidth = await page.getByTestId('mini-player-progress-fill').evaluate((el) =>
     el.getBoundingClientRect().width,
   );
@@ -163,7 +155,4 @@ test('mini player opens above the dock and Settings persist', async ({ page }) =
 
   await page.getByTestId('mini-player-toggle').click();
   await expect(page.getByTestId('mini-player-toggle')).toBeVisible();
-  await page.getByTestId('mini-player-open').click();
-  await expect(page.getByText('[BITCHORD_DECK_v2]', { exact: true })).toBeVisible();
-  await screenshot(page, 'full-player');
 });

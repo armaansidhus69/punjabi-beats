@@ -6,17 +6,20 @@ export type UiMode = 'bitchord' | 'glass';
 
 interface UiState {
   mode: UiMode;
-  setMode: (m: UiMode) => void;
-  toggleMode: () => void;
 }
 
+/** Glass is the only skin. Saved BitChord preferences migrate to Glass. */
 export const useUi = create<UiState>()(
   persist(
-    (set, get) => ({
-      mode: 'bitchord',
-      setMode: (mode) => set({ mode }),
-      toggleMode: () => set({ mode: get().mode === 'bitchord' ? 'glass' : 'bitchord' }),
-    }),
-    { name: 'pb-ui', storage: createJSONStorage(() => AsyncStorage) },
+    () => ({ mode: 'glass' as UiMode }),
+    {
+      name: 'pb-ui',
+      version: 1,
+      storage: createJSONStorage(() => AsyncStorage),
+      migrate: () => ({ mode: 'glass' as UiMode }),
+      onRehydrateStorage: () => (state) => {
+        if (state && state.mode !== 'glass') useUi.setState({ mode: 'glass' });
+      },
+    },
   ),
 );

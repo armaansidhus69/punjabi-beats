@@ -44,3 +44,6 @@ yarn-error.*
 *.apk
 *.aab
 *.log
+
+# playwright artifacts
+e2e/test-results/

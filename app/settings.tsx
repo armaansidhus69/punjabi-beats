@@ -2,12 +2,11 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { C, F } from '../src/theme/tokens';
 import { useLibrary } from '../src/store/library';
 import { usePlayer } from '../src/store/player';
-import { useUi } from '../src/store/ui';
 
 const STATS = [
   ['ENGINE', 'EXPO_AUDIO'],
   ['SOURCE', 'SAAVN_DEV + AUDIUS'],
-  ['UI', 'BITCHORD_V2'],
+  ['UI', 'LIQUID_GLASS'],
   ['PLATFORM', typeof navigator !== 'undefined' ? 'WEB/NATIVE' : 'NATIVE'],
 ];
 
@@ -17,37 +16,11 @@ export default function Settings() {
   const current = usePlayer((s) => s.current);
   const autoplay = usePlayer((s) => s.autoplay);
   const setAutoplay = usePlayer((s) => s.setAutoplay);
-  const mode = useUi((s) => s.mode);
-  const setMode = useUi((s) => s.setMode);
-
   return (
     <ScrollView style={s.scroll} contentContainerStyle={s.content}>
       <Text style={s.eyebrow}>PUNJABI BEATS  /  LISTEN YOUR WAY</Text>
       <Text style={s.title}>Settings</Text>
       <Text style={s.subtitle}>Playback and appearance preferences</Text>
-
-      <Text style={s.sectionTitle}>Appearance</Text>
-      <View style={s.card}>
-        <Text style={s.cardLabel}>Player style</Text>
-        <View style={s.segmentRow}>
-          {(['glass', 'bitchord'] as const).map((value) => {
-            const selected = mode === value;
-            return (
-              <Pressable
-                key={value}
-                testID={`settings-style-${value}`}
-                onPress={() => setMode(value)}
-                style={[s.segment, selected && s.segmentSelected]}
-              >
-                <Text style={[s.segmentIcon]}>{value === 'glass' ? '◇' : '▦'}</Text>
-                <Text style={[s.segmentText, selected && s.segmentTextSelected]}>
-                  {value === 'glass' ? 'Glass' : 'BitChord'}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
 
       <Text style={s.sectionTitle}>Playback</Text>
       <View style={s.card}>
@@ -105,12 +78,6 @@ const s = StyleSheet.create({
   card: { backgroundColor: C.bgPanel, borderWidth: 1, borderColor: 'rgba(0,255,102,0.20)', borderRadius: 16, padding: 14 },
   cardLabel: { fontFamily: F.mono, fontSize: 14, fontWeight: '700', color: C.text },
   cardDescription: { fontFamily: F.mono, fontSize: 11, color: C.muted, marginTop: 4, lineHeight: 16 },
-  segmentRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  segment: { flex: 1, height: 70, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', backgroundColor: '#101510', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  segmentSelected: { borderColor: C.green, backgroundColor: 'rgba(0,255,102,0.10)' },
-  segmentIcon: { fontFamily: F.mono, fontSize: 20, color: C.green },
-  segmentText: { fontFamily: F.mono, fontSize: 12, color: C.muted },
-  segmentTextSelected: { color: C.green, fontWeight: '700' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   toggleCopy: { flex: 1 },
   switch: { width: 48, height: 28, borderRadius: 14, backgroundColor: '#30363A', padding: 3, justifyContent: 'center' },

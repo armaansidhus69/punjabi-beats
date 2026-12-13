@@ -6,7 +6,6 @@ import { C, F, fmtTime } from '../theme/tokens';
 import { G } from '../theme/glass';
 import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
-import { useUi } from '../store/ui';
 import { CrtOverlay } from './CrtOverlay';
 import { VUMeter } from './VUMeter';
 import { AsciiArt } from './AsciiArt';
@@ -47,8 +46,6 @@ export function PlayerDeck() {
   const volume = usePlayer((s) => s.volume);
   const setVolume = usePlayer((s) => s.setVolume);
   const jumpTo = usePlayer((s) => s.jumpTo);
-  const mode = useUi((s) => s.mode);
-  const toggleMode = useUi((s) => s.toggleMode);
   const skin = useSkin();
   const glass = skin.isGlass;
 
@@ -92,9 +89,7 @@ export function PlayerDeck() {
                 <Text style={[s.hbtn, { color: C.green }]}>{'[\\/]'}</Text>
               </Pressable>
               <Text style={s.headerText}>[BITCHORD_DECK_v2]</Text>
-              <Pressable hitSlop={10} onPress={toggleMode}>
-                <Text style={[s.hbtn, { color: C.amber }]}>[EQ*]</Text>
-              </Pressable>
+              <Text style={[s.hbtn, { color: C.amber }]}>[EQ*]</Text>
             </View>
 
             <View style={s.terminal}>
