@@ -35,7 +35,7 @@ export default function Search() {
   }, [query]);
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 170 * k }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }} keyboardShouldPersistTaps="handled">
       <Text style={{ fontFamily: FONT_SEMI, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 16 * k }}>Search</Text>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, height: 44 * k, borderRadius: 999, backgroundColor: '#1C1C1E', paddingHorizontal: 14 * k }}>

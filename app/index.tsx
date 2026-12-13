@@ -121,7 +121,7 @@ export default function Home() {
   return (
     <ScrollView
       style={s.scroll}
-      contentContainerStyle={{ paddingBottom: 170 * k, paddingTop: 8 * k }}
+      contentContainerStyle={{ paddingBottom: 224 * k, paddingTop: 8 * k }}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor="#FFFFFF" />}
     >
       <View style={[s.topBar, { paddingHorizontal: 20 * k }]}>

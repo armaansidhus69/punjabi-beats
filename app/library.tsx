@@ -20,7 +20,7 @@ export default function Library() {
   const k = useScale();
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 170 * k }}>
+    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }}>
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 18 * k }}>Library</Text>
 
       <Section title={`Liked songs (${likes.length})`} k={k}>
