@@ -273,5 +273,5 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 }), {
   name: 'pb-player',
   storage: createJSONStorage(() => AsyncStorage),
-  partialize: (s) => ({ shuffle: s.shuffle, repeat: s.repeat }),
+  partialize: (s) => ({ shuffle: s.shuffle, repeat: s.repeat, autoplay: s.autoplay, volume: s.volume }),
 }));

@@ -1,6 +1,8 @@
 import { makeSkin, type Skin } from '../theme/glass';
+import { useUi } from '../store/ui';
 
-/** Liquid Glass is the only UI skin. */
+/** Build the active player/UI skin from the persisted UI preference. */
 export function useSkin(): Skin {
-  return makeSkin(true);
+  const mode = useUi((s) => s.mode);
+  return makeSkin(mode === 'glass');
 }
