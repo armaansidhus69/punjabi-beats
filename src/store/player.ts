@@ -55,6 +55,7 @@ interface PlayerActions {
 }
 
 let player: AudioPlayer | null = null;
+let progressTimer: ReturnType<typeof setInterval> | null = null;
 
 function ensurePlayer(uri: string): AudioPlayer {
   if (!player) {
@@ -63,13 +64,40 @@ function ensurePlayer(uri: string): AudioPlayer {
     player.addListener('playbackStatusUpdate', (s) => {
       const st = usePlayer.getState();
       if (st.current === null) return;
+      const statusDuration = Number(s.duration);
+      const duration = statusDuration > 0
+        ? statusDuration
+        : (st.current.duration > 0 ? st.current.duration : st.duration);
+      const statusPosition = Number(s.currentTime);
+      const position = Number.isFinite(statusPosition) ? statusPosition : st.position;
       usePlayer.setState({
-        position: s.currentTime ?? 0,
-        duration: s.duration ?? 0,
+        position,
+        duration,
         buffering: Boolean(s.isBuffering),
+        playing: typeof s.playing === 'boolean' ? s.playing : st.playing,
+        error: typeof s.error === 'string' && s.error ? s.error : null,
       });
       if (s.didJustFinish) usePlayer.getState().onEnded();
     });
+    if (Platform.OS === 'web' && progressTimer === null) {
+      progressTimer = setInterval(() => {
+        if (!player) return;
+        const st = usePlayer.getState();
+        if (!st.current) return;
+        const pollPosition = Number(player.currentTime);
+        const pollDuration = Number(player.duration);
+        const duration = pollDuration > 0
+          ? pollDuration
+          : (st.current.duration > 0 ? st.current.duration : st.duration);
+        usePlayer.setState({
+          position: Number.isFinite(pollPosition) ? pollPosition : st.position,
+          duration,
+          playing: typeof (player as AudioPlayer & { paused?: boolean }).paused === 'boolean'
+            ? !(player as AudioPlayer & { paused: boolean }).paused
+            : st.playing,
+        });
+      }, 500);
+    }
     return player;
   }
   if (uri) {

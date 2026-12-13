@@ -79,7 +79,7 @@ export function PlayerDeck() {
 
   return (
     <Modal visible={expanded} animationType="slide" statusBarTranslucent onRequestClose={() => setExpanded(false)}>
-      <View style={[s.root, { backgroundColor: skin.bg }]}>
+      <View style={[s.root, { backgroundColor: skin.bg }]} testID={glass ? 'glass-full-player' : 'bitchord-full-player'}>
         {!glass && <CrtOverlay />}
 
         {glass ? (
@@ -121,7 +121,7 @@ export function PlayerDeck() {
               </View>
               <View style={s.seekRow}>
                 {Array.from({ length: 20 }, (_, i) => (
-                  <Pressable key={i} style={s.seg} onPress={() => seek((duration * i) / 20)} />
+                  <Pressable key={i} testID={`bitchord-seek-${i}`} style={s.seg} onPress={() => seek((duration * i) / 20)} />
                 ))}
               </View>
             </View>

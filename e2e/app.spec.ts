@@ -137,6 +137,30 @@ test('mini player opens above the dock and Settings persist', async ({ page }) =
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
 
+  await page.goto('/settings');
+  await page.getByTestId('settings-style-glass').click();
+  await page.goto('/');
+  await page.getByText('Test Song', { exact: true }).first().click();
+  await expect(mini).toBeVisible();
+  await screenshot(page, 'mini-glass');
+
+  await page.goto('/settings');
+  await page.getByTestId('settings-style-bitchord').click();
+  await page.goto('/');
+  await page.getByText('Test Song', { exact: true }).first().click();
+  await expect(mini).toBeVisible();
+  await screenshot(page, 'mini-bitchord');
+
+  await page.getByTestId('mini-player-open').click();
+  await expect(page.getByTestId('bitchord-full-player')).toBeVisible();
+  await page.getByTestId('bitchord-seek-10').evaluate((el) => (el as HTMLElement).click());
+  await expect(page.getByText(/01:30|1:30/)).toBeVisible();
+  await page.getByText('[\\/]', { exact: true }).click();
+  const progressWidth = await page.getByTestId('mini-player-progress-fill').evaluate((el) =>
+    el.getBoundingClientRect().width,
+  );
+  expect(progressWidth).toBeGreaterThan(0);
+
   await page.getByTestId('mini-player-toggle').click();
   await expect(page.getByTestId('mini-player-toggle')).toBeVisible();
   await page.getByTestId('mini-player-open').click();

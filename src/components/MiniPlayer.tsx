@@ -1,10 +1,13 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { C, F, tv } from '../theme/tokens';
 import { G } from '../theme/glass';
 import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
 import { SpecRim } from './GlassBackdrop';
+import { useCoverTint } from './player/useCoverTint';
 
 /** Floating mini player bar — terminal strip or frosted glass capsule. */
 export function MiniPlayer() {
@@ -15,13 +18,27 @@ export function MiniPlayer() {
   const toggle = usePlayer((s) => s.toggle);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const skin = useSkin();
+  const coverTint = useCoverTint(current?.artwork);
 
   if (!current) return null;
 
   return (
     <View style={s.wrap} testID="mini-player">
       <Pressable style={[skin.isGlass ? g.bar : s.bar]} onPress={() => setExpanded(true)} testID="mini-player-open">
-        {skin.isGlass && <SpecRim radius={16} />}
+        {skin.isGlass && (
+          <>
+            {current.artwork ? (
+              <Image source={{ uri: current.artwork }} style={g.coverBackdrop} contentFit="cover" transition={150} />
+            ) : null}
+            <BlurView intensity={38} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={[coverTint ? `${coverTint}` : 'rgba(42,52,68,0.78)', 'rgba(10,12,18,0.88)']}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+            <SpecRim radius={16} />
+          </>
+        )}
         {current.artwork ? <Image source={{ uri: current.artwork }} style={s.art} contentFit="cover" /> : <View style={[s.art, { backgroundColor: '#000' }]} />}
         <View style={s.meta}>
           <Text numberOfLines={1} style={[skin.isGlass ? g.title : s.title]}>{'> '}{current.title}</Text>
@@ -31,7 +48,7 @@ export function MiniPlayer() {
           <Text style={skin.isGlass ? g.btn : s.btnText}>{playing ? 'Ⅱ' : '▶'}</Text>
         </Pressable>
         <View style={s.progressTrack} testID="mini-player-progress">
-          <View style={[s.progressFill, { width: `${duration > 0 ? Math.min(100, Math.max(0, position / duration * 100)) : 0}%`, backgroundColor: skin.isGlass ? G.accent : C.green }]} />
+          <View testID="mini-player-progress-fill" style={[s.progressFill, { width: `${duration > 0 ? Math.min(100, Math.max(0, position / duration * 100)) : 0}%`, backgroundColor: skin.isGlass ? '#FFFFFF' : C.green }]} />
         </View>
       </Pressable>
     </View>
@@ -69,6 +86,7 @@ const s = StyleSheet.create({
 });
 
 const g = StyleSheet.create({
+  coverBackdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.42 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
