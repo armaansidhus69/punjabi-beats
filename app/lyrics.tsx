@@ -4,7 +4,6 @@ import { C, F, fmtTime } from '../src/theme/tokens';
 import { fetchLyrics } from '../src/api/saavn';
 import { parseLrc, type Line } from '../src/api/lrc';
 import { usePlayer } from '../src/store/player';
-import { Tag } from '../src/components/BitPanel';
 
 export default function Lyrics() {
   const current = usePlayer((s) => s.current);
@@ -45,7 +44,7 @@ export default function Lyrics() {
     <View style={s.root}>
       <View style={s.header}>
         <Text style={s.title}>{current ? `> ${current.title}` : '> NO_TRACK'}</Text>
-        <Tag text={playing ? '[KARAOKE_LIVE]' : '[STANDBY]'} color={playing ? C.green : C.amber} />
+        <Text style={lyricsTag(playing ? C.green : C.amber)}>{playing ? '[KARAOKE_LIVE]' : '[STANDBY]'}</Text>
       </View>
 
       {loading ? (
@@ -75,6 +74,8 @@ export default function Lyrics() {
     </View>
   );
 }
+
+const lyricsTag = (color: string) => ({ fontFamily: F.mono, fontSize: 10, color, letterSpacing: 1 });
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg, padding: 16 },

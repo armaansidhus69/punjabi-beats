@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { C, F } from '../theme/tokens';
 
 const LINES = [
-  'PUNJABI_BEATS_OS v2.0 — BITCHORD BIOS',
+  'PUNJABI_BEATS_OS v2.0 — GLASS BIOS',
   '> mem_check 640K … OK',
   '> audio_daemon … ONLINE',
   '> saavn_link … CONNECTED',
