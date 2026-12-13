@@ -16,6 +16,8 @@ export function MiniPlayer() {
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
   const toggle = usePlayer((s) => s.toggle);
+  const isLiked = usePlayer((s) => (s.current ? s.isLiked(s.current.id) : false));
+  const toggleLike = usePlayer((s) => s.toggleLike);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const skin = useSkin();
   const coverTint = useCoverTint(current?.artwork);
@@ -44,6 +46,14 @@ export function MiniPlayer() {
           <Text numberOfLines={1} style={[skin.isGlass ? g.title : s.title]}>{'> '}{current.title}</Text>
           <Text numberOfLines={1} style={[skin.isGlass ? g.sub : s.sub]}>{current.artist}</Text>
         </View>
+        <Pressable
+          hitSlop={12}
+          onPress={(event) => { event.stopPropagation(); toggleLike(current); }}
+          style={s.btn}
+          testID="mini-player-heart"
+        >
+          <Text style={[skin.isGlass ? g.btn : s.btnText, { color: isLiked ? '#FF375F' : '#8E8E93' }]}>{isLiked ? '♥' : '♡'}</Text>
+        </Pressable>
         <Pressable hitSlop={12} onPress={(event) => { event.stopPropagation(); toggle(); }} style={s.btn} testID="mini-player-toggle">
           <Text style={skin.isGlass ? g.btn : s.btnText}>{playing ? 'Ⅱ' : '▶'}</Text>
         </Pressable>

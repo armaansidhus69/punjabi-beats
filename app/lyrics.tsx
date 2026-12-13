@@ -4,6 +4,7 @@ import { C, F, fmtTime } from '../src/theme/tokens';
 import { fetchLyrics } from '../src/api/saavn';
 import { parseLrc, type Line } from '../src/api/lrc';
 import { usePlayer } from '../src/store/player';
+import { useUi } from '../src/store/ui';
 
 export default function Lyrics() {
   const current = usePlayer((s) => s.current);
@@ -14,6 +15,8 @@ export default function Lyrics() {
   const [plain, setPlain] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const textSize = useUi((s) => s.lyricsTextSize);
+  const lineSpacing = useUi((s) => s.lyricsLineSpacing);
 
   useEffect(() => {
     if (!current) return;
@@ -52,7 +55,15 @@ export default function Lyrics() {
       ) : lines.length > 0 ? (
         <ScrollView ref={scrollRef} style={s.lyrics}>
           {lines.map((l, i) => (
-            <Text key={i} style={[s.line, i === activeIdx && s.lineActive, i < activeIdx && s.linePast]}>
+            <Text
+              key={i}
+              style={[
+                s.line,
+                { fontSize: textSize, lineHeight: lineSpacing },
+                i === activeIdx && { color: C.green, fontWeight: '700' as const, fontSize: Math.round(textSize * 1.2) },
+                i < activeIdx && s.linePast,
+              ]}
+            >
               {l.text || '·'}
             </Text>
           ))}

@@ -9,6 +9,8 @@ import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 export function SongListRow({ song, queue, from }: { song: Song; queue: Song[]; from: string }) {
   const playSong = usePlayer((s) => s.playSong);
   const current = usePlayer((s) => s.current);
+  const isLiked = usePlayer((s) => s.isLiked(song.id));
+  const toggleLike = usePlayer((s) => s.toggleLike);
   const k = useScale();
   const isCurrent = current?.id === song.id;
   return (
@@ -23,6 +25,14 @@ export function SongListRow({ song, queue, from }: { song: Song; queue: Song[]; 
         <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: isCurrent ? '#0A84FF' : '#FFFFFF' }}>{song.title}</Text>
         <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
       </View>
+      <Pressable
+        hitSlop={12}
+        testID={`heart-${song.id}`}
+        onPress={() => toggleLike(song)}
+        style={{ paddingHorizontal: 8 * k, paddingVertical: 10 * k }}
+      >
+        <Text style={{ fontSize: 20 * k, color: isLiked ? '#FF375F' : '#8E8E93' }}>{isLiked ? '♥' : '♡'}</Text>
+      </Pressable>
     </Pressable>
   );
 }

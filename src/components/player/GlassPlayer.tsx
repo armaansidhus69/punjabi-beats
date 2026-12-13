@@ -154,6 +154,7 @@ export function GlassPlayer() {
             title={current.title}
             artist={current.artist}
             onMore={() => setOptionsOpen(true)}
+            song={current}
             scale={S}
             pad={pad}
             titleTop={A(0.49, 26).top}

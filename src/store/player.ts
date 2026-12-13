@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { audiusFallback, searchSongs, type Song } from '../api/saavn';
 import { useLibrary } from './library';
+import { useUi } from './ui';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
 
 export type RepeatMode = 'off' | 'all' | 'one';
@@ -147,7 +148,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   preShuffle: [],
 
   playSong: (song, queue, from) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     let q = queue && queue.length ? queue : [song];
     const index = Math.max(0, q.findIndex((s) => s.id === song.id));
     let preShuffle: Song[] = [];

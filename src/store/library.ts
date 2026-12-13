@@ -13,6 +13,7 @@ interface LibraryState {
   addToPlaylist: (playlistId: string, song: Song) => void;
   removeFromPlaylist: (playlistId: string, songId: string) => void;
   deletePlaylist: (playlistId: string) => void;
+  clearRecent: () => void;
 }
 
 export const useLibrary = create<LibraryState>()(
@@ -62,6 +63,8 @@ export const useLibrary = create<LibraryState>()(
 
       deletePlaylist: (playlistId) =>
         set({ playlists: get().playlists.filter((p) => p.id !== playlistId) }),
+
+      clearRecent: () => set({ recent: [] }),
     }),
     {
       name: 'pb-library',
