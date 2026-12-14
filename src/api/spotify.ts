@@ -201,6 +201,7 @@ interface PathfinderTrackData {
   name?: string;
   artists?: { items?: Array<{ profile?: { name?: string }; name?: string }> } | Array<{ name?: string }>;
   duration?: { totalMilliseconds?: number };
+  trackDuration?: { totalMilliseconds?: number };
   albumOfTrack?: { name?: string };
   contentRating?: { label?: string };
   isExplicit?: boolean;
@@ -329,11 +330,12 @@ export async function fetchRemainingSpotifyTracks(
       const artistList = rawArtists
         .map((a) => (a?.profile?.name ?? a?.name ?? '').replace(/\u00a0/g, ' ').trim())
         .filter(Boolean);
+      const durMs = d?.trackDuration?.totalMilliseconds ?? d?.duration?.totalMilliseconds ?? 0;
       const track: SpotifyTrack = {
         title,
         artist: artistList.join(', '),
         artists: artistList,
-        durationSec: Math.max(0, Math.round((d?.duration?.totalMilliseconds ?? 0) / 1000)),
+        durationSec: Math.max(0, Math.round(durMs / 1000)),
       };
       const alb = (d?.albumOfTrack?.name ?? '').replace(/\u00a0/g, ' ').trim();
       if (alb) track.album = alb;

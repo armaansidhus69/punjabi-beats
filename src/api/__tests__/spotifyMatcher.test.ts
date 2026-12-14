@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import type { Song } from '../saavn.ts';
 import type { SpotifyTrack } from '../spotify.ts';
 import { matchSpotifyPlaylist, matchSpotifyTrack } from '../spotifyMatcher.ts';
@@ -374,7 +375,7 @@ describe('matchSpotifyTrack', () => {
     assert.equal(beforeU.song?.id, 'bu-1');
   });
 
-  it('auto-adds exact cleaned title within 2s duration despite different artist and marks duration_override', async () => {
+  it('keeps completely different artists in needs_review even when cleaned title matches within 2s duration', async () => {
     const track = makeTrack({
       title: 'Small Circle (feat. Manni Sandhu)',
       artist: 'Ekam Sudhar, Manni Sandhu',
@@ -388,29 +389,21 @@ describe('matchSpotifyTrack', () => {
       duration: 182,
     });
     const res = await matchSpotifyTrack(track, async () => [channelUpload]);
-    assert.equal(res.status, 'matched');
-    assert.equal(res.matchReason, 'duration_override');
-    assert.equal(res.song?.id, 'yt:sc-1');
+    assert.equal(res.status, 'needs_review');
+    assert.equal(res.candidates[0]?.id, 'yt:sc-1');
 
-    // Guard 1: > 2s diff with different artist must stay in needs_review
+    // Different artist with > 2s diff, missing duration, or remix/slowed/reverb/lofi/live/cover/sped-up also stays in needs_review
     const tooFar = await matchSpotifyTrack(track, async () => [
       makeSong({ id: 'yt:sc-far', title: 'Small Circle', artist: 'Other Singer', duration: 185 }),
     ]);
     assert.equal(tooFar.status, 'needs_review');
 
-    // Guard 2: missing duration on either side must NOT auto-add
     const missingDur = await matchSpotifyTrack(
       makeTrack({ title: 'Small Circle', artist: 'Ekam Sudhar', artists: ['Ekam Sudhar'], durationSec: 0 }),
       async () => [channelUpload],
     );
     assert.equal(missingDur.status, 'needs_review');
 
-    const missingCandDur = await matchSpotifyTrack(track, async () => [
-      makeSong({ id: 'yt:sc-0', title: 'Small Circle', artist: 'Other Singer', duration: 0 }),
-    ]);
-    assert.equal(missingCandDur.status, 'needs_review');
-
-    // Guard 3: differing remix/slowed/reverb/lofi/live/cover/sped-up labels must NOT auto-add even within 2s
     for (const variant of [
       'Small Circle (Remix)',
       'Small Circle (Slowed + Reverb)',
@@ -424,6 +417,59 @@ describe('matchSpotifyTrack', () => {
       ]);
       assert.equal(varRes.status, 'needs_review', `Expected needs_review for ${variant}`);
     }
+  });
+
+  it('matches YouTube promo pipe titles, 1-edit artist prefix titles, and parenthetical subtitles', async () => {
+    // 1. Leading promo segment before "|" should not wipe the song title
+    const pipeTrack = makeTrack({
+      title: 'KI CHALDA',
+      artist: 'Deep Bajwa',
+      artists: ['Deep Bajwa'],
+      durationSec: 163,
+    });
+    const pipeCand = makeSong({
+      id: 'yt:pipe-1',
+      title: 'New Punjabi Songs 2023 | Ki Chalda - Deep Bajwa | Latest Punjabi song 2023 | Ghost Productions',
+      artist: 'Ghost Productions',
+      duration: 163,
+    });
+    const pipeRes = await matchSpotifyTrack(pipeTrack, async () => [pipeCand]);
+    assert.equal(pipeRes.status, 'matched');
+    assert.equal(pipeRes.song?.id, 'yt:pipe-1');
+
+    // 2. "<Artist> - <Title>" with 1-edit artist spelling
+    const editTrack = makeTrack({
+      title: 'Pehla Pehla Pyaar',
+      artist: 'Simar Dorraha',
+      artists: ['Simar Dorraha'],
+      durationSec: 318,
+    });
+    const editCand = makeSong({
+      id: 'yt:edit-1',
+      title: 'Simar Doraha - Pehla Pehla Pyaar Swankdesi',
+      artist: 'Swankdesi Records',
+      duration: 318,
+    });
+    const editRes = await matchSpotifyTrack(editTrack, async () => [editCand]);
+    assert.equal(editRes.status, 'matched');
+    assert.equal(editRes.song?.id, 'yt:edit-1');
+
+    // 3. Parenthetical subtitle with exact artist match
+    const parenTrack = makeTrack({
+      title: 'Hold Your Horses (Ghodiyan)',
+      artist: 'The Landers, Ary B',
+      artists: ['The Landers', 'Ary B'],
+      durationSec: 138,
+    });
+    const parenCand = makeSong({
+      id: 'yt:paren-1',
+      title: 'Hold Your Horses',
+      artist: 'Landers, Ary B',
+      duration: 138,
+    });
+    const parenRes = await matchSpotifyTrack(parenTrack, async () => [parenCand]);
+    assert.equal(parenRes.status, 'matched');
+    assert.equal(parenRes.song?.id, 'yt:paren-1');
   });
 });
 
@@ -451,5 +497,34 @@ describe('matchSpotifyPlaylist', () => {
     assert.equal(summary.notFound.length, 1);
     assert.equal(calls.length, 3);
     assert.deepEqual(calls[calls.length - 1], [3, 3]);
+  });
+
+  it('reproduces saved Born Free edge-case results (newly matched + guarded needs_review)', async () => {
+    const sample = JSON.parse(
+      fs.readFileSync(new URL('./fixtures/born-free-sample.json', import.meta.url), 'utf8'),
+    ) as Array<{
+      index: number;
+      spotify: SpotifyTrack;
+      expectedStatus: 'matched' | 'needs_review' | 'not_found';
+      expectedSongId: string | null;
+      candidates: Song[];
+    }>;
+
+    assert.equal(sample.length, 11);
+    for (const item of sample) {
+      const res = await matchSpotifyTrack(item.spotify, async () => item.candidates);
+      assert.equal(
+        res.status,
+        item.expectedStatus,
+        `Track #${item.index} (${item.spotify.title}) status mismatch`,
+      );
+      if (item.expectedSongId) {
+        assert.equal(
+          res.song?.id,
+          item.expectedSongId,
+          `Track #${item.index} (${item.spotify.title}) picked song mismatch`,
+        );
+      }
+    }
   });
 });

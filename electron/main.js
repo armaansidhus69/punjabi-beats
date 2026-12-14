@@ -124,11 +124,12 @@ async function fetchRemainingSpotifyTracks(kind, id, token, startOffset) {
       const artists = rawArtists
         .map((a) => String(a?.profile?.name || a?.name || '').replace(/\u00a0/g, ' ').trim())
         .filter(Boolean);
+      const durMs = d?.trackDuration?.totalMilliseconds ?? d?.duration?.totalMilliseconds ?? 0;
       const track = {
         title,
         artist: artists.join(', '),
         artists,
-        durationSec: Math.max(0, Math.round((d?.duration?.totalMilliseconds || 0) / 1000)),
+        durationSec: Math.max(0, Math.round(durMs / 1000)),
       };
       const alb = String(d?.albumOfTrack?.name || '').replace(/\u00a0/g, ' ').trim();
       if (alb) track.album = alb;

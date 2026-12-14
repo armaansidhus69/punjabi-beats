@@ -58,9 +58,20 @@ function extractVersions(raw: string): Set<string> {
   return versions;
 }
 
+const PIPE_NOISE_SEGMENT_RE =
+  /^\s*(?:(?:new|latest)\s+(?:punjabi|hindi|indian)?\s*songs?(?:\s+\d{4})?|(?:official\s+(?:music\s+)?(?:video|audio)|full\s+(?:song|video)|lyric\s+video|teaser|trailer|shorts?)(?:\s+\d{4})?|\d{4}|[^|]*\b(?:records|productions|entertainment|media|music)\b[^|]*)\s*$/i;
+
+function stripPipeNoise(raw: string): string {
+  if (!raw.includes('|')) return raw;
+  const parts = raw
+    .split('|')
+    .map((p) => p.trim())
+    .filter((p) => p && !PIPE_NOISE_SEGMENT_RE.test(p));
+  return parts.length ? parts[0] : raw.split('|')[0].trim();
+}
+
 function stripMetadataTags(raw: string): string {
-  return raw
-    .replace(/\s*\|.*$/g, ' ')
+  return stripPipeNoise(raw)
     .replace(/\((?:feat\.?|ft\.?|with|from)\b[^)]*\)/gi, ' ')
     .replace(/\[(?:feat\.?|ft\.?|with|from)\b[^\]]*\]/gi, ' ')
     .replace(/\s-\s*(?:feat\.?|ft\.?|with|from)\b.*$/gi, ' ')
@@ -76,6 +87,10 @@ function stripMetadataTags(raw: string): string {
     )
     .replace(PACKAGING_TAG_RE, ' ')
     .replace(VERSION_PHRASE_RE, ' ');
+}
+
+function stripAllParens(raw: string): string {
+  return normalizeText(stripMetadataTags(raw).replace(/\([^)]*\)/g, ' ').replace(/\[[^\]]*\]/g, ' '));
 }
 
 function normalizeText(raw: string): string {
@@ -278,10 +293,43 @@ function scoreAlbumBonus(spotifyAlbum: string | undefined, candidateAlbum: strin
   return overlap >= 0.7 ? 15 : 0;
 }
 
+function titleContainsArtistPhrase(titleNorm: string, artistNorm: string): boolean {
+  if (!titleNorm || artistNorm.length < 4) return false;
+  if (containsWholeWords(titleNorm, artistNorm)) return true;
+  const aTokens = tokenize(artistNorm);
+  const tTokens = tokenize(titleNorm);
+  if (!aTokens.length || tTokens.length < aTokens.length) return false;
+  for (let start = 0; start <= tTokens.length - aTokens.length; start++) {
+    let allMatch = true;
+    for (let k = 0; k < aTokens.length; k++) {
+      if (!isOneEditOrRepeatMatch(tTokens[start + k], aTokens[k])) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (allMatch) return true;
+  }
+  return false;
+}
+
+function stripArtistPrefixFromTitle(cCore: string, artistNorm: string): string {
+  const cTokens = tokenize(cCore);
+  const aTokens = tokenize(artistNorm);
+  if (!aTokens.length || cTokens.length <= aTokens.length) return cCore;
+  let allMatch = true;
+  for (let k = 0; k < aTokens.length; k++) {
+    if (!isOneEditOrRepeatMatch(cTokens[k], aTokens[k])) {
+      allMatch = false;
+      break;
+    }
+  }
+  return allMatch ? cTokens.slice(aTokens.length).join(' ') : cCore;
+}
+
 function scoreCandidate(
   track: SpotifyTrack,
   candidate: Song,
-): { total: number; titleScore: number; artistScore: number; durationOk: boolean; durationOverride: boolean } {
+): { total: number; titleScore: number; artistScore: number; durationOk: boolean } {
   let titleScore = scoreTitle(track.title, candidate.title);
   const artist = scoreArtist(track.artists, track.artist, candidate.artist);
   let artistScore = artist.score;
@@ -290,19 +338,25 @@ function scoreCandidate(
   const sParsed = parseTitle(track.title);
   const cParsed = parseTitle(candidate.title);
   const versionsMatch = versionsAgree(sParsed.versions, cParsed.versions);
-  const exactCleanTitle = sParsed.core.length > 0 && sParsed.core === cParsed.core && versionsMatch;
+  const sArtists = (track.artists.length ? track.artists : splitArtists(track.artist))
+    .map((a) => normalizeText(a))
+    .filter((a) => a.length >= 4);
+
+  const cCoreWithoutArtistPrefix = sArtists.reduce(
+    (acc, a) => stripArtistPrefixFromTitle(acc, a),
+    cParsed.core,
+  );
   const prefixTitleMatch =
     sParsed.core.length > 3 &&
     versionsMatch &&
-    cParsed.core.startsWith(`${sParsed.core} `);
+    (cParsed.core === cCoreWithoutArtistPrefix
+      ? cParsed.core.startsWith(`${sParsed.core} `)
+      : cCoreWithoutArtistPrefix === sParsed.core || cCoreWithoutArtistPrefix.startsWith(`${sParsed.core} `));
 
   // Label channels on YouTube often put the label name in `artist` and the real artist in `title`.
   if (artistScore < 0.8 && candidate.id.startsWith('yt:') && (titleScore >= 0.85 || prefixTitleMatch)) {
     const cTitleNorm = normalizeText(candidate.title);
-    const sArtists = (track.artists.length ? track.artists : splitArtists(track.artist))
-      .map((a) => normalizeText(a))
-      .filter((a) => a.length >= 4);
-    if (sArtists.some((a) => containsWholeWords(cTitleNorm, a))) {
+    if (sArtists.some((a) => titleContainsArtistPhrase(cTitleNorm, a))) {
       artistScore = 0.85;
       artistBonus = 12;
     }
@@ -313,14 +367,19 @@ function scoreCandidate(
     titleScore = Math.max(titleScore, 0.9);
   }
 
+  // Parenthetical subtitle (e.g. "Hold Your Horses (Ghodiyan)" vs "Hold Your Horses") when artist matches and versions match.
+  if (titleScore < 0.85 && artistScore >= 0.85 && versionsMatch) {
+    const sNoParen = stripAllParens(track.title);
+    const cNoParen = stripAllParens(candidate.title);
+    if (sNoParen.length >= 4 && sNoParen === cNoParen) {
+      titleScore = Math.max(titleScore, 0.95);
+    }
+  }
+
   let durationBonus = 0;
   let durationOk = true;
-  let durationOverride = false;
   if (track.durationSec > 0 && candidate.duration > 0) {
     const diff = Math.abs(track.durationSec - candidate.duration);
-    if (diff <= 2 && exactCleanTitle) {
-      durationOverride = true;
-    }
     if (diff <= DURATION_TIGHT_SEC) durationBonus = 40;
     else if (diff <= DURATION_LIMIT_SEC) durationBonus = 15;
     else {
@@ -331,7 +390,7 @@ function scoreCandidate(
 
   const albumBonus = scoreAlbumBonus(track.album, candidate.album);
   const total = titleScore * 100 + artistScore * 60 + artistBonus + durationBonus + albumBonus;
-  return { total, titleScore, artistScore, durationOk, durationOverride };
+  return { total, titleScore, artistScore, durationOk };
 }
 
 function rankCandidates(track: SpotifyTrack, candidates: Song[]) {
@@ -347,7 +406,7 @@ function isStandardMatch(best: RankedCandidate | undefined): boolean {
 }
 
 function isAutoMatch(best: RankedCandidate | undefined): boolean {
-  return Boolean(best && (isStandardMatch(best) || best.durationOverride));
+  return isStandardMatch(best);
 }
 
 /** Matches a single Spotify track on title, version markers, artist credits, duration, and album. */
@@ -395,17 +454,6 @@ export async function matchSpotifyTrack(
       status: 'matched',
       matchReason: 'exact',
       song: standardMatch.candidate,
-      candidates: ranked.slice(0, 3).map((r) => r.candidate),
-    };
-  }
-
-  const overrideMatch = ranked.find((r) => r.durationOverride);
-  if (overrideMatch) {
-    return {
-      spotify: track,
-      status: 'matched',
-      matchReason: 'duration_override',
-      song: overrideMatch.candidate,
       candidates: ranked.slice(0, 3).map((r) => r.candidate),
     };
   }
