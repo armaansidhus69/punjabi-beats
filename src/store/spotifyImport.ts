@@ -9,7 +9,8 @@ import {
   runResumableBatches,
   type IndexedMatchResult,
 } from '../api/resumableMatcher';
-import { searchSongs, type Song } from '../api/saavn';
+import { searchSongsWithFallback } from '../api/engineFallback';
+import type { Song } from '../api/saavn';
 import type { SpotifyResourceKind, SpotifyTrack } from '../api/spotify';
 import {
   buildSpotifyImportBuckets,
@@ -143,7 +144,7 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
         const outcome = await runResumableBatches({
           rows,
           existingResults: st.results,
-          searchFn: searchSongs,
+          searchFn: searchSongsWithFallback,
           batchSize: 5,
           batchDelayMs: 150,
           shouldPause: () => pauseRequested || activeRunId !== runId,

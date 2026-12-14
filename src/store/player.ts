@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { audiusFallback, searchSongs, type Song } from '../api/saavn';
+import { innerTubeFallbackStream } from '../api/innertubex';
 import { useLibrary } from './library';
 import { useUi } from './ui';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
@@ -114,6 +115,16 @@ function load(song: Song, url: string) {
   p.play();
 }
 
+async function resolveFallbackStream(song: Song): Promise<string | null> {
+  const alt = await audiusFallback(song);
+  if (alt) return alt;
+  const { innerTubeEnabled, innerTubeUrl } = useUi.getState();
+  if (innerTubeEnabled && innerTubeUrl) {
+    return innerTubeFallbackStream(song, innerTubeUrl);
+  }
+  return null;
+}
+
 function loadForCurrentBrowser(song: Song, epoch: number) {
   if (Platform.OS !== 'web' || typeof document === 'undefined') {
     load(song, song.streamUrl);
@@ -127,7 +138,7 @@ function loadForCurrentBrowser(song: Song, epoch: number) {
     return;
   }
 
-  audiusFallback(song).then((alt) => {
+  resolveFallbackStream(song).then((alt) => {
     if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
     if (alt) {
       load(song, alt);
@@ -141,12 +152,12 @@ function startPlaybackWithFallback(song: Song) {
   const epoch = ++playbackEpoch;
   loadForCurrentBrowser(song, epoch);
 
-  // Sanity-check the stream shortly after start; fall back to Audius on failure.
+  // Sanity-check the stream shortly after start; fall back to Audius / InnerTubeX on failure.
   setTimeout(() => {
     if (playbackEpoch !== epoch) return;
     const st = usePlayer.getState();
     if (st.current?.id === song.id && st.position < 0.3 && st.buffering) {
-      audiusFallback(song).then((alt) => {
+      resolveFallbackStream(song).then((alt) => {
         if (playbackEpoch === epoch && alt && usePlayer.getState().current?.id === song.id) {
           load(song, alt);
         }

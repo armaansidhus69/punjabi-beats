@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { searchSongs, type Song } from '../src/api/saavn';
+import { type Song } from '../src/api/saavn';
+import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { SongListRow } from '../src/components/SongListRow';
 import { OptionsSheet } from '../src/components/OptionsSheet';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
@@ -32,7 +33,7 @@ export default function Search() {
     setLoading(true);
     setError(null);
     setSearched(q);
-    searchSongs(q, 30, ac.signal)
+    searchSongsWithFallback(q, 30, ac.signal)
       .then((res) => {
         if (!ac.signal.aborted) setResults(res);
       })

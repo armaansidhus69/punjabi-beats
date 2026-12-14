@@ -1,11 +1,13 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import Svg, { Path } from 'react-native-svg';
+import { checkInnerTubeHealth } from '../src/api/innertubex';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING } from '../src/store/ui';
-import { useScale } from '../src/theme/layout';
+import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
 const SYSTEM_INFO = [
@@ -29,12 +31,24 @@ export default function Settings() {
   const setLyricsTextSize = useUi((s) => s.setLyricsTextSize);
   const lyricsLineSpacing = useUi((s) => s.lyricsLineSpacing);
   const setLyricsLineSpacing = useUi((s) => s.setLyricsLineSpacing);
+  const innerTubeEnabled = useUi((s) => s.innerTubeEnabled);
+  const setInnerTubeEnabled = useUi((s) => s.setInnerTubeEnabled);
+  const innerTubeUrl = useUi((s) => s.innerTubeUrl);
+  const setInnerTubeUrl = useUi((s) => s.setInnerTubeUrl);
+  const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
   const k = useScale();
+  const bottomPad = useBottomInsetPadding();
+
+  const testInnerTube = async () => {
+    setYtStatus('checking');
+    const ok = await checkInnerTubeHealth(innerTubeUrl);
+    setYtStatus(ok ? 'ok' : 'offline');
+  };
 
   return (
     <ScrollView
       style={s.scroll}
-      contentContainerStyle={{ paddingHorizontal: 20 * k, paddingTop: 12 * k, paddingBottom: 224 * k }}
+      contentContainerStyle={{ paddingHorizontal: 20 * k, paddingTop: 12 * k, paddingBottom: bottomPad }}
       showsVerticalScrollIndicator={false}
     >
       <View style={[s.topRow, { marginBottom: 12 * k }]}>
@@ -148,6 +162,60 @@ export default function Settings() {
         </View>
       </View>
 
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Fallback Engine (InnerTubeX)</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>YouTube Music fallback</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Use a local InnerTubeX server when JioSaavn or Audius misses a track
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-innertube-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: innerTubeEnabled }}
+            onPress={() => setInnerTubeEnabled(!innerTubeEnabled)}
+            style={[s.switch, innerTubeEnabled && s.switchOn]}
+          >
+            <View style={[s.switchThumb, innerTubeEnabled && s.switchThumbOn]} />
+          </Pressable>
+        </View>
+        <View style={s.divider} />
+        <View style={{ padding: 16 * k, gap: 8 * k }}>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>Server URL</Text>
+          <View style={{ flexDirection: 'row', gap: 8 * k, alignItems: 'center' }}>
+            <TextInput
+              testID="settings-innertube-url"
+              value={innerTubeUrl}
+              onChangeText={(t) => {
+                setInnerTubeUrl(t);
+                if (ytStatus !== 'idle') setYtStatus('idle');
+              }}
+              placeholder="http://127.0.0.1:8080"
+              placeholderTextColor="#636366"
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[s.urlInput, { flex: 1, height: 38 * k, borderRadius: 10 * k, paddingHorizontal: 12 * k, fontSize: 13.5 * k }]}
+            />
+            <Pressable
+              testID="settings-innertube-test"
+              onPress={testInnerTube}
+              style={({ pressed }) => [s.stepBtn, { height: 38 * k, paddingHorizontal: 14 * k, borderRadius: 10 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>
+                {ytStatus === 'checking' ? '…' : 'Test'}
+              </Text>
+            </Pressable>
+          </View>
+          {ytStatus !== 'idle' && ytStatus !== 'checking' && (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: ytStatus === 'ok' ? '#30D158' : '#FF6961' }}>
+              {ytStatus === 'ok' ? 'Connected to InnerTubeX server.' : 'Could not reach InnerTubeX server at this URL.'}
+            </Text>
+          )}
+        </View>
+      </View>
+
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Storage</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
@@ -236,6 +304,7 @@ const s = StyleSheet.create({
   switchThumbOn: { alignSelf: 'flex-end' },
   stepperRow: { flexDirection: 'row' },
   stepBtn: { backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' },
+  urlInput: { backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', color: '#FFFFFF', fontFamily: FONT_MED },
   clearBtn: { backgroundColor: 'rgba(255,69,58,0.16)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)', alignItems: 'center', justifyContent: 'center' },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

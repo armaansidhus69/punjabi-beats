@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { CsvTrackRow } from '../api/csv';
-import { searchSongs, type Song } from '../api/saavn';
+import { searchSongsWithFallback } from '../api/engineFallback';
+import type { Song } from '../api/saavn';
 import {
   buildOrderedPlaylistSongs,
   runResumableBatches,
@@ -83,7 +84,7 @@ export const useCsvImport = create<CsvImportState & CsvImportActions>()(
         const outcome = await runResumableBatches({
           rows: st.rows,
           existingResults: st.results,
-          searchFn: searchSongs,
+          searchFn: searchSongsWithFallback,
           batchSize: 5,
           batchDelayMs: 150,
           shouldPause: () => pauseRequested || activeRunId !== runId,
