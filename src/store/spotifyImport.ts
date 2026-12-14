@@ -57,6 +57,8 @@ interface SpotifyImportActions {
   setPlaylistName: (name: string) => void;
   toggleMatched: (index: number) => void;
   toggleReviewCandidate: (index: number, song: Song) => void;
+  selectAllReviewTop: () => void;
+  clearReviewPicks: () => void;
   applyLibraryDedupeOnSave: (librarySet: Set<string>) => { toSave: Song[]; skippedCount: number };
   markSaved: (summary: { name: string; savedCount: number; skippedLibraryCount: number }) => void;
   clearSession: () => void;
@@ -186,6 +188,19 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
           }
           return { pickedReview: { ...st.pickedReview, [index]: song } };
         }),
+
+      selectAllReviewTop: () =>
+        set((st) => {
+          const next = { ...st.pickedReview };
+          for (const item of st.buckets.needsReview) {
+            if (!next[item.index] && item.result.candidates[0]) {
+              next[item.index] = item.result.candidates[0];
+            }
+          }
+          return { pickedReview: next };
+        }),
+
+      clearReviewPicks: () => set({ pickedReview: {} }),
 
       applyLibraryDedupeOnSave: (librarySet) => {
         const st = get();

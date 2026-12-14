@@ -26,7 +26,7 @@ const VERSION_PHRASE_TEST_RE =
 const VERSION_PHRASE_RE = new RegExp(VERSION_PHRASE_TEST_RE.source, 'gi');
 
 const PACKAGING_TAG_TEST_RE =
-  /\b(remaster(?:ed)?|deluxe|explicit|clean|radio\s+edit|bonus\s+track|anniversary|expanded|standard|mono|stereo|official\s+(?:video|audio|lyric\s+video)|lyric\s+video|lyrics|single\s+version|album\s+version)\b/i;
+  /\b(remaster(?:ed)?|deluxe|explicit|clean|radio\s+edit|bonus\s+track|anniversary|expanded|standard|mono|stereo|official\s+(?:video|audio|lyric\s+video)|lyric\s+video|lyrics|single\s+version|album\s+version|title\s+track|origi?nal(?:\s+version)?)\b/i;
 
 const PACKAGING_TAG_RE = new RegExp(PACKAGING_TAG_TEST_RE.source, 'gi');
 
@@ -67,7 +67,7 @@ function stripMetadataTags(raw: string): string {
       PACKAGING_TAG_TEST_RE.test(inner) || VERSION_PHRASE_TEST_RE.test(inner) ? ' ' : full,
     )
     .replace(
-      /\s-\s*(?:remaster(?:ed)?|single|live|deluxe|acoustic|unplugged|remix|slowed|reverb|lo-?fi|instrumental|karaoke).*$/i,
+      /\s-\s*(?:remaster(?:ed)?|single|live|deluxe|acoustic|unplugged|remix|slowed|reverb|lo-?fi|instrumental|karaoke|title\s+track|origi?nal(?:\s+version)?).*$/i,
       ' ',
     )
     .replace(PACKAGING_TAG_RE, ' ')
@@ -123,6 +123,58 @@ function containsWholeWords(haystack: string, needle: string): boolean {
   return new RegExp(`(?:^|\\s)${escapeRegExp(needle)}(?:$|\\s)`).test(haystack);
 }
 
+function squeezeRepeats(raw: string): string {
+  return raw.replace(/([a-z])\1+/g, '$1');
+}
+
+function isOneEditOrRepeatMatch(a: string, b: string): boolean {
+  if (a === b) return true;
+  const sa = squeezeRepeats(a);
+  const sb = squeezeRepeats(b);
+  if (sa === sb && sa.length >= 2) return true;
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+  // Single-character insertion/deletion/substitution for romanized Punjabi spellings (e.g. julm/julam)
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+    } else {
+      edits++;
+      if (edits > 1) return false;
+      if (a.length > b.length) i++;
+      else if (b.length > a.length) j++;
+      else {
+        i++;
+        j++;
+      }
+    }
+  }
+  if (i < a.length || j < b.length) edits++;
+  return edits <= 1;
+}
+
+function fuzzyTokenOverlap(a: string, b: string): number {
+  const ta = tokenize(a);
+  const tb = tokenize(b);
+  if (!ta.length || !tb.length) return 0;
+  const used = new Set<number>();
+  let shared = 0;
+  for (const wa of ta) {
+    for (let j = 0; j < tb.length; j++) {
+      if (used.has(j)) continue;
+      if (isOneEditOrRepeatMatch(wa, tb[j])) {
+        used.add(j);
+        shared++;
+        break;
+      }
+    }
+  }
+  return shared / Math.max(ta.length, tb.length);
+}
+
 function scoreTitle(spotifyTitle: string, candidateTitle: string): number {
   const sParsed = parseTitle(spotifyTitle);
   const cParsed = parseTitle(candidateTitle);
@@ -138,6 +190,9 @@ function scoreTitle(spotifyTitle: string, candidateTitle: string): number {
 
   // Short titles (e.g. "295", "9:45", "18") must match as full tokens rather than substrings of "2959".
   const minLen = Math.min(sClean.length, cClean.length);
+  if (minLen > 3) {
+    score = Math.max(score, fuzzyTokenOverlap(sClean, cClean));
+  }
   const allowsContainment =
     minLen > 3 ? cClean.includes(sClean) || sClean.includes(cClean) : containsWholeWords(cClean, sClean) || containsWholeWords(sClean, cClean);
 
@@ -165,7 +220,9 @@ function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candida
 
   const primary = sList[0];
   if (cList.some((c) => c === primary)) return { score: 1, bonus: 25 };
+  if (cList.some((c) => squeezeRepeats(c) === squeezeRepeats(primary))) return { score: 0.95, bonus: 22 };
   if (sList.some((s) => cList.includes(s))) return { score: 0.85, bonus: 10 };
+  if (sList.some((s) => cList.some((c) => squeezeRepeats(c) === squeezeRepeats(s)))) return { score: 0.82, bonus: 8 };
 
   const cJoined = normalizeText(candidateArtistRaw);
   if (primary.length >= 3 && containsWholeWords(cJoined, primary)) return { score: 0.8, bonus: 8 };

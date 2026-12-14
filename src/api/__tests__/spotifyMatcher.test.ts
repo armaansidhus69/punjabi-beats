@@ -236,6 +236,43 @@ describe('matchSpotifyTrack', () => {
     assert.equal(res.status, 'matched');
     assert.equal(res.song?.id, 'kutt-1');
   });
+
+  it('auto-matches Title Track, Original/Orignal Version, repeated-letter artist, and romanized Punjabi variants', async () => {
+    const yankee = await matchSpotifyTrack(
+      makeTrack({ title: 'Yankee - Title Track', artist: 'Jass Bajwa, Gagana, Jassi X', artists: ['Jass Bajwa', 'Gagana', 'Jassi X'], durationSec: 180 }),
+      async () => [makeSong({ id: 'y-1', title: 'Yankee', artist: 'Jass Bajwa, Gagana', duration: 180 })],
+    );
+    assert.equal(yankee.status, 'matched');
+    assert.equal(yankee.song?.id, 'y-1');
+
+    const mahaul = await matchSpotifyTrack(
+      makeTrack({ title: 'Mahaul', artist: 'Gurmeet Dhindsa', artists: ['Gurmeet Dhindsa'], durationSec: 200 }),
+      async () => [makeSong({ id: 'm-1', title: 'Mahaul (Original)', artist: 'Gurmeet Dhindsa', duration: 200 })],
+    );
+    assert.equal(mahaul.status, 'matched');
+    assert.equal(mahaul.song?.id, 'm-1');
+
+    const badnam = await matchSpotifyTrack(
+      makeTrack({ title: 'Badnam ( Orignal Version )', artist: 'Mankirt Aulakh, DJ Flow', artists: ['Mankirt Aulakh', 'DJ Flow'], durationSec: 210 }),
+      async () => [makeSong({ id: 'b-1', title: 'Badnam (Original Version)', artist: 'Mankirt Aulakh', duration: 210 })],
+    );
+    assert.equal(badnam.status, 'matched');
+    assert.equal(badnam.song?.id, 'b-1');
+
+    const sippy = await matchSpotifyTrack(
+      makeTrack({ title: "Don't Bark If You Can't Bite", artist: 'Siippyy Gill', artists: ['Siippyy Gill'], durationSec: 195 }),
+      async () => [makeSong({ id: 's-1', title: "Don't Bark If You Can't Bite", artist: 'Sippy Gill', duration: 195 })],
+    );
+    assert.equal(sippy.status, 'matched');
+    assert.equal(sippy.song?.id, 's-1');
+
+    const jad = await matchSpotifyTrack(
+      makeTrack({ title: 'Jad v Julm Sikhan te hoye', artist: 'Kam Lohgarh, Pritpal Singh Bargari', artists: ['Kam Lohgarh', 'Pritpal Singh Bargari'], durationSec: 220 }),
+      async () => [makeSong({ id: 'j-1', title: 'Jadd V Julam Sikhan Te Hoye', artist: 'Pritpal Singh Bargari, Tren D', duration: 220 })],
+    );
+    assert.equal(jad.status, 'matched');
+    assert.equal(jad.song?.id, 'j-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {

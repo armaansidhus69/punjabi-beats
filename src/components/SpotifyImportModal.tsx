@@ -52,6 +52,8 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const setPlaylistName = useSpotifyImport((s) => s.setPlaylistName);
   const toggleMatched = useSpotifyImport((s) => s.toggleMatched);
   const toggleReviewCandidate = useSpotifyImport((s) => s.toggleReviewCandidate);
+  const selectAllReviewTop = useSpotifyImport((s) => s.selectAllReviewTop);
+  const clearReviewPicks = useSpotifyImport((s) => s.clearReviewPicks);
   const applyLibraryDedupeOnSave = useSpotifyImport((s) => s.applyLibraryDedupeOnSave);
   const markSaved = useSpotifyImport((s) => s.markSaved);
   const clearSession = useSpotifyImport((s) => s.clearSession);
@@ -368,6 +370,39 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 windowSize={7}
                 removeClippedSubviews={Platform.OS !== 'web'}
                 showsVerticalScrollIndicator={false}
+                ListHeaderComponent={
+                  tab === 'needs_review' && buckets.needsReview.length > 0 && !savedSummary ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 * k, gap: 8 * k }}>
+                      <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', flex: 1 }}>
+                        {`${Object.keys(pickedReview).length} / ${buckets.needsReview.length} selected`}
+                      </Text>
+                      <Pressable
+                        testID="spotify-review-autopick"
+                        onPress={selectAllReviewTop}
+                        style={({ pressed }) => [
+                          s.smallActionBtn,
+                          { backgroundColor: 'rgba(10,132,255,0.18)', borderWidth: 1, borderColor: 'rgba(10,132,255,0.45)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 },
+                          pressed && { opacity: 0.75 },
+                        ]}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#0A84FF' }}>Auto-pick top</Text>
+                      </Pressable>
+                      {Object.keys(pickedReview).length > 0 && (
+                        <Pressable
+                          testID="spotify-review-clear"
+                          onPress={clearReviewPicks}
+                          style={({ pressed }) => [
+                            s.smallActionBtn,
+                            { backgroundColor: '#2C2C2E', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 },
+                            pressed && { opacity: 0.75 },
+                          ]}
+                        >
+                          <Text style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#FF6961' }}>Clear</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  ) : undefined
+                }
                 ListEmptyComponent={
                   <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', textAlign: 'center', marginTop: 24 * k }}>
                     {tab === 'already_in_library'
