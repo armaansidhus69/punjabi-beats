@@ -108,10 +108,12 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
     () => buckets.matched.filter((m) => m.result.matchReason === 'duration_override').length,
     [buckets.matched],
   );
-  const unpickedReviewCount = useMemo(
-    () => buckets.needsReview.filter((item) => !pickedReview[item.index] && item.result.candidates.length > 0).length,
-    [buckets.needsReview, pickedReview],
-  );
+  const playlistDuplicatesCount = useMemo(() => {
+    const selectedRaw =
+      buckets.matched.filter((m) => !excludedMatched[m.index] && m.result.song).length +
+      buckets.needsReview.filter((m) => Boolean(pickedReview[m.index])).length;
+    return Math.max(0, selectedRaw - songsToSave.length);
+  }, [buckets.matched, buckets.needsReview, excludedMatched, pickedReview, songsToSave.length]);
 
   const activeData: IndexedMatchResult[] =
     tab === 'matched'
@@ -763,7 +765,15 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 }}
               />
 
-              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k }]}>
+              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k, gap: 8 * k }]}>
+                {!savedSummary && playlistDuplicatesCount > 0 && (
+                  <Text
+                    testID="spotify-duplicate-count"
+                    style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93', textAlign: 'center' }}
+                  >
+                    {`${playlistDuplicatesCount.toLocaleString()} duplicate ${playlistDuplicatesCount === 1 ? 'song' : 'songs'} in playlist skipped`}
+                  </Text>
+                )}
                 <Pressable
                   testID="spotify-save-playlist"
                   disabled={!savedSummary && !songsToSave.length}
