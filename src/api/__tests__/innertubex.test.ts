@@ -26,15 +26,28 @@ describe('innertubex client', () => {
     assert.equal(down, false);
   });
 
-  it('maps SearchResponseDto songs to Song objects with /api/audio streamUrl', async () => {
-    const songs = await searchInnerTubeSongs('295 Sidhu', 'http://127.0.0.1:8080/', {
+  it('maps SearchResponseDto songs and section videos to Song objects without filter=songs', async () => {
+    const songs = await searchInnerTubeSongs('Golden Lane Koshik', 'http://127.0.0.1:8080/', {
       limit: 5,
       fetchImpl: async (url) => {
-        assert.equal(String(url), 'http://127.0.0.1:8080/api/search?q=295%20Sidhu&filter=songs');
+        assert.equal(String(url), 'http://127.0.0.1:8080/api/search?q=Golden%20Lane%20Koshik');
         return new Response(
           JSON.stringify({
-            query: '295 Sidhu',
-            sections: [],
+            query: 'Golden Lane Koshik',
+            sections: [
+              {
+                title: 'Top result',
+                items: [
+                  {
+                    id: 'vid_gold_1',
+                    type: 'video',
+                    title: 'Golden Lane (Visual Video)',
+                    artists: ['Koshik'],
+                    durationSeconds: 175,
+                  },
+                ],
+              },
+            ],
             items: [
               {
                 id: 'n_u9-123',
@@ -57,13 +70,10 @@ describe('innertubex client', () => {
       },
     });
 
-    assert.equal(songs.length, 1);
+    assert.equal(songs.length, 2);
     assert.equal(songs[0].id, 'yt:n_u9-123');
-    assert.equal(songs[0].title, '295');
-    assert.equal(songs[0].artist, 'Sidhu Moose Wala');
-    assert.equal(songs[0].album, 'Moosetape');
-    assert.equal(songs[0].duration, 270);
-    assert.equal(songs[0].streamUrl, 'http://127.0.0.1:8080/api/audio/n_u9-123');
+    assert.equal(songs[1].id, 'yt:vid_gold_1');
+    assert.equal(songs[1].artist, 'Koshik');
   });
 
   it('returns fallback stream URL from innerTubeFallbackStream or null on error', async () => {

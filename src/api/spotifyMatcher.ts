@@ -127,32 +127,36 @@ function squeezeRepeats(raw: string): string {
   return raw.replace(/([a-z])\1+/g, '$1');
 }
 
+function compactText(raw: string): string {
+  return raw.replace(/\s+/g, '');
+}
+
 function isOneEditOrRepeatMatch(a: string, b: string): boolean {
   if (a === b) return true;
   const sa = squeezeRepeats(a);
   const sb = squeezeRepeats(b);
   if (sa === sb && sa.length >= 2) return true;
-  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
-  // Single-character insertion/deletion/substitution for romanized Punjabi spellings (e.g. julm/julam)
+  if (Math.min(sa.length, sb.length) < 4 || Math.abs(sa.length - sb.length) > 1) return false;
+  // Single-character insertion/deletion/substitution after repeat-collapsing (e.g. mutiar/mattiar, julm/julam)
   let i = 0;
   let j = 0;
   let edits = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
+  while (i < sa.length && j < sb.length) {
+    if (sa[i] === sb[j]) {
       i++;
       j++;
     } else {
       edits++;
       if (edits > 1) return false;
-      if (a.length > b.length) i++;
-      else if (b.length > a.length) j++;
+      if (sa.length > sb.length) i++;
+      else if (sb.length > sa.length) j++;
       else {
         i++;
         j++;
       }
     }
   }
-  if (i < a.length || j < b.length) edits++;
+  if (i < sa.length || j < sb.length) edits++;
   return edits <= 1;
 }
 
@@ -186,10 +190,14 @@ function scoreTitle(spotifyTitle: string, candidateTitle: string): number {
 
   if (sClean === cClean) return variantMismatch ? 0.65 : 1;
 
+  const minLen = Math.min(sClean.length, cClean.length);
+  if (!variantMismatch && minLen > 3 && compactText(sClean) === compactText(cClean)) {
+    return 0.98;
+  }
+
   let score = tokenOverlap(sClean, cClean);
 
   // Short titles (e.g. "295", "9:45", "18") must match as full tokens rather than substrings of "2959".
-  const minLen = Math.min(sClean.length, cClean.length);
   if (minLen > 3) {
     score = Math.max(score, fuzzyTokenOverlap(sClean, cClean));
   }
@@ -219,10 +227,14 @@ function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candida
   if (!sList.length || !cList.length) return { score: 0, bonus: 0 };
 
   const primary = sList[0];
+  const pCompact = compactText(primary);
   if (cList.some((c) => c === primary)) return { score: 1, bonus: 25 };
+  if (pCompact.length >= 3 && cList.some((c) => compactText(c) === pCompact)) return { score: 0.96, bonus: 22 };
   if (cList.some((c) => squeezeRepeats(c) === squeezeRepeats(primary))) return { score: 0.95, bonus: 22 };
   if (sList.some((s) => cList.includes(s))) return { score: 0.85, bonus: 10 };
-  if (sList.some((s) => cList.some((c) => squeezeRepeats(c) === squeezeRepeats(s)))) return { score: 0.82, bonus: 8 };
+  if (sList.some((s) => cList.some((c) => compactText(c) === compactText(s) || squeezeRepeats(c) === squeezeRepeats(s)))) {
+    return { score: 0.82, bonus: 8 };
+  }
 
   const cJoined = normalizeText(candidateArtistRaw);
   if (primary.length >= 3 && containsWholeWords(cJoined, primary)) return { score: 0.8, bonus: 8 };
@@ -230,7 +242,7 @@ function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candida
   let best = 0;
   for (const s of sList) {
     for (const c of cList) {
-      best = Math.max(best, tokenOverlap(s, c));
+      best = Math.max(best, tokenOverlap(s, c), fuzzyTokenOverlap(s, c) * 0.9);
     }
   }
   return { score: best, bonus: best < 0.35 ? -30 : best * 10 };

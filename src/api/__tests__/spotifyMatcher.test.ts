@@ -273,6 +273,29 @@ describe('matchSpotifyTrack', () => {
     assert.equal(jad.status, 'matched');
     assert.equal(jad.song?.id, 'j-1');
   });
+
+  it('auto-matches space-collapsed artist/title (GKhan/G Khan, Bad Time/Badtime) and 1-edit artist (Mutiar/Mattiar)', async () => {
+    const gkhan = await matchSpotifyTrack(
+      makeTrack({ title: 'Daaru', artist: 'GKhan, Jasmeen Akhtar', artists: ['GKhan', 'Jasmeen Akhtar'], durationSec: 185 }),
+      async () => [makeSong({ id: 'gk-1', title: 'Daaru (feat. Jasmeen Akhtar)', artist: 'G Khan', duration: 185 })],
+    );
+    assert.equal(gkhan.status, 'matched');
+    assert.equal(gkhan.song?.id, 'gk-1');
+
+    const mutiar = await matchSpotifyTrack(
+      makeTrack({ title: 'Tere Bina Lagda Na Jee', artist: 'Gurpal Mutiar', artists: ['Gurpal Mutiar'], durationSec: 205 }),
+      async () => [makeSong({ id: 'gm-1', title: 'Tere Bina Lagda Na Jee', artist: 'Gurpal Mattiar', duration: 205 })],
+    );
+    assert.equal(mutiar.status, 'matched');
+    assert.equal(mutiar.song?.id, 'gm-1');
+
+    const badtime = await matchSpotifyTrack(
+      makeTrack({ title: 'Bad Time', artist: 'Lucky Rai, Avvy Sra', artists: ['Lucky Rai', 'Avvy Sra'], durationSec: 170 }),
+      async () => [makeSong({ id: 'bt-1', title: 'Badtime', artist: 'Lucky Rai', duration: 170 })],
+    );
+    assert.equal(badtime.status, 'matched');
+    assert.equal(badtime.song?.id, 'bt-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {

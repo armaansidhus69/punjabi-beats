@@ -17,6 +17,7 @@ interface MediaItemDto {
 
 interface SearchResponseDto {
   items?: MediaItemDto[];
+  sections?: Array<{ title?: string; items?: MediaItemDto[] }>;
 }
 
 export function normalizeInnerTubeBase(raw: string): string {
@@ -73,16 +74,25 @@ export async function searchInnerTubeSongs(
   options.signal?.addEventListener('abort', onCallerAbort, { once: true });
 
   try {
-    const res = await fetchImpl(`${base}/api/search?q=${encodeURIComponent(q)}&filter=songs`, {
+    const res = await fetchImpl(`${base}/api/search?q=${encodeURIComponent(q)}`, {
       signal: ac.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = (await res.json()) as SearchResponseDto;
     const limit = options.limit ?? 20;
-    const items = Array.isArray(json.items) ? json.items : [];
+    const direct = Array.isArray(json.items) ? json.items : [];
+    const fromSections = Array.isArray(json.sections)
+      ? json.sections.flatMap((sec) => (Array.isArray(sec?.items) ? sec.items : []))
+      : [];
+    const seenIds = new Set<string>();
+    const items = [...direct, ...fromSections].filter((it) => {
+      if (!it || !it.id || !it.title || (it.type !== 'song' && it.type !== 'video')) return false;
+      if (seenIds.has(it.id)) return false;
+      seenIds.add(it.id);
+      return true;
+    });
 
     return items
-      .filter((it) => it && it.id && it.title && (it.type === 'song' || it.type === 'video'))
       .slice(0, limit)
       .map((it) => ({
         id: `yt:${it.id}`,
