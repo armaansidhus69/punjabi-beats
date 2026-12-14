@@ -14,7 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { buildLibraryTrackKeySet } from '../api/libraryDedupe';
 import type { IndexedMatchResult } from '../api/resumableMatcher';
-import { fetchSpotifyPlaylist, isPlainWebEnvironment } from '../api/spotify';
+import { isPlainWebEnvironment } from '../api/spotify';
 import { useLibrary } from '../store/library';
 import { usePlayer } from '../store/player';
 import { useSpotifyImport } from '../store/spotifyImport';
@@ -36,8 +36,8 @@ const LANGUAGE_OPTIONS = [
 ] as const;
 
 interface Props {
-  visible: boolean;
-  onClose: () => void;
+  visible?: boolean;
+  onClose?: () => void;
   onSaved?: (name: string, count: number) => void;
 }
 
@@ -48,6 +48,13 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const currentPlayingId = usePlayer((s) => s.current?.id);
   const plainWeb = isPlainWebEnvironment(Platform.OS);
 
+  const storeModalOpen = useSpotifyImport((s) => s.modalOpen);
+  const closeModal = useSpotifyImport((s) => s.closeModal);
+  const url = useSpotifyImport((s) => s.draftUrl);
+  const setUrl = useSpotifyImport((s) => s.setDraftUrl);
+  const loadingLink = useSpotifyImport((s) => s.fetchingLink);
+  const linkError = useSpotifyImport((s) => s.linkError);
+  const startFromLink = useSpotifyImport((s) => s.startFromLink);
   const sourceUrl = useSpotifyImport((s) => s.sourceUrl);
   const playlistName = useSpotifyImport((s) => s.playlistName);
   const total = useSpotifyImport((s) => s.total);
@@ -62,7 +69,6 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const pickedReview = useSpotifyImport((s) => s.pickedReview);
   const savedSummary = useSpotifyImport((s) => s.savedSummary);
 
-  const startNew = useSpotifyImport((s) => s.startNew);
   const restartMatching = useSpotifyImport((s) => s.restartMatching);
   const runMatching = useSpotifyImport((s) => s.runMatching);
   const pause = useSpotifyImport((s) => s.pause);
@@ -78,13 +84,13 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const clearSession = useSpotifyImport((s) => s.clearSession);
   const getSongsToSave = useSpotifyImport((s) => s.getSongsToSave);
 
-  const [url, setUrl] = useState('');
-  const [loadingLink, setLoadingLink] = useState(false);
-  const [linkError, setLinkError] = useState<string | null>(null);
   const [tab, setTab] = useState<FilterTab>('matched');
   const [retryingIdx, setRetryingIdx] = useState<number | null>(null);
   const [languagePref, setLanguagePref] = useState<(typeof LANGUAGE_OPTIONS)[number]>('No Preference');
   const [showDetails, setShowDetails] = useState(false);
+
+  const isVisible = visible ?? storeModalOpen;
+  const dismissModal = onClose ?? closeModal;
 
   const hasSession = tracks.length > 0 && status !== 'idle';
   const totalCount = total || tracks.length;
@@ -115,43 +121,33 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
           ? buckets.notFound
           : buckets.alreadyInLibrary;
 
+  const [localLinkError, setLocalLinkError] = useState<string | null>(null);
+  const displayLinkError = localLinkError ?? linkError;
+
   const handleClose = () => {
+    setLocalLinkError(null);
     if (savedSummary) {
       clearSession();
     }
-    // Otherwise keep active/paused progress persisted so interrupted runs can resume.
-    onClose();
+    // Otherwise keep active link fetch & matching running in background across tabs.
+    dismissModal();
   };
 
   const handleImport = async () => {
-    setLinkError(null);
+    setLocalLinkError(null);
     if (plainWeb) {
-      setLinkError('Spotify playlist or album import works only in the phone or desktop app.');
+      setLocalLinkError('Spotify playlist or album import works only in the phone or desktop app.');
       return;
     }
-    setLoadingLink(true);
-    try {
-      const loaded = await fetchSpotifyPlaylist(url, { platformOS: Platform.OS });
-      if (!loaded.tracks.length) {
-        setLinkError('This Spotify link has no tracks.');
-        return;
-      }
-      startNew(url.trim(), loaded.id, loaded.kind ?? 'playlist', loaded.name, loaded.tracks, loaded.maybeTruncated);
-      setUrl('');
-      setTab('matched');
-      setShowDetails(false);
-      void runMatching();
-    } catch (e) {
-      setLinkError(e instanceof Error ? e.message : 'Could not import Spotify link.');
-    } finally {
-      setLoadingLink(false);
-    }
+    setTab('matched');
+    setShowDetails(false);
+    await startFromLink(url, Platform.OS);
   };
 
   const handleSave = () => {
     if (savedSummary) {
       clearSession();
-      onClose();
+      dismissModal();
       return;
     }
 
@@ -174,19 +170,20 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
 
     if (!toSave.length) return;
     clearSession();
-    onClose();
+    dismissModal();
   };
 
   const showCompactDialog = !hasSession || (status === 'running' && !showDetails);
+  const runningInBackgroundCapable = loadingLink || (hasSession && status === 'running');
   const dialogSubtitle = loadingLink
     ? 'Reading the Spotify playlist...'
     : hasSession && status === 'running'
       ? `Matching songs ${doneCount} of ${totalCount}`
       : 'Paste a public playlist link. Songs are matched on YouTube Music and saved on this device.';
-  const importActionDisabled = loadingLink || (hasSession && status === 'running') || !url.trim();
+  const importActionDisabled = runningInBackgroundCapable || !url.trim();
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={handleClose}>
+    <Modal visible={isVisible} animationType="fade" transparent onRequestClose={handleClose}>
       <View style={[s.backdrop, showCompactDialog ? s.backdropCentered : s.backdropSheet]}>
         {showCompactDialog ? (
           <View style={[s.dialogCard, { maxWidth: 348 * k, borderRadius: 28 * k }]}>
@@ -285,9 +282,9 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 </View>
               )}
 
-              {linkError && (
+              {displayLinkError && (
                 <View style={[s.errBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-import-error">
-                  <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FF6961', textAlign: 'center' }}>{linkError}</Text>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FF6961', textAlign: 'center' }}>{displayLinkError}</Text>
                 </View>
               )}
             </View>
@@ -326,10 +323,10 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 style={{
                   fontFamily: FONT_MED,
                   fontSize: 16 * k,
-                  color: loadingLink || (hasSession && status === 'running') ? '#8E8E93' : '#FFFFFF',
+                  color: runningInBackgroundCapable ? '#0A84FF' : '#FFFFFF',
                 }}
               >
-                Cancel
+                {runningInBackgroundCapable ? 'Run in background' : 'Cancel'}
               </Text>
             </Pressable>
           </View>

@@ -6,7 +6,6 @@ import type { Song } from '../src/api/saavn';
 import { useLibrary } from '../src/store/library';
 import { usePlayer } from '../src/store/player';
 import { SongListRow } from '../src/components/SongListRow';
-import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
 import { CsvImportModal } from '../src/components/CsvImportModal';
 import { OptionsSheet } from '../src/components/OptionsSheet';
 import { useCsvImport } from '../src/store/csvImport';
@@ -35,7 +34,6 @@ export default function Library() {
   const { width } = useWindowDimensions();
   const bottomPad = useBottomInsetPadding();
 
-  const [importOpen, setImportOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailPlaylistId, setDetailPlaylistId] = useState<string | null>(null);
@@ -48,7 +46,9 @@ export default function Library() {
   const csvStatus = useCsvImport((s) => s.status);
   const csvDone = csvResults.filter(Boolean).length;
 
+  const openSpotifyModal = useSpotifyImport((s) => s.openModal);
   const spotifyTracks = useSpotifyImport((s) => s.tracks);
+  const spotifyFetching = useSpotifyImport((s) => s.fetchingLink);
   const spotifyNext = useSpotifyImport((s) => s.nextIndex);
   const spotifyStatus = useSpotifyImport((s) => s.status);
   const spotifySavedSummary = useSpotifyImport((s) => s.savedSummary);
@@ -76,7 +76,7 @@ export default function Library() {
               <View style={[s.headerPill, { borderRadius: 999, padding: 4 * k, gap: 4 * k }]}>
                 <Pressable
                   testID="library-import-spotify-pill"
-                  onPress={() => setImportOpen(true)}
+                  onPress={openSpotifyModal}
                   style={({ pressed }) => [
                     s.headerPillBtn,
                     { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
@@ -99,14 +99,18 @@ export default function Library() {
               </View>
             </View>
 
-            {spotifyTracks.length > 0 && spotifyStatus !== 'idle' && !spotifySavedSummary && (
+            {(spotifyFetching || (spotifyTracks.length > 0 && spotifyStatus !== 'idle' && !spotifySavedSummary)) && (
               <Pressable
                 testID="library-resume-spotify"
-                onPress={() => setImportOpen(true)}
+                onPress={openSpotifyModal}
                 style={[s.spotifyResumeBanner, { borderRadius: 12 * k, padding: 12 * k, marginBottom: 12 * k }]}
               >
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#30D158' }}>
-                  {`Spotify import ${spotifyStatus === 'completed' ? 'ready to save' : 'paused'}: ${spotifyNext.toLocaleString()} / ${spotifyTracks.length.toLocaleString()} songs · Tap to open`}
+                  {spotifyFetching
+                    ? 'Reading Spotify playlist in background · Tap to open'
+                    : spotifyStatus === 'running'
+                      ? `Importing Spotify in background: ${spotifyNext.toLocaleString()} / ${spotifyTracks.length.toLocaleString()} songs · Tap to open`
+                      : `Spotify import ${spotifyStatus === 'completed' ? 'ready to save' : 'paused'}: ${spotifyNext.toLocaleString()} / ${spotifyTracks.length.toLocaleString()} songs · Tap to open`}
                 </Text>
               </Pressable>
             )}
@@ -133,7 +137,7 @@ export default function Library() {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tileGap }}>
                 <Pressable
                   testID="library-import-spotify"
-                  onPress={() => setImportOpen(true)}
+                  onPress={openSpotifyModal}
                   style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.8 }]}
                 >
                   <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 16 * k }]}>
@@ -343,13 +347,6 @@ export default function Library() {
         </View>
       </Modal>
 
-      <SpotifyImportModal
-        visible={importOpen}
-        onClose={() => setImportOpen(false)}
-        onSaved={(name, count) => {
-          setNotice(`Saved "${name}" with ${count} ${count === 1 ? 'song' : 'songs'}.`);
-        }}
-      />
       <CsvImportModal
         visible={csvOpen}
         onClose={() => setCsvOpen(false)}

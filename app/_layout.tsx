@@ -7,6 +7,8 @@ import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_7
 import { C } from '../src/theme/tokens';
 import { NavDock } from '../src/components/NavDock';
 import { MiniPlayer } from '../src/components/MiniPlayer';
+import { BackgroundImportBar } from '../src/components/BackgroundImportBar';
+import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
 import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
 import { G } from '../src/theme/glass';
@@ -18,8 +20,10 @@ function Chrome({ children }: { children: React.ReactNode }) {
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: G.bg }]}>
       <View style={s.screen}>{children}</View>
+      {showChrome && <BackgroundImportBar />}
       {showChrome && <MiniPlayer />}
       {showChrome && <NavDock />}
+      <SpotifyImportModal />
       <PlayerDeck />
     </View>
   );

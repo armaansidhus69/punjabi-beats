@@ -11,7 +11,7 @@ import {
 } from '../api/resumableMatcher';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import type { Song } from '../api/saavn';
-import type { SpotifyResourceKind, SpotifyTrack } from '../api/spotify';
+import { fetchSpotifyPlaylist, type SpotifyResourceKind, type SpotifyTrack } from '../api/spotify';
 import { matchSpotifyTrack } from '../api/spotifyMatcher';
 import {
   buildSpotifyImportBuckets,
@@ -41,9 +41,17 @@ interface SpotifyImportState {
   pickedReview: Record<number, Song>;
   libraryDuplicateIndices: number[];
   savedSummary: { name: string; savedCount: number; skippedLibraryCount: number } | null;
+  modalOpen: boolean;
+  fetchingLink: boolean;
+  linkError: string | null;
+  draftUrl: string;
 }
 
 interface SpotifyImportActions {
+  openModal: () => void;
+  closeModal: () => void;
+  setDraftUrl: (url: string) => void;
+  startFromLink: (url: string, platformOS: string) => Promise<boolean>;
   startNew: (
     sourceUrl: string,
     playlistId: string,
@@ -97,6 +105,35 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
       pickedReview: {},
       libraryDuplicateIndices: [],
       savedSummary: null,
+      modalOpen: false,
+      fetchingLink: false,
+      linkError: null,
+      draftUrl: '',
+
+      openModal: () => set({ modalOpen: true, linkError: null }),
+      closeModal: () => set({ modalOpen: false }),
+      setDraftUrl: (draftUrl) => set({ draftUrl }),
+
+      startFromLink: async (url, platformOS) => {
+        set({ fetchingLink: true, linkError: null });
+        try {
+          const loaded = await fetchSpotifyPlaylist(url, { platformOS });
+          if (!loaded.tracks.length) {
+            set({ fetchingLink: false, linkError: 'This Spotify link has no tracks.' });
+            return false;
+          }
+          get().startNew(url.trim(), loaded.id, loaded.kind ?? 'playlist', loaded.name, loaded.tracks, loaded.maybeTruncated);
+          set({ fetchingLink: false, linkError: null, draftUrl: '' });
+          void get().runMatching();
+          return true;
+        } catch (e) {
+          set({
+            fetchingLink: false,
+            linkError: e instanceof Error ? e.message : 'Could not import Spotify link.',
+          });
+          return false;
+        }
+      },
 
       startNew: (sourceUrl, playlistId, kind, playlistName, tracks, maybeTruncated) => {
         pauseRequested = false;
@@ -108,6 +145,9 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
           pickedReview: {},
           libraryDuplicateIndices: [],
           savedSummary: null,
+          fetchingLink: false,
+          linkError: null,
+          draftUrl: '',
         });
       },
 
@@ -280,6 +320,9 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
           pickedReview: {},
           libraryDuplicateIndices: [],
           savedSummary: null,
+          fetchingLink: false,
+          linkError: null,
+          draftUrl: '',
         });
       },
 
