@@ -22,6 +22,18 @@ import { useScale } from '../theme/layout';
 
 type FilterTab = 'matched' | 'needs_review' | 'not_found' | 'already_in_library';
 
+const LANGUAGE_OPTIONS = [
+  'Punjabi',
+  'Hindi',
+  'English',
+  'Tamil',
+  'Telugu',
+  'Kannada',
+  'Malayalam',
+  'Multilingual',
+  'No Preference',
+] as const;
+
 interface Props {
   visible: boolean;
   onClose: () => void;
@@ -35,6 +47,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const currentPlayingId = usePlayer((s) => s.current?.id);
   const plainWeb = isPlainWebEnvironment(Platform.OS);
 
+  const sourceUrl = useSpotifyImport((s) => s.sourceUrl);
   const playlistName = useSpotifyImport((s) => s.playlistName);
   const total = useSpotifyImport((s) => s.total);
   const maybeTruncated = useSpotifyImport((s) => s.maybeTruncated);
@@ -69,6 +82,8 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [tab, setTab] = useState<FilterTab>('matched');
   const [retryingIdx, setRetryingIdx] = useState<number | null>(null);
+  const [languagePref, setLanguagePref] = useState<(typeof LANGUAGE_OPTIONS)[number]>('No Preference');
+  const [showDetails, setShowDetails] = useState(false);
 
   const hasSession = tracks.length > 0 && status !== 'idle';
   const totalCount = total || tracks.length;
@@ -120,6 +135,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
       startNew(url.trim(), loaded.id, loaded.kind ?? 'playlist', loaded.name, loaded.tracks, loaded.maybeTruncated);
       setUrl('');
       setTab('matched');
+      setShowDetails(false);
       void runMatching();
     } catch (e) {
       setLinkError(e instanceof Error ? e.message : 'Could not import Spotify link.');
@@ -157,88 +173,171 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
     onClose();
   };
 
-  return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
-      <View style={s.backdrop}>
-        <View
-          style={[
-            s.sheet,
-            hasSession ? { height: '90%' } : { maxHeight: '88%' },
-            { borderTopLeftRadius: 24 * k, borderTopRightRadius: 24 * k },
-          ]}
-        >
-          <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
-            <Text style={{ fontFamily: FONT_BOLD, fontSize: 20 * k, color: '#FFFFFF' }}>Import from Spotify</Text>
-            <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="spotify-import-close">
-              <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
-                <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
-              </Svg>
-            </Pressable>
-          </View>
+  const showCompactDialog = !hasSession || (status === 'running' && !showDetails);
+  const dialogSubtitle = loadingLink
+    ? 'Reading the Spotify playlist...'
+    : hasSession && status === 'running'
+      ? `Matching songs ${doneCount} of ${totalCount}`
+      : 'Paste a public playlist link. Songs are matched on YouTube Music and saved on this device.';
+  const importActionDisabled = loadingLink || (hasSession && status === 'running') || !url.trim();
 
-          {!hasSession ? (
-            <View style={{ padding: 20 * k, gap: 14 * k }}>
+  return (
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={handleClose}>
+      <View style={[s.backdrop, showCompactDialog ? s.backdropCentered : s.backdropSheet]}>
+        {showCompactDialog ? (
+          <View style={[s.dialogCard, { maxWidth: 348 * k, borderRadius: 28 * k }]}>
+            <View style={{ paddingHorizontal: 22 * k, paddingTop: 24 * k, paddingBottom: 18 * k, gap: 14 * k }}>
+              <View style={{ gap: 8 * k, alignItems: 'center' }}>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 18.5 * k, color: '#FFFFFF', textAlign: 'center' }}>
+                  Import Spotify playlist
+                </Text>
+                <Text
+                  testID={hasSession && status === 'running' ? 'spotify-progress-text' : undefined}
+                  style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#B4B4BA', textAlign: 'center', lineHeight: 18 * k }}
+                >
+                  {dialogSubtitle}
+                </Text>
+              </View>
+
               {plainWeb && (
-                <View style={[s.warnBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-web-notice">
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFD60A' }}>
+                <View style={[s.warnBox, { borderRadius: 12 * k, padding: 10 * k }]} testID="spotify-web-notice">
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFD60A', textAlign: 'center' }}>
                     Spotify playlist or album import works only in the phone or desktop app.
                   </Text>
                 </View>
               )}
 
-              <View style={{ gap: 8 * k }}>
+              <TextInput
+                testID="spotify-url-input"
+                value={hasSession && status === 'running' ? (sourceUrl || playlistName) : url}
+                onChangeText={setUrl}
+                placeholder="https://open.spotify.com/playlist/..."
+                placeholderTextColor="#6E6E73"
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={!loadingLink && !(hasSession && status === 'running')}
+                style={[
+                  s.dialogInput,
+                  { height: 46 * k, borderRadius: 14 * k, paddingHorizontal: 14 * k, fontSize: 14 * k },
+                ]}
+              />
+
+              <View style={{ gap: 10 * k }}>
                 <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>
-                  Paste a public Spotify playlist or album link (no login needed)
+                  Language preference
                 </Text>
-                <View style={{ flexDirection: 'row', gap: 8 * k }}>
-                  <TextInput
-                    testID="spotify-url-input"
-                    value={url}
-                    onChangeText={setUrl}
-                    placeholder="https://open.spotify.com/playlist/... or /album/..."
-                    placeholderTextColor="#636366"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    editable={!loadingLink}
-                    style={[
-                      s.input,
-                      { flex: 1, height: 44 * k, borderRadius: 12 * k, paddingHorizontal: 14 * k, fontSize: 14 * k },
-                    ]}
-                  />
-                  <Pressable
-                    testID="spotify-import-submit"
-                    onPress={handleImport}
-                    disabled={loadingLink || !url.trim()}
-                    style={({ pressed }) => [
-                      s.importBtn,
-                      { height: 44 * k, paddingHorizontal: 16 * k, borderRadius: 12 * k },
-                      (loadingLink || !url.trim()) && { opacity: 0.45 },
-                      pressed && { opacity: 0.8 },
-                    ]}
-                  >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>
-                      {loadingLink ? 'Loading…' : 'Import'}
-                    </Text>
-                  </Pressable>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k }}>
+                  {LANGUAGE_OPTIONS.map((lang) => {
+                    const selected = languagePref === lang;
+                    const locked = loadingLink || (hasSession && status === 'running');
+                    return (
+                      <Pressable
+                        key={lang}
+                        disabled={locked}
+                        onPress={() => setLanguagePref(lang)}
+                        style={({ pressed }) => [
+                          s.langChip,
+                          { paddingHorizontal: 13 * k, paddingVertical: 8 * k, borderRadius: 999 },
+                          selected ? s.langChipActive : s.langChipIdle,
+                          pressed && !locked && { opacity: 0.8 },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: selected ? FONT_SEMI : FONT_MED,
+                            fontSize: 12.5 * k,
+                            color: selected ? '#111111' : '#AEAEB2',
+                          }}
+                        >
+                          {lang}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 
-              {loadingLink && (
-                <View style={[s.infoBox, { borderRadius: 12 * k, padding: 14 * k, flexDirection: 'row', alignItems: 'center', gap: 10 * k }]}>
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                  <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#FFFFFF' }}>
-                    Fetching tracks from Spotify (paging past 100 if needed)…
-                  </Text>
+              {hasSession && status === 'running' && (
+                <View style={{ gap: 8 * k }}>
+                  <View style={s.progressTrack}>
+                    <View style={[s.progressFill, { width: `${pct}%` }]} />
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93' }}>
+                      {`${buckets.matched.length} matched · ${buckets.needsReview.length} review`}
+                    </Text>
+                    <Pressable hitSlop={8} onPress={() => setShowDetails(true)}>
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#0A84FF' }}>
+                        View list ›
+                      </Text>
+                    </Pressable>
+                  </View>
                 </View>
               )}
 
               {linkError && (
-                <View style={[s.errBox, { borderRadius: 12 * k, padding: 14 * k }]} testID="spotify-import-error">
-                  <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#FF6961' }}>{linkError}</Text>
+                <View style={[s.errBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-import-error">
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FF6961', textAlign: 'center' }}>{linkError}</Text>
                 </View>
               )}
             </View>
-          ) : (
+
+            <Pressable
+              testID="spotify-import-submit"
+              onPress={handleImport}
+              disabled={importActionDisabled}
+              style={({ pressed }) => [
+                s.dialogActionRow,
+                { height: 50 * k },
+                pressed && !importActionDisabled && { backgroundColor: 'rgba(255,255,255,0.06)' },
+              ]}
+            >
+              <Text
+                style={{
+                  fontFamily: FONT_SEMI,
+                  fontSize: 16 * k,
+                  color: importActionDisabled ? '#636366' : '#FFFFFF',
+                }}
+              >
+                Import
+              </Text>
+            </Pressable>
+
+            <Pressable
+              testID="spotify-import-close"
+              onPress={handleClose}
+              style={({ pressed }) => [
+                s.dialogActionRow,
+                { height: 50 * k },
+                pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
+              ]}
+            >
+              <Text
+                style={{
+                  fontFamily: FONT_MED,
+                  fontSize: 16 * k,
+                  color: loadingLink || (hasSession && status === 'running') ? '#8E8E93' : '#FFFFFF',
+                }}
+              >
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View
+            style={[
+              s.sheet,
+              { height: '90%', borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k },
+            ]}
+          >
+            <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 19 * k, color: '#FFFFFF' }}>Import Spotify playlist</Text>
+              <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="spotify-import-close">
+                <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                  <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                </Svg>
+              </Pressable>
+            </View>
             <>
               <View style={{ paddingHorizontal: 20 * k, paddingTop: 12 * k, gap: 10 * k }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
@@ -674,16 +773,24 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 </Pressable>
               </View>
             </>
-          )}
-        </View>
+          </View>
+        )}
       </View>
     </Modal>
   );
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#121214', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)' },
+  backdropCentered: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22 },
+  backdropSheet: { justifyContent: 'flex-end' },
+  dialogCard: { width: '100%', backgroundColor: '#161618', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+  dialogInput: { backgroundColor: '#242427', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', color: '#FFFFFF', fontFamily: FONT_MED },
+  langChip: { alignItems: 'center', justifyContent: 'center' },
+  langChipIdle: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  langChipActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#FFFFFF' },
+  dialogActionRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  sheet: { backgroundColor: '#161618', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
   closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' },
   input: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', color: '#FFFFFF', fontFamily: FONT_MED },
