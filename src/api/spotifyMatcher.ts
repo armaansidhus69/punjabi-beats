@@ -8,24 +8,70 @@ export interface TrackMatchResult {
   status: MatchStatus;
   song?: Song;
   candidates: Song[];
+  index?: number;
 }
 
 export interface PlaylistMatchSummary {
   matched: TrackMatchResult[];
   needsReview: TrackMatchResult[];
   notFound: TrackMatchResult[];
+  results?: TrackMatchResult[];
 }
 
 export type SearchSongsFn = (query: string, limit?: number) => Promise<Song[]>;
 
-const VARIANT_RE = /\b(remix|lofi|lo-fi|slowed|reverb|acoustic|unplugged|live|instrumental|cover|sped up|karaoke|8d)\b/i;
+const VERSION_PHRASE_TEST_RE =
+  /\b(lo-?fi|sped\s+up|a\s+capella|club\s+mix|extended\s+mix|remix|slowed|reverb|acoustic|unplugged|live|instrumental|cover|karaoke|8d|acapella|mashup|vip|dub|nightcore)\b/i;
+
+const VERSION_PHRASE_RE = new RegExp(VERSION_PHRASE_TEST_RE.source, 'gi');
+
+const PACKAGING_TAG_TEST_RE =
+  /\b(remaster(?:ed)?|deluxe|explicit|clean|radio\s+edit|bonus\s+track|anniversary|expanded|standard|mono|stereo|official\s+(?:video|audio|lyric\s+video)|lyric\s+video|lyrics|single\s+version|album\s+version)\b/i;
+
+const PACKAGING_TAG_RE = new RegExp(PACKAGING_TAG_TEST_RE.source, 'gi');
+
+const DURATION_TIGHT_SEC = 3;
+const DURATION_LIMIT_SEC = 30;
+
+interface ParsedTitle {
+  core: string;
+  versions: Set<string>;
+}
+
+function normalizeVersionToken(raw: string): string {
+  const lower = raw.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (lower === 'lofi' || lower === 'lo fi') return 'lo-fi';
+  if (lower === 'a capella') return 'acapella';
+  return lower;
+}
+
+function extractVersions(raw: string): Set<string> {
+  const versions = new Set<string>();
+  const matches = raw.match(VERSION_PHRASE_RE);
+  if (!matches) return versions;
+  for (const m of matches) {
+    versions.add(normalizeVersionToken(m));
+  }
+  return versions;
+}
 
 function stripMetadataTags(raw: string): string {
   return raw
     .replace(/\((?:feat\.?|ft\.?|with|from)\b[^)]*\)/gi, ' ')
     .replace(/\[(?:feat\.?|ft\.?|with|from)\b[^\]]*\]/gi, ' ')
-    .replace(/\((?:remaster(?:ed)?|deluxe|explicit|clean|radio edit|bonus track)[^)]*\)/gi, ' ')
-    .replace(/\s-\s*(?:remaster(?:ed)?|single|live|deluxe).*$/i, ' ');
+    .replace(/\s-\s*(?:feat\.?|ft\.?|with|from)\b.*$/gi, ' ')
+    .replace(/\(([^)]*)\)/g, (full, inner: string) =>
+      PACKAGING_TAG_TEST_RE.test(inner) || VERSION_PHRASE_TEST_RE.test(inner) ? ' ' : full,
+    )
+    .replace(/\[([^\]]*)\]/g, (full, inner: string) =>
+      PACKAGING_TAG_TEST_RE.test(inner) || VERSION_PHRASE_TEST_RE.test(inner) ? ' ' : full,
+    )
+    .replace(
+      /\s-\s*(?:remaster(?:ed)?|single|live|deluxe|acoustic|unplugged|remix|slowed|reverb|lo-?fi|instrumental|karaoke).*$/i,
+      ' ',
+    )
+    .replace(PACKAGING_TAG_RE, ' ')
+    .replace(VERSION_PHRASE_RE, ' ');
 }
 
 function normalizeText(raw: string): string {
@@ -37,6 +83,20 @@ function normalizeText(raw: string): string {
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function parseTitle(raw: string): ParsedTitle {
+  const versions = extractVersions(raw);
+  const core = normalizeText(stripMetadataTags(raw));
+  return { core, versions };
+}
+
+function versionsAgree(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const v of a) {
+    if (!b.has(v)) return false;
+  }
+  return true;
 }
 
 function tokenize(text: string): string[] {
@@ -54,22 +114,38 @@ function tokenOverlap(a: string, b: string): number {
   return shared / Math.max(ta.size, tb.size);
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function containsWholeWords(haystack: string, needle: string): boolean {
+  if (!haystack || !needle) return false;
+  return new RegExp(`(?:^|\\s)${escapeRegExp(needle)}(?:$|\\s)`).test(haystack);
+}
+
 function scoreTitle(spotifyTitle: string, candidateTitle: string): number {
-  const sClean = normalizeText(stripMetadataTags(spotifyTitle));
-  const cClean = normalizeText(stripMetadataTags(candidateTitle));
+  const sParsed = parseTitle(spotifyTitle);
+  const cParsed = parseTitle(candidateTitle);
+  const sClean = sParsed.core;
+  const cClean = cParsed.core;
   if (!sClean || !cClean) return 0;
 
-  const sHasVariant = VARIANT_RE.test(spotifyTitle);
-  const cHasVariant = VARIANT_RE.test(candidateTitle);
-  const variantMismatch = sHasVariant !== cHasVariant;
+  const variantMismatch = !versionsAgree(sParsed.versions, cParsed.versions);
 
   if (sClean === cClean) return variantMismatch ? 0.65 : 1;
 
   let score = tokenOverlap(sClean, cClean);
-  if (cClean.includes(sClean) || sClean.includes(cClean)) {
-    const ratio = Math.min(sClean.length, cClean.length) / Math.max(sClean.length, cClean.length);
+
+  // Short titles (e.g. "295", "9:45", "18") must match as full tokens rather than substrings of "2959".
+  const minLen = Math.min(sClean.length, cClean.length);
+  const allowsContainment =
+    minLen > 3 ? cClean.includes(sClean) || sClean.includes(cClean) : containsWholeWords(cClean, sClean) || containsWholeWords(sClean, cClean);
+
+  if (allowsContainment) {
+    const ratio = minLen / Math.max(sClean.length, cClean.length);
     score = Math.max(score, 0.55 + ratio * 0.35);
   }
+
   return variantMismatch ? Math.min(score, 0.65) : score;
 }
 
@@ -80,19 +156,19 @@ function splitArtists(raw: string): string[] {
     .filter(Boolean);
 }
 
-function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candidateArtistRaw: string): number {
+function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candidateArtistRaw: string): { score: number; bonus: number } {
   const sList = (spotifyArtists.length ? spotifyArtists : splitArtists(spotifyArtistRaw))
     .map((a) => normalizeText(a))
     .filter(Boolean);
   const cList = splitArtists(candidateArtistRaw);
-  if (!sList.length || !cList.length) return 0;
+  if (!sList.length || !cList.length) return { score: 0, bonus: 0 };
 
   const primary = sList[0];
-  if (cList.some((c) => c === primary)) return 1;
-  if (sList.some((s) => cList.includes(s))) return 0.85;
+  if (cList.some((c) => c === primary)) return { score: 1, bonus: 25 };
+  if (sList.some((s) => cList.includes(s))) return { score: 0.85, bonus: 10 };
 
   const cJoined = normalizeText(candidateArtistRaw);
-  if (primary.length >= 3 && cJoined.includes(primary)) return 0.8;
+  if (primary.length >= 3 && containsWholeWords(cJoined, primary)) return { score: 0.8, bonus: 8 };
 
   let best = 0;
   for (const s of sList) {
@@ -100,28 +176,59 @@ function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candida
       best = Math.max(best, tokenOverlap(s, c));
     }
   }
-  return best;
+  return { score: best, bonus: best < 0.35 ? -30 : best * 10 };
 }
 
-function scoreCandidate(track: SpotifyTrack, candidate: Song): { total: number; titleScore: number; artistScore: number } {
+function normalizeAlbum(raw: string): string {
+  return normalizeText(
+    raw
+      .replace(/\((?:deluxe|remaster(?:ed)?|explicit|clean|expanded|standard|ep|single)[^)]*\)/gi, ' ')
+      .replace(PACKAGING_TAG_RE, ' '),
+  );
+}
+
+function scoreAlbumBonus(spotifyAlbum: string | undefined, candidateAlbum: string | undefined): number {
+  if (!spotifyAlbum || !candidateAlbum) return 0;
+  const s = normalizeAlbum(spotifyAlbum);
+  const c = normalizeAlbum(candidateAlbum);
+  if (!s || !c) return 0;
+  if (s === c) return 35;
+  if (Math.min(s.length, c.length) > 4 && (c.includes(s) || s.includes(c))) return 25;
+  const overlap = tokenOverlap(s, c);
+  return overlap >= 0.7 ? 15 : 0;
+}
+
+function scoreCandidate(
+  track: SpotifyTrack,
+  candidate: Song,
+): { total: number; titleScore: number; artistScore: number; durationOk: boolean } {
   const titleScore = scoreTitle(track.title, candidate.title);
-  const artistScore = scoreArtist(track.artists, track.artist, candidate.artist);
-  let durationPenalty = 0;
+  const artist = scoreArtist(track.artists, track.artist, candidate.artist);
+
+  let durationBonus = 0;
+  let durationOk = true;
   if (track.durationSec > 0 && candidate.duration > 0) {
     const diff = Math.abs(track.durationSec - candidate.duration);
-    if (diff > 25) durationPenalty = 0.2;
+    if (diff <= DURATION_TIGHT_SEC) durationBonus = 40;
+    else if (diff <= DURATION_LIMIT_SEC) durationBonus = 15;
+    else {
+      durationBonus = -40;
+      durationOk = false;
+    }
   }
-  const total = titleScore * 0.55 + artistScore * 0.45 - durationPenalty;
-  return { total, titleScore, artistScore };
+
+  const albumBonus = scoreAlbumBonus(track.album, candidate.album);
+  const total = titleScore * 100 + artist.score * 60 + artist.bonus + durationBonus + albumBonus;
+  return { total, titleScore, artistScore: artist.score, durationOk };
 }
 
-/** Matches a single Spotify track on both title and artist, sending uncertain hits to `needs_review`. */
+/** Matches a single Spotify track on title, version markers, artist credits, duration, and album. */
 export async function matchSpotifyTrack(
   track: SpotifyTrack,
   searchFn: SearchSongsFn,
   options: { throwOnError?: boolean } = {},
 ): Promise<TrackMatchResult> {
-  const cleanTitle = stripMetadataTags(track.title).trim() || track.title;
+  const cleanTitle = stripMetadataTags(track.title).replace(/\s+/g, ' ').trim() || track.title;
   const primaryArtist = track.artists[0] ?? track.artist.split(',')[0]?.trim() ?? '';
 
   let results: Song[] = [];
@@ -145,12 +252,8 @@ export async function matchSpotifyTrack(
     .sort((a, b) => b.total - a.total);
 
   const best = ranked[0];
-  const durationOk =
-    track.durationSec <= 0 ||
-    best.candidate.duration <= 0 ||
-    Math.abs(track.durationSec - best.candidate.duration) <= 25;
 
-  if (best.titleScore >= 0.85 && best.artistScore >= 0.8 && durationOk) {
+  if (best.titleScore >= 0.85 && best.artistScore >= 0.8 && best.durationOk) {
     return {
       spotify: track,
       status: 'matched',
@@ -190,7 +293,8 @@ export async function matchSpotifyPlaylist(
     Array.from({ length: workers }, async () => {
       while (nextIdx < tracks.length) {
         const idx = nextIdx++;
-        results[idx] = await matchSpotifyTrack(tracks[idx], searchFn);
+        const res = await matchSpotifyTrack(tracks[idx], searchFn);
+        results[idx] = { ...res, index: idx };
         done++;
         onProgress?.(done, tracks.length);
       }
@@ -207,5 +311,5 @@ export async function matchSpotifyPlaylist(
     else notFound.push(r);
   }
 
-  return { matched, needsReview, notFound };
+  return { matched, needsReview, notFound, results };
 }

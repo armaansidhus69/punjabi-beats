@@ -5,6 +5,8 @@ export type SpotifyImportErrorCode =
   | 'FORMAT_CHANGED'
   | 'NETWORK';
 
+export type SpotifyResourceKind = 'playlist' | 'album';
+
 export class SpotifyImportError extends Error {
   code: SpotifyImportErrorCode;
   constructor(code: SpotifyImportErrorCode, message: string) {
@@ -19,44 +21,64 @@ export interface SpotifyTrack {
   artist: string;
   artists: string[];
   durationSec: number;
+  album?: string;
+  isExplicit?: boolean;
 }
 
 export interface SpotifyPlaylistResult {
   id: string;
+  kind?: SpotifyResourceKind;
   name: string;
   tracks: SpotifyTrack[];
   maybeTruncated: boolean;
 }
 
 const EMBED_TRUNCATION_THRESHOLD = 100;
+const PATHFINDER_URL = 'https://api-partner.spotify.com/pathfinder/v1/query';
+const FETCH_PLAYLIST_HASH = '19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d';
+
+/** Extracts kind (`playlist` | `album`) and ID from a Spotify URL or URI. */
+export function parseSpotifyResource(input: string): { kind: SpotifyResourceKind; id: string } | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const uriMatch = trimmed.match(/^spotify:(playlist|album):([A-Za-z0-9]{10,})$/i);
+  if (uriMatch) {
+    return { kind: uriMatch[1].toLowerCase() as SpotifyResourceKind, id: uriMatch[2] };
+  }
+  const urlMatch = trimmed.match(
+    /^(?:https?:\/\/)?(?:open|play)\.spotify\.com\/(?:intl-[a-z-]+\/)?(playlist|album)\/([A-Za-z0-9]{10,})(?:[/?#].*)?$/i,
+  );
+  if (!urlMatch) return null;
+  return { kind: urlMatch[1].toLowerCase() as SpotifyResourceKind, id: urlMatch[2] };
+}
 
 /** Extracts a Spotify playlist ID from a web link or spotify:playlist: URI. */
 export function parseSpotifyPlaylistId(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  const uriMatch = trimmed.match(/^spotify:playlist:([A-Za-z0-9]{10,})$/i);
-  if (uriMatch) return uriMatch[1];
-  const urlMatch = trimmed.match(/^(?:https?:\/\/)?(?:open|play)\.spotify\.com\/(?:intl-[a-z-]+\/)?playlist\/([A-Za-z0-9]{10,})(?:[/?#].*)?$/i);
-  return urlMatch ? urlMatch[1] : null;
+  const res = parseSpotifyResource(input);
+  return res && res.kind === 'playlist' ? res.id : null;
 }
 
 interface EmbedTrackItem {
   title?: string;
   subtitle?: string;
   duration?: number;
+  isExplicit?: boolean;
 }
 
 interface EmbedNextData {
   props?: {
     pageProps?: {
       status?: number;
+      settings?: { session?: { accessToken?: string } };
       state?: {
+        settings?: { session?: { accessToken?: string } };
         data?: {
           entity?: {
             type?: string;
             id?: string;
             name?: string;
             title?: string;
+            totalTracks?: number;
             trackList?: EmbedTrackItem[];
           };
         };
@@ -65,8 +87,16 @@ interface EmbedNextData {
   };
 }
 
-/** Parses Spotify embed HTML (`__NEXT_DATA__`) into normalized playlist metadata and tracks. */
-export function parseSpotifyEmbedHtml(html: string): SpotifyPlaylistResult {
+interface ParsedEmbedInternal extends SpotifyPlaylistResult {
+  pageToken: string | null;
+  totalTracks: number;
+}
+
+function splitArtists(raw: string): string[] {
+  return raw ? raw.split(',').map((a) => a.trim()).filter(Boolean) : [];
+}
+
+function parseSpotifyEmbedInternal(html: string): ParsedEmbedInternal {
   const match = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
   if (!match) {
     throw new SpotifyImportError(
@@ -89,38 +119,168 @@ export function parseSpotifyEmbedHtml(html: string): SpotifyPlaylistResult {
   if (pageProps?.status === 404 || pageProps?.status === 403 || pageProps?.status === 401) {
     throw new SpotifyImportError(
       'NOT_FOUND_OR_PRIVATE',
-      'Playlist not found or is private. Check that the Spotify playlist is public.',
+      'Playlist not found or is private. Check that the Spotify link is public.',
     );
   }
 
   const entity = pageProps?.state?.data?.entity;
-  if (!entity || entity.type !== 'playlist' || !Array.isArray(entity.trackList)) {
+  if (
+    !entity ||
+    (entity.type !== 'playlist' && entity.type !== 'album') ||
+    !Array.isArray(entity.trackList)
+  ) {
     throw new SpotifyImportError(
       'FORMAT_CHANGED',
       "Spotify's playlist page format changed or could not be read.",
     );
   }
 
+  const albumName = entity.type === 'album' ? (entity.name || entity.title || '').replace(/\u00a0/g, ' ').trim() : '';
   const tracks: SpotifyTrack[] = entity.trackList
     .map((item) => {
       const title = (item.title ?? '').replace(/\u00a0/g, ' ').trim();
       const artist = (item.subtitle ?? '').replace(/\u00a0/g, ' ').trim();
-      const artists = artist ? artist.split(',').map((a) => a.trim()).filter(Boolean) : [];
-      return {
+      const track: SpotifyTrack = {
         title,
         artist,
-        artists,
+        artists: splitArtists(artist),
         durationSec: Math.max(0, Math.round((item.duration ?? 0) / 1000)),
       };
+      if (albumName) track.album = albumName;
+      if (typeof item.isExplicit === 'boolean') track.isExplicit = item.isExplicit;
+      return track;
     })
     .filter((t) => t.title.length > 0);
 
+  const totalTracks = Number(entity.totalTracks) || 0;
+  const pageToken =
+    pageProps?.state?.settings?.session?.accessToken ??
+    pageProps?.settings?.session?.accessToken ??
+    null;
+
   return {
     id: entity.id ?? '',
+    kind: entity.type,
     name: (entity.name || entity.title || 'Spotify Playlist').replace(/\u00a0/g, ' ').trim(),
     tracks,
-    maybeTruncated: tracks.length >= EMBED_TRUNCATION_THRESHOLD,
+    maybeTruncated:
+      totalTracks > tracks.length || tracks.length >= EMBED_TRUNCATION_THRESHOLD,
+    pageToken,
+    totalTracks,
   };
+}
+
+/** Parses Spotify embed HTML (`__NEXT_DATA__`) into normalized playlist/album metadata and tracks. */
+export function parseSpotifyEmbedHtml(html: string): SpotifyPlaylistResult {
+  const { id, name, tracks, maybeTruncated } = parseSpotifyEmbedInternal(html);
+  return { id, name, tracks, maybeTruncated };
+}
+
+interface PathfinderResponse {
+  data?: {
+    playlistV2?: { content?: PathfinderContent };
+    album?: { tracks?: PathfinderContent };
+    albumUnion?: { tracks?: PathfinderContent };
+  };
+}
+
+interface PathfinderContent {
+  totalCount?: number;
+  items?: Array<{
+    itemV2?: { data?: PathfinderTrackData };
+    name?: string;
+    artists?: { items?: Array<{ profile?: { name?: string }; name?: string }> } | Array<{ name?: string }>;
+    duration?: { totalMilliseconds?: number };
+    albumOfTrack?: { name?: string };
+    contentRating?: { label?: string };
+    isExplicit?: boolean;
+  }>;
+}
+
+interface PathfinderTrackData {
+  name?: string;
+  artists?: { items?: Array<{ profile?: { name?: string }; name?: string }> } | Array<{ name?: string }>;
+  duration?: { totalMilliseconds?: number };
+  albumOfTrack?: { name?: string };
+  contentRating?: { label?: string };
+  isExplicit?: boolean;
+}
+
+/** Best-effort paging past 100 tracks via Spotify's Pathfinder GraphQL endpoint using the embed token. */
+export async function fetchRemainingSpotifyTracks(
+  kind: SpotifyResourceKind,
+  id: string,
+  token: string,
+  startOffset: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<SpotifyTrack[]> {
+  const out: SpotifyTrack[] = [];
+  let offset = startOffset;
+
+  for (let page = 0; page < 50; page++) {
+    const variables = JSON.stringify({ uri: `spotify:${kind}:${id}`, offset, limit: 100 });
+    const extensions = JSON.stringify({ persistedQuery: { version: 1, sha256Hash: FETCH_PLAYLIST_HASH } });
+    const url = `${PATHFINDER_URL}?operationName=${encodeURIComponent(kind === 'album' ? 'fetchAlbum' : 'fetchPlaylist')}&variables=${encodeURIComponent(variables)}&extensions=${encodeURIComponent(extensions)}`;
+
+    let res: Response;
+    try {
+      res = await fetchImpl(url, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'App-platform': 'WebPlayer',
+          Accept: 'application/json',
+        },
+      });
+    } catch {
+      break;
+    }
+    if (!res.ok) break;
+
+    let body: PathfinderResponse;
+    try {
+      body = (await res.json()) as PathfinderResponse;
+    } catch {
+      break;
+    }
+
+    const content =
+      body?.data?.playlistV2?.content ||
+      body?.data?.album?.tracks ||
+      body?.data?.albumUnion?.tracks;
+    const items = content?.items;
+    if (!Array.isArray(items) || !items.length) break;
+
+    for (const item of items) {
+      const d = (item?.itemV2?.data ?? item) as PathfinderTrackData;
+      const title = (d?.name ?? '').replace(/\u00a0/g, ' ').trim();
+      if (!title) continue;
+      const rawArtists = (Array.isArray(d?.artists) ? d.artists : d?.artists?.items ?? []) as Array<{
+        profile?: { name?: string };
+        name?: string;
+      }>;
+      const artistList = rawArtists
+        .map((a) => (a?.profile?.name ?? a?.name ?? '').replace(/\u00a0/g, ' ').trim())
+        .filter(Boolean);
+      const track: SpotifyTrack = {
+        title,
+        artist: artistList.join(', '),
+        artists: artistList,
+        durationSec: Math.max(0, Math.round((d?.duration?.totalMilliseconds ?? 0) / 1000)),
+      };
+      const alb = (d?.albumOfTrack?.name ?? '').replace(/\u00a0/g, ' ').trim();
+      if (alb) track.album = alb;
+      if (d?.contentRating?.label === 'EXPLICIT' || typeof d?.isExplicit === 'boolean') {
+        track.isExplicit = Boolean(d?.contentRating?.label === 'EXPLICIT' || d?.isExplicit);
+      }
+      out.push(track);
+    }
+
+    const total = Number(content?.totalCount) || 0;
+    offset += items.length;
+    if (total && offset >= total) break;
+  }
+
+  return out;
 }
 
 export interface FetchSpotifyOptions {
@@ -138,23 +298,24 @@ export function isPlainWebEnvironment(platformOS?: string, userAgent?: string): 
   return !/Electron\//i.test(ua);
 }
 
-/** Fetches and parses a public Spotify playlist on native mobile or Electron desktop. */
+/** Fetches and parses a public Spotify playlist or album on native mobile or Electron desktop. */
 export async function fetchSpotifyPlaylist(
   input: string,
   options: FetchSpotifyOptions = {},
 ): Promise<SpotifyPlaylistResult> {
-  const id = parseSpotifyPlaylistId(input);
-  if (!id) {
+  const resource = parseSpotifyResource(input);
+  if (!resource) {
     throw new SpotifyImportError(
       'INVALID_URL',
-      'Enter a valid public Spotify playlist link (for example, https://open.spotify.com/playlist/...).',
+      'Enter a valid public Spotify playlist or album link (for example, https://open.spotify.com/playlist/...).',
     );
   }
+  const { kind, id } = resource;
 
   if (isPlainWebEnvironment(options.platformOS, options.userAgent)) {
     throw new SpotifyImportError(
       'WEB_UNSUPPORTED',
-      'Spotify playlist import works only in the phone or desktop app.',
+      'Spotify link import works only in the phone or desktop app (use CSV import on web).',
     );
   }
 
@@ -162,55 +323,87 @@ export async function fetchSpotifyPlaylist(
   const isWeb = options.platformOS ? options.platformOS === 'web' : typeof document !== 'undefined';
 
   let html: string;
+  let proxyExtraTracks: SpotifyTrack[] | undefined;
+
   if (isWeb) {
     let res: Response;
     try {
-      res = await fetchImpl(`/api/spotify-playlist?id=${encodeURIComponent(id)}`);
+      res = await fetchImpl(`/api/spotify-playlist?id=${encodeURIComponent(id)}&kind=${encodeURIComponent(kind)}`);
     } catch {
-      throw new SpotifyImportError('NETWORK', 'Could not reach the local desktop proxy to load this playlist.');
+      throw new SpotifyImportError('NETWORK', 'Could not reach the local desktop proxy to load this link.');
     }
     if (res.status === 404 || res.status === 403 || res.status === 401) {
       throw new SpotifyImportError(
         'NOT_FOUND_OR_PRIVATE',
-        'Playlist not found or is private. Check that the Spotify playlist is public.',
+        'Playlist or album not found or is private. Check that the link is public.',
       );
     }
     if (!res.ok) {
-      throw new SpotifyImportError('NETWORK', `Could not load Spotify playlist (HTTP ${res.status}).`);
+      throw new SpotifyImportError('NETWORK', `Could not load Spotify link (HTTP ${res.status}).`);
     }
-    const payload = (await res.json()) as { status?: number; html?: string; error?: string };
+    const payload = (await res.json()) as {
+      status?: number;
+      html?: string;
+      extraTracks?: SpotifyTrack[];
+      error?: string;
+    };
     if (payload.status === 404 || payload.status === 403 || payload.status === 401) {
       throw new SpotifyImportError(
         'NOT_FOUND_OR_PRIVATE',
-        'Playlist not found or is private. Check that the Spotify playlist is public.',
+        'Playlist or album not found or is private. Check that the link is public.',
       );
     }
     if (!payload.html) {
       throw new SpotifyImportError(
         'FORMAT_CHANGED',
-        payload.error || "Spotify's playlist page format changed or could not be read.",
+        payload.error || "Spotify's page format changed or could not be read.",
       );
     }
     html = payload.html;
+    proxyExtraTracks = Array.isArray(payload.extraTracks) ? payload.extraTracks : undefined;
   } else {
     let res: Response;
     try {
-      res = await fetchImpl(`https://open.spotify.com/embed/playlist/${encodeURIComponent(id)}`);
+      res = await fetchImpl(`https://open.spotify.com/embed/${kind}/${encodeURIComponent(id)}`);
     } catch {
-      throw new SpotifyImportError('NETWORK', 'Network error while fetching the Spotify playlist.');
+      throw new SpotifyImportError('NETWORK', 'Network error while fetching from Spotify.');
     }
     if (res.status === 404 || res.status === 403 || res.status === 401) {
       throw new SpotifyImportError(
         'NOT_FOUND_OR_PRIVATE',
-        'Playlist not found or is private. Check that the Spotify playlist is public.',
+        'Playlist or album not found or is private. Check that the link is public.',
       );
     }
     if (!res.ok) {
-      throw new SpotifyImportError('NETWORK', `Could not load Spotify playlist (HTTP ${res.status}).`);
+      throw new SpotifyImportError('NETWORK', `Could not load Spotify link (HTTP ${res.status}).`);
     }
     html = await res.text();
   }
 
-  const parsed = parseSpotifyEmbedHtml(html);
-  return { ...parsed, id: parsed.id || id };
+  const parsed = parseSpotifyEmbedInternal(html);
+  let tracks = parsed.tracks;
+
+  if (proxyExtraTracks && proxyExtraTracks.length > 0) {
+    tracks = [...tracks, ...proxyExtraTracks];
+  } else if (
+    !isWeb &&
+    parsed.pageToken &&
+    (parsed.totalTracks > tracks.length || tracks.length >= EMBED_TRUNCATION_THRESHOLD)
+  ) {
+    const extra = await fetchRemainingSpotifyTracks(kind, id, parsed.pageToken, tracks.length, fetchImpl);
+    if (extra.length > 0) tracks = [...tracks, ...extra];
+  }
+
+  const maybeTruncated =
+    parsed.totalTracks > 0
+      ? tracks.length < parsed.totalTracks
+      : tracks.length === EMBED_TRUNCATION_THRESHOLD;
+
+  return {
+    id: parsed.id || id,
+    kind,
+    name: parsed.name,
+    tracks,
+    maybeTruncated,
+  };
 }

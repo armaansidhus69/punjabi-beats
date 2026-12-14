@@ -28,27 +28,98 @@ const MIME = {
   '.map': 'application/json',
 };
 
+const PATHFINDER_URL = 'https://api-partner.spotify.com/pathfinder/v1/query';
+const FETCH_PLAYLIST_HASH = '19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d';
+const SPOTIFY_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+async function fetchRemainingSpotifyTracks(kind, id, token, startOffset) {
+  const out = [];
+  let offset = startOffset;
+  for (let page = 0; page < 50; page++) {
+    const variables = JSON.stringify({ uri: `spotify:${kind}:${id}`, offset, limit: 100 });
+    const extensions = JSON.stringify({ persistedQuery: { version: 1, sha256Hash: FETCH_PLAYLIST_HASH } });
+    const u = `${PATHFINDER_URL}?operationName=${encodeURIComponent(kind === 'album' ? 'fetchAlbum' : 'fetchPlaylist')}&variables=${encodeURIComponent(variables)}&extensions=${encodeURIComponent(extensions)}`;
+    let res;
+    try {
+      res = await fetch(u, {
+        headers: {
+          'User-Agent': SPOTIFY_UA,
+          Authorization: `Bearer ${token}`,
+          'App-platform': 'WebPlayer',
+          Accept: 'application/json',
+        },
+      });
+    } catch { break; }
+    if (!res.ok) break;
+    let body;
+    try { body = await res.json(); } catch { break; }
+    const content = body?.data?.playlistV2?.content || body?.data?.album?.tracks || body?.data?.albumUnion?.tracks;
+    const items = content?.items;
+    if (!Array.isArray(items) || !items.length) break;
+    for (const item of items) {
+      const d = item?.itemV2?.data || item;
+      const title = String(d?.name || '').replace(/\u00a0/g, ' ').trim();
+      if (!title) continue;
+      const rawArtists = Array.isArray(d?.artists) ? d.artists : d?.artists?.items || [];
+      const artists = rawArtists
+        .map((a) => String(a?.profile?.name || a?.name || '').replace(/\u00a0/g, ' ').trim())
+        .filter(Boolean);
+      const track = {
+        title,
+        artist: artists.join(', '),
+        artists,
+        durationSec: Math.max(0, Math.round((d?.duration?.totalMilliseconds || 0) / 1000)),
+      };
+      const alb = String(d?.albumOfTrack?.name || '').replace(/\u00a0/g, ' ').trim();
+      if (alb) track.album = alb;
+      if (d?.contentRating?.label === 'EXPLICIT' || typeof d?.isExplicit === 'boolean') {
+        track.isExplicit = Boolean(d?.contentRating?.label === 'EXPLICIT' || d?.isExplicit);
+      }
+      out.push(track);
+    }
+    const total = Number(content?.totalCount) || 0;
+    offset += items.length;
+    if (total && offset >= total) break;
+  }
+  return out;
+}
+
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {
       const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
       if (reqUrl.pathname === '/api/spotify-playlist') {
         const id = reqUrl.searchParams.get('id') || '';
+        const kind = reqUrl.searchParams.get('kind') === 'album' ? 'album' : 'playlist';
         if (!/^[A-Za-z0-9]{10,40}$/.test(id)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: 'Invalid Spotify playlist ID.' }));
+          res.end(JSON.stringify({ error: 'Invalid Spotify playlist or album ID.' }));
           return;
         }
         try {
-          const upstream = await fetch(`https://open.spotify.com/embed/playlist/${encodeURIComponent(id)}`, {
+          const upstream = await fetch(`https://open.spotify.com/embed/${kind}/${encodeURIComponent(id)}`, {
             headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              'User-Agent': SPOTIFY_UA,
               Accept: 'text/html,application/xhtml+xml',
             },
           });
           const html = await upstream.text();
+          let extraTracks = [];
+          const m = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+          if (m) {
+            try {
+              const pageProps = JSON.parse(m[1])?.props?.pageProps;
+              const entity = pageProps?.state?.data?.entity;
+              const token = pageProps?.state?.settings?.session?.accessToken || pageProps?.settings?.session?.accessToken;
+              const firstLen = Array.isArray(entity?.trackList) ? entity.trackList.length : 0;
+              const total = Number(entity?.totalTracks) || 0;
+              if (token && (total > firstLen || firstLen >= 100)) {
+                extraTracks = await fetchRemainingSpotifyTracks(kind, id, token, firstLen);
+              }
+            } catch { /* fallback to embed tracks */ }
+          }
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ status: upstream.status, html }));
+          res.end(JSON.stringify({ status: upstream.status, html, extraTracks }));
         } catch {
           res.writeHead(502, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: 'Could not reach Spotify.' }));

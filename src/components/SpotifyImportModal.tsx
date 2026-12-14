@@ -62,17 +62,17 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const handleImport = async () => {
     resetResults();
     if (plainWeb) {
-      setError('Spotify playlist import works only in the phone or desktop app.');
+      setError('Spotify playlist or album import works only in the phone or desktop app.');
       return;
     }
     setLoading(true);
-    setStage('Loading Spotify playlist…');
+    setStage('Loading Spotify link…');
     try {
       const loaded = await fetchSpotifyPlaylist(url, { platformOS: Platform.OS });
       setPlaylist(loaded);
       setPlaylistName(loaded.name);
       if (!loaded.tracks.length) {
-        setError('This playlist has no tracks.');
+        setError('This Spotify link has no tracks.');
         return;
       }
       setStage(`Matching 0 / ${loaded.tracks.length} songs…`);
@@ -81,7 +81,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
       });
       setSummary(matched);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not import Spotify playlist.');
+      setError(e instanceof Error ? e.message : 'Could not import Spotify link.');
     } finally {
       setLoading(false);
       setStage('');
@@ -105,20 +105,27 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
 
   const collectSongsToSave = (): Song[] => {
     if (!summary) return [];
+    const ordered: Array<{ order: number; song: Song }> = [];
+    summary.matched.forEach((m, i) => {
+      if (!excludedMatched[i] && m.song) {
+        ordered.push({ order: m.index ?? i, song: m.song });
+      }
+    });
+    Object.entries(pickedReview).forEach(([idxStr, song]) => {
+      const reviewIdx = Number(idxStr);
+      const reviewItem = summary.needsReview[reviewIdx];
+      ordered.push({ order: reviewItem?.index ?? summary.matched.length + reviewIdx, song });
+    });
+    ordered.sort((a, b) => a.order - b.order);
+
     const list: Song[] = [];
     const seen = new Set<string>();
-    summary.matched.forEach((m, i) => {
-      if (!excludedMatched[i] && m.song && !seen.has(m.song.id)) {
-        seen.add(m.song.id);
-        list.push(m.song);
+    for (const item of ordered) {
+      if (!seen.has(item.song.id)) {
+        seen.add(item.song.id);
+        list.push(item.song);
       }
-    });
-    Object.values(pickedReview).forEach((song) => {
-      if (!seen.has(song.id)) {
-        seen.add(song.id);
-        list.push(song);
-      }
-    });
+    }
     return list;
   };
 
@@ -139,7 +146,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
       <View style={s.backdrop}>
         <View style={[s.sheet, { borderTopLeftRadius: 24 * k, borderTopRightRadius: 24 * k }]}>
           <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
-            <Text style={{ fontFamily: FONT_BOLD, fontSize: 20 * k, color: '#FFFFFF' }}>Import Spotify Playlist</Text>
+            <Text style={{ fontFamily: FONT_BOLD, fontSize: 20 * k, color: '#FFFFFF' }}>Import from Spotify</Text>
             <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="spotify-import-close">
               <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
                 <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
@@ -156,21 +163,21 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
             {plainWeb && (
               <View style={[s.warnBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-web-notice">
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFD60A' }}>
-                  Spotify playlist import works only in the phone or desktop app.
+                  Spotify playlist or album import works only in the phone or desktop app.
                 </Text>
               </View>
             )}
 
             <View style={{ gap: 8 * k }}>
               <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>
-                Paste a public Spotify playlist link (no Spotify login needed)
+                Paste a public Spotify playlist or album link (no login needed)
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 * k }}>
                 <TextInput
                   testID="spotify-url-input"
                   value={url}
                   onChangeText={setUrl}
-                  placeholder="https://open.spotify.com/playlist/..."
+                  placeholder="https://open.spotify.com/playlist/... or /album/..."
                   placeholderTextColor="#636366"
                   autoCapitalize="none"
                   autoCorrect={false}

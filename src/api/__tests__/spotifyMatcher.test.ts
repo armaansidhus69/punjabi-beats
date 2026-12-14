@@ -96,6 +96,99 @@ describe('matchSpotifyTrack', () => {
     ]);
     assert.equal(unrelated.status, 'not_found');
   });
+
+  it('prevents short titles from substring-matching longer numeric or word titles', async () => {
+    const track = makeTrack({
+      title: '295',
+      artist: 'Sidhu Moose Wala',
+      artists: ['Sidhu Moose Wala'],
+      durationSec: 270,
+    });
+    const badCandidate = makeSong({
+      id: 'bad-2959',
+      title: '2959 Remix Special',
+      artist: 'Sidhu Moose Wala',
+      duration: 270,
+    });
+    const res = await matchSpotifyTrack(track, async () => [badCandidate]);
+    assert.equal(res.status, 'not_found');
+    assert.equal(res.candidates.length, 0);
+  });
+
+  it('sends >30s duration mismatch with matching title and artist to needs_review', async () => {
+    const track = makeTrack({
+      title: 'G.O.A.T.',
+      artist: 'Diljit Dosanjh',
+      artists: ['Diljit Dosanjh'],
+      durationSec: 180,
+    });
+    const mismatch = makeSong({
+      id: 'dur-bad',
+      title: 'G.O.A.T.',
+      artist: 'Diljit Dosanjh',
+      duration: 240,
+    });
+    const res = await matchSpotifyTrack(track, async () => [mismatch]);
+    assert.equal(res.status, 'needs_review');
+    assert.equal(res.song, undefined);
+    assert.equal(res.candidates[0].id, 'dur-bad');
+  });
+
+  it('enforces bidirectional version marker agreement (acoustic/live vs original or different version)', async () => {
+    const acousticTrack = makeTrack({
+      title: 'Lover (Acoustic)',
+      artist: 'Diljit Dosanjh',
+      artists: ['Diljit Dosanjh'],
+      durationSec: 190,
+    });
+    const original = makeSong({
+      id: 'orig-1',
+      title: 'Lover',
+      artist: 'Diljit Dosanjh',
+      duration: 190,
+    });
+    const live = makeSong({
+      id: 'live-1',
+      title: 'Lover (Live)',
+      artist: 'Diljit Dosanjh',
+      duration: 190,
+    });
+
+    const resOrig = await matchSpotifyTrack(acousticTrack, async () => [original]);
+    assert.equal(resOrig.status, 'needs_review');
+    assert.equal(resOrig.song, undefined);
+
+    const resLive = await matchSpotifyTrack(acousticTrack, async () => [live]);
+    assert.equal(resLive.status, 'needs_review');
+    assert.equal(resLive.song, undefined);
+  });
+
+  it('prefers candidate whose album matches track.album when title, artist, and duration tie', async () => {
+    const track = makeTrack({
+      title: '295',
+      artist: 'Sidhu Moose Wala',
+      artists: ['Sidhu Moose Wala'],
+      album: 'Moosetape',
+      durationSec: 270,
+    });
+    const compilation = makeSong({
+      id: 'comp-1',
+      title: '295',
+      artist: 'Sidhu Moose Wala',
+      album: 'Best of Sidhu Hits',
+      duration: 270,
+    });
+    const albumHit = makeSong({
+      id: 'moose-1',
+      title: '295',
+      artist: 'Sidhu Moose Wala',
+      album: 'Moosetape',
+      duration: 270,
+    });
+    const res = await matchSpotifyTrack(track, async () => [compilation, albumHit]);
+    assert.equal(res.status, 'matched');
+    assert.equal(res.song?.id, 'moose-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {

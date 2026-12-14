@@ -7,6 +7,7 @@ import {
   fetchSpotifyPlaylist,
   parseSpotifyEmbedHtml,
   parseSpotifyPlaylistId,
+  parseSpotifyResource,
 } from '../spotify.ts';
 
 const SAMPLE_HTML = fs.readFileSync(
@@ -35,6 +36,21 @@ describe('parseSpotifyPlaylistId', () => {
     assert.equal(parseSpotifyPlaylistId('not a link'), null);
     assert.equal(parseSpotifyPlaylistId('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC'), null);
     assert.equal(parseSpotifyPlaylistId('https://example.com/playlist/12345'), null);
+  });
+
+  it('parses both playlist and album links via parseSpotifyResource', () => {
+    assert.deepEqual(
+      parseSpotifyResource('https://open.spotify.com/album/45Cy9Q5f0Y3vZ7L7n8lG7Y?si=1'),
+      { kind: 'album', id: '45Cy9Q5f0Y3vZ7L7n8lG7Y' },
+    );
+    assert.deepEqual(
+      parseSpotifyResource('spotify:album:45Cy9Q5f0Y3vZ7L7n8lG7Y'),
+      { kind: 'album', id: '45Cy9Q5f0Y3vZ7L7n8lG7Y' },
+    );
+    assert.deepEqual(
+      parseSpotifyResource('https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M'),
+      { kind: 'playlist', id: '37i9dQZF1DXcBWIGoYBM5M' },
+    );
   });
 });
 
@@ -122,9 +138,92 @@ describe('fetchSpotifyPlaylist', () => {
         });
       },
     });
-    assert.equal(requestedUrl, '/api/spotify-playlist?id=37i9dQZF1DX0XUsuxWHRQd');
+    assert.equal(requestedUrl, '/api/spotify-playlist?id=37i9dQZF1DX0XUsuxWHRQd&kind=playlist');
     assert.equal(res.name, 'Punjabi Mix');
     assert.equal(res.tracks.length, 3);
+  });
+
+  it('pages past 100 tracks via Pathfinder GraphQL when embed provides pageToken', async () => {
+    const first100 = Array.from({ length: 100 }, (_, i) => ({
+      title: `Track ${i + 1}`,
+      subtitle: 'Artist A',
+      duration: 180000,
+    }));
+    const embedHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          state: {
+            settings: { session: { accessToken: 'anon-token-123' } },
+            data: { entity: { type: 'playlist', name: '120 Songs', totalTracks: 120, trackList: first100 } },
+          },
+        },
+      },
+    })}</script>`;
+
+    const res = await fetchSpotifyPlaylist('https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd', {
+      platformOS: 'android',
+      userAgent: '',
+      fetchImpl: async (url) => {
+        const u = String(url);
+        if (u.includes('open.spotify.com/embed/')) {
+          return new Response(embedHtml, { status: 200 });
+        }
+        if (u.includes('api-partner.spotify.com/pathfinder')) {
+          const items = Array.from({ length: 20 }, (_, i) => ({
+            itemV2: {
+              data: {
+                name: `Track ${101 + i}`,
+                artists: { items: [{ profile: { name: 'Artist B' } }] },
+                duration: { totalMilliseconds: 200000 },
+                albumOfTrack: { name: 'Album X' },
+              },
+            },
+          }));
+          return new Response(
+            JSON.stringify({ data: { playlistV2: { content: { totalCount: 120, items } } } }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        throw new Error(`Unexpected URL ${u}`);
+      },
+    });
+
+    assert.equal(res.tracks.length, 120);
+    assert.equal(res.tracks[100].title, 'Track 101');
+    assert.equal(res.tracks[100].album, 'Album X');
+    assert.equal(res.maybeTruncated, false);
+  });
+
+  it('keeps first 100 tracks with maybeTruncated=true when Pathfinder paging refuses', async () => {
+    const first100 = Array.from({ length: 100 }, (_, i) => ({
+      title: `Track ${i + 1}`,
+      subtitle: 'Artist A',
+      duration: 180000,
+    }));
+    const embedHtml = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: {
+        pageProps: {
+          state: {
+            settings: { session: { accessToken: 'anon-token-123' } },
+            data: { entity: { type: 'playlist', name: '150 Songs', totalTracks: 150, trackList: first100 } },
+          },
+        },
+      },
+    })}</script>`;
+
+    const res = await fetchSpotifyPlaylist('https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd', {
+      platformOS: 'android',
+      userAgent: '',
+      fetchImpl: async (url) => {
+        if (String(url).includes('open.spotify.com/embed/')) {
+          return new Response(embedHtml, { status: 200 });
+        }
+        return new Response('Unauthorized', { status: 401 });
+      },
+    });
+
+    assert.equal(res.tracks.length, 100);
+    assert.equal(res.maybeTruncated, true);
   });
 
   it('fetches Spotify embed directly on native mobile', async () => {
