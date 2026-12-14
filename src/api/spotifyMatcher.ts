@@ -429,10 +429,21 @@ export async function matchSpotifyTrack(
 
   let ranked = rankCandidates(track, results);
 
-  // If title + artist returned empty or no auto-match, retry with cleanTitle alone.
-  if (!ranked.some(isAutoMatch) && primaryArtist && primaryQuery !== cleanTitle) {
+  // Build ordered fallback queries: full multi-artist credit first, then cleanTitle alone.
+  const fullArtistsStr = track.artists.join(' ').trim();
+  const altQueries: string[] = [];
+  if (track.artists.length > 1 && fullArtistsStr) {
+    const multiArtistQuery = `${cleanTitle} ${fullArtistsStr}`.trim();
+    if (multiArtistQuery !== primaryQuery) altQueries.push(multiArtistQuery);
+  }
+  if (primaryArtist && primaryQuery !== cleanTitle) {
+    altQueries.push(cleanTitle);
+  }
+
+  for (const altQuery of altQueries) {
+    if (ranked.some(isAutoMatch)) break;
     try {
-      const alt = await searchFn(cleanTitle, 8);
+      const alt = await searchFn(altQuery, 8);
       if (alt.length > 0) {
         const seen = new Set(results.map((s) => s.id));
         results = [...results, ...alt.filter((s) => !seen.has(s.id))];

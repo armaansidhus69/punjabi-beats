@@ -56,6 +56,7 @@ export interface InnerTubeSearchOptions {
   limit?: number;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  filter?: 'songs' | 'videos';
 }
 
 export async function searchInnerTubeSongs(
@@ -74,7 +75,8 @@ export async function searchInnerTubeSongs(
   options.signal?.addEventListener('abort', onCallerAbort, { once: true });
 
   try {
-    const res = await fetchImpl(`${base}/api/search?q=${encodeURIComponent(q)}`, {
+    const filterParam = options.filter ? `&filter=${encodeURIComponent(options.filter)}` : '';
+    const res = await fetchImpl(`${base}/api/search?q=${encodeURIComponent(q)}${filterParam}`, {
       signal: ac.signal,
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -189,14 +191,30 @@ export async function searchWithPrimaryInnerTube(
 
   return searchParallelEngines(
     async () => {
-      try {
-        return await searchYt(query, opts.innerTubeUrl, { limit, signal: opts.signal });
-      } catch (err) {
-        if (!(err instanceof Error && err.name === 'AbortError')) {
-          ytDownUntil = Date.now() + 15000;
+      const [songsRes, allRes] = await Promise.allSettled([
+        searchYt(query, opts.innerTubeUrl, { limit, signal: opts.signal, filter: 'songs' }),
+        searchYt(query, opts.innerTubeUrl, { limit, signal: opts.signal }),
+      ]);
+      const merged: Song[] = [];
+      const seen = new Set<string>();
+      for (const r of [songsRes, allRes]) {
+        if (r.status === 'fulfilled') {
+          for (const s of r.value) {
+            if (!seen.has(s.id)) {
+              seen.add(s.id);
+              merged.push(s);
+            }
+          }
         }
-        throw err;
       }
+      if (songsRes.status === 'fulfilled' || allRes.status === 'fulfilled') {
+        return merged;
+      }
+      const err = songsRes.reason ?? allRes.reason;
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        ytDownUntil = Date.now() + 15000;
+      }
+      throw err;
     },
     () => searchSaavn(query, limit, opts.signal),
   );

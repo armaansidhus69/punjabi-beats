@@ -470,6 +470,28 @@ describe('matchSpotifyTrack', () => {
     const parenRes = await matchSpotifyTrack(parenTrack, async () => [parenCand]);
     assert.equal(parenRes.status, 'matched');
     assert.equal(parenRes.song?.id, 'yt:paren-1');
+
+    // 4. Multi-artist query fallback catches label uploads indexed by all credited artists
+    const queriesSeen: string[] = [];
+    const multiTrack = makeTrack({
+      title: 'Damm te',
+      artist: 'Kauri Jhamat, Rixc',
+      artists: ['Kauri Jhamat', 'Rixc'],
+      durationSec: 163,
+    });
+    const multiCand = makeSong({
+      id: 'yt:multi-1',
+      title: 'Damm te (official Audio) Kauri Jhamat || Rixc || Latest Panjabi Songs 2024',
+      artist: 'Riyasat Records',
+      duration: 164,
+    });
+    const multiRes = await matchSpotifyTrack(multiTrack, async (q) => {
+      queriesSeen.push(q);
+      return q === 'Damm te Kauri Jhamat Rixc' ? [multiCand] : [];
+    });
+    assert.equal(multiRes.status, 'matched');
+    assert.equal(multiRes.song?.id, 'yt:multi-1');
+    assert.deepEqual(queriesSeen, ['Damm te Kauri Jhamat', 'Damm te Kauri Jhamat Rixc']);
   });
 });
 

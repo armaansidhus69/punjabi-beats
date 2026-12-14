@@ -122,21 +122,22 @@ describe('innertubex client', () => {
 
   it('orders InnerTubeX (YouTube Music) as primary ahead of JioSaavn and falls back when down/disabled', async () => {
     resetInnerTubeBackoffForTest();
-    const ytSong = { id: 'yt:1', title: 'Born Free', artist: 'Ranjit Bawa', album: '', duration: 172, artwork: '', streamUrl: 'yt' };
-    const svSong = { id: 'sv:1', title: 'Born Free', artist: 'Ranjit Bawa', album: '', duration: 172, artwork: '', streamUrl: 'sv' };
+    const ytSongFiltered = { id: 'yt:song', title: 'Takeover', artist: 'Kicksi', album: '', duration: 137, artwork: '', streamUrl: 'yt-song' };
+    const ytVideo = { id: 'yt:vid', title: 'Takeover (Official Video)', artist: 'Kicksi', album: '', duration: 138, artwork: '', streamUrl: 'yt-vid' };
+    const svSong = { id: 'sv:1', title: 'Takeover', artist: 'Other', album: '', duration: 155, artwork: '', streamUrl: 'sv' };
 
-    // When InnerTubeX is enabled, its results come first ahead of JioSaavn fallback.
-    const both = await searchWithPrimaryInnerTube('Born Free', {
+    // When InnerTubeX is enabled, filter=songs hits come first, followed by unfiltered InnerTubeX, then JioSaavn.
+    const both = await searchWithPrimaryInnerTube('Takeover Kicksi', {
       innerTubeEnabled: true,
       innerTubeUrl: 'http://127.0.0.1:8080',
-      searchInnerTubeFn: async () => [ytSong],
+      searchInnerTubeFn: async (_q, _url, opts) => (opts?.filter === 'songs' ? [ytSongFiltered] : [ytVideo]),
       searchSaavnFn: async () => [svSong],
     });
-    assert.deepEqual(both.map((s) => s.id), ['yt:1', 'sv:1']);
+    assert.deepEqual(both.map((s) => s.id), ['yt:song', 'yt:vid', 'sv:1']);
 
     // When InnerTubeX fails, JioSaavn fallback results still resolve cleanly and trigger cooldown.
     let ytCalls = 0;
-    const onErr = await searchWithPrimaryInnerTube('Born Free', {
+    const onErr = await searchWithPrimaryInnerTube('Takeover', {
       innerTubeEnabled: true,
       innerTubeUrl: 'http://127.0.0.1:8080',
       searchInnerTubeFn: async () => {
@@ -146,19 +147,32 @@ describe('innertubex client', () => {
       searchSaavnFn: async () => [svSong],
     });
     assert.deepEqual(onErr.map((s) => s.id), ['sv:1']);
-    assert.equal(ytCalls, 1);
+    const callsAfterErr = ytCalls;
+    assert.ok(callsAfterErr >= 1);
 
     // During cooldown window, JioSaavn answers directly without waiting on InnerTubeX.
-    const duringCooldown = await searchWithPrimaryInnerTube('Born Free', {
+    const duringCooldown = await searchWithPrimaryInnerTube('Takeover', {
       innerTubeEnabled: true,
       innerTubeUrl: 'http://127.0.0.1:8080',
       searchInnerTubeFn: async () => {
         ytCalls++;
-        return [ytSong];
+        return [ytSongFiltered];
       },
       searchSaavnFn: async () => [svSong],
     });
     assert.deepEqual(duringCooldown.map((s) => s.id), ['sv:1']);
-    assert.equal(ytCalls, 1);
+    assert.equal(ytCalls, callsAfterErr);
+  });
+
+  it('appends &filter=songs in searchInnerTubeSongs when filter option is provided', async () => {
+    let seenUrl = '';
+    await searchInnerTubeSongs('Takeover Kicksi', 'http://127.0.0.1:8080', {
+      filter: 'songs',
+      fetchImpl: async (url) => {
+        seenUrl = String(url);
+        return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      },
+    });
+    assert.equal(seenUrl, 'http://127.0.0.1:8080/api/search?q=Takeover%20Kicksi&filter=songs');
   });
 });
