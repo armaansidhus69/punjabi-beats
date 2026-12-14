@@ -1,4 +1,4 @@
-import type { Song } from './saavn.ts';
+import { searchSongs, type Song } from './saavn.ts';
 
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
 const HEALTH_TIMEOUT_MS = 2500;
@@ -124,7 +124,7 @@ export async function innerTubeFallbackStream(
 }
 
 /**
- * Queries primary (JioSaavn) and optional secondary (InnerTubeX) engines in parallel,
+ * Queries primary (InnerTubeX / YouTube Music) and optional secondary (JioSaavn) engines in parallel,
  * merging unique songs (primary results first) and failing only if all active engines fail.
  */
 export async function searchParallelEngines(
@@ -153,4 +153,51 @@ export async function searchParallelEngines(
   }
 
   throw primaryRes.reason;
+}
+
+let ytDownUntil = 0;
+
+export function resetInnerTubeBackoffForTest() {
+  ytDownUntil = 0;
+}
+
+/**
+ * Runs InnerTubeX (YouTube Music) as the primary search engine and JioSaavn in parallel
+ * as fallback, or JioSaavn alone if InnerTubeX is disabled/temporarily backed off.
+ */
+export async function searchWithPrimaryInnerTube(
+  query: string,
+  opts: {
+    limit?: number;
+    signal?: AbortSignal;
+    innerTubeEnabled: boolean;
+    innerTubeUrl: string;
+    now?: number;
+    searchInnerTubeFn?: typeof searchInnerTubeSongs;
+    searchSaavnFn?: typeof searchSongs;
+  },
+): Promise<Song[]> {
+  const limit = opts.limit ?? 20;
+  const now = opts.now ?? Date.now();
+  const searchYt = opts.searchInnerTubeFn ?? searchInnerTubeSongs;
+  const searchSaavn = opts.searchSaavnFn ?? searchSongs;
+  const useYt = Boolean(opts.innerTubeEnabled && opts.innerTubeUrl && now >= ytDownUntil);
+
+  if (!useYt) {
+    return searchSaavn(query, limit, opts.signal);
+  }
+
+  return searchParallelEngines(
+    async () => {
+      try {
+        return await searchYt(query, opts.innerTubeUrl, { limit, signal: opts.signal });
+      } catch (err) {
+        if (!(err instanceof Error && err.name === 'AbortError')) {
+          ytDownUntil = Date.now() + 15000;
+        }
+        throw err;
+      }
+    },
+    () => searchSaavn(query, limit, opts.signal),
+  );
 }

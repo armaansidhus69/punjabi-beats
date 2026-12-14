@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MOODS, searchSongs } from '../src/api/saavn';
+import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { usePlayer } from '../src/store/player';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED } from '../src/theme/fonts';
@@ -38,7 +39,7 @@ export default function Explore() {
   const start = async (mood: (typeof MOODS)[number]) => {
     setLoading(mood.label);
     try {
-      const songs = await searchSongs(mood.query, 15);
+      const songs = await searchSongsWithFallback(mood.query, 15);
       if (songs.length) playSong(songs[0], songs, mood.label);
     } finally {
       setLoading(null);

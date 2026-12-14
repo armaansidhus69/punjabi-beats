@@ -4,7 +4,7 @@ import { BlurView } from 'expo-blur';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { usePlayer } from '../store/player';
 import { useLibrary } from '../store/library';
-import { searchSongs } from '../api/saavn';
+import { searchSongsWithFallback } from '../api/engineFallback';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { getEntranceConfig } from '../theme/motionConfig';
@@ -97,7 +97,7 @@ export function OptionsSheet({
   const act = (fn: () => void) => () => { fn(); onClose(); };
 
   const startRadio = async () => {
-    const related = await searchSongs(song.artist || song.title, 15);
+    const related = await searchSongsWithFallback(song.artist || song.title, 15);
     const queue = related.length ? related : [song];
     playSong(song, queue, 'Radio');
     onClose();

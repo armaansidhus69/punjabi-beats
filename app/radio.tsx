@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { MOODS, searchSongs, type Song } from '../src/api/saavn';
+import { MOODS, type Song } from '../src/api/saavn';
+import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { SongListRow } from '../src/components/SongListRow';
@@ -26,7 +27,7 @@ export default function Radio() {
     setLoadingMood(from);
     setError(null);
     try {
-      const songs = await searchSongs(query, 15);
+      const songs = await searchSongsWithFallback(query, 15);
       if (songs.length) playSong(songs[0], songs, `Radio · ${from}`);
       else setError(`No tracks found for ${from}. Try another mood.`);
     } catch {

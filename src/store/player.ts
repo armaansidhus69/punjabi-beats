@@ -4,7 +4,8 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
-import { audiusFallback, searchSongs, type Song } from '../api/saavn';
+import { audiusFallback, type Song } from '../api/saavn';
+import { searchSongsWithFallback } from '../api/engineFallback';
 import { innerTubeFallbackStream } from '../api/innertubex';
 import { useLibrary } from './library';
 import { useUi } from './ui';
@@ -116,13 +117,12 @@ function load(song: Song, url: string) {
 }
 
 async function resolveFallbackStream(song: Song): Promise<string | null> {
-  const alt = await audiusFallback(song);
-  if (alt) return alt;
   const { innerTubeEnabled, innerTubeUrl } = useUi.getState();
   if (innerTubeEnabled && innerTubeUrl) {
-    return innerTubeFallbackStream(song, innerTubeUrl);
+    const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl);
+    if (ytAlt) return ytAlt;
   }
-  return null;
+  return audiusFallback(song);
 }
 
 function loadForCurrentBrowser(song: Song, epoch: number) {
@@ -245,7 +245,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     // AutoDJ: queue ran dry — extend with tracks related to the last song.
     const seed = queue[queue.length - 1];
-    searchSongs(seed.artist || seed.title, 10)
+    searchSongsWithFallback(seed.artist || seed.title, 10)
       .then((related) => {
         const st = get();
         const fresh = related.filter((r) => !st.queue.some((q) => q.id === r.id)).slice(0, 8);

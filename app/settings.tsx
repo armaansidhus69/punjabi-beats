@@ -162,13 +162,13 @@ export default function Settings() {
         </View>
       </View>
 
-      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Fallback Engine (InnerTubeX)</Text>
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Primary Engine (InnerTubeX)</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
           <View style={s.rowCopy}>
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>YouTube Music fallback</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>YouTube Music primary engine</Text>
             <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
-              Use a local InnerTubeX server when JioSaavn or Audius misses a track
+              Use InnerTubeX (YouTube Music) as primary search and stream engine, with JioSaavn as fallback
             </Text>
           </View>
           <Pressable

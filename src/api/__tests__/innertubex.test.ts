@@ -4,8 +4,10 @@ import {
   checkInnerTubeHealth,
   innerTubeFallbackStream,
   normalizeInnerTubeBase,
+  resetInnerTubeBackoffForTest,
   searchInnerTubeSongs,
   searchParallelEngines,
+  searchWithPrimaryInnerTube,
 } from '../innertubex.ts';
 
 describe('innertubex client', () => {
@@ -116,5 +118,47 @@ describe('innertubex client', () => {
     // Both engines started before either finished (true parallel execution)
     assert.deepEqual(events.slice(0, 2), ['primary:start', 'secondary:start']);
     assert.deepEqual(results.map((r) => r.id), ['s1', 'yt:abc']);
+  });
+
+  it('orders InnerTubeX (YouTube Music) as primary ahead of JioSaavn and falls back when down/disabled', async () => {
+    resetInnerTubeBackoffForTest();
+    const ytSong = { id: 'yt:1', title: 'Born Free', artist: 'Ranjit Bawa', album: '', duration: 172, artwork: '', streamUrl: 'yt' };
+    const svSong = { id: 'sv:1', title: 'Born Free', artist: 'Ranjit Bawa', album: '', duration: 172, artwork: '', streamUrl: 'sv' };
+
+    // When InnerTubeX is enabled, its results come first ahead of JioSaavn fallback.
+    const both = await searchWithPrimaryInnerTube('Born Free', {
+      innerTubeEnabled: true,
+      innerTubeUrl: 'http://127.0.0.1:8080',
+      searchInnerTubeFn: async () => [ytSong],
+      searchSaavnFn: async () => [svSong],
+    });
+    assert.deepEqual(both.map((s) => s.id), ['yt:1', 'sv:1']);
+
+    // When InnerTubeX fails, JioSaavn fallback results still resolve cleanly and trigger cooldown.
+    let ytCalls = 0;
+    const onErr = await searchWithPrimaryInnerTube('Born Free', {
+      innerTubeEnabled: true,
+      innerTubeUrl: 'http://127.0.0.1:8080',
+      searchInnerTubeFn: async () => {
+        ytCalls++;
+        throw new Error('ECONNREFUSED');
+      },
+      searchSaavnFn: async () => [svSong],
+    });
+    assert.deepEqual(onErr.map((s) => s.id), ['sv:1']);
+    assert.equal(ytCalls, 1);
+
+    // During cooldown window, JioSaavn answers directly without waiting on InnerTubeX.
+    const duringCooldown = await searchWithPrimaryInnerTube('Born Free', {
+      innerTubeEnabled: true,
+      innerTubeUrl: 'http://127.0.0.1:8080',
+      searchInnerTubeFn: async () => {
+        ytCalls++;
+        return [ytSong];
+      },
+      searchSaavnFn: async () => [svSong],
+    });
+    assert.deepEqual(duringCooldown.map((s) => s.id), ['sv:1']);
+    assert.equal(ytCalls, 1);
   });
 });
