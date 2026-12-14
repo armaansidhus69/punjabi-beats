@@ -32,25 +32,85 @@ const PATHFINDER_URL = 'https://api-partner.spotify.com/pathfinder/v1/query';
 const FETCH_PLAYLIST_HASH = '19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d';
 const SPOTIFY_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function extractEmbedToken(html) {
+  try {
+    const m = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+    if (!m) return null;
+    const pageProps = JSON.parse(m[1])?.props?.pageProps;
+    return pageProps?.state?.settings?.session?.accessToken || pageProps?.settings?.session?.accessToken || null;
+  } catch {
+    return null;
+  }
+}
+
 async function fetchRemainingSpotifyTracks(kind, id, token, startOffset) {
   const out = [];
   let offset = startOffset;
+  let activeToken = token;
+
   for (let page = 0; page < 50; page++) {
     const variables = JSON.stringify({ uri: `spotify:${kind}:${id}`, offset, limit: 100 });
     const extensions = JSON.stringify({ persistedQuery: { version: 1, sha256Hash: FETCH_PLAYLIST_HASH } });
     const u = `${PATHFINDER_URL}?operationName=${encodeURIComponent(kind === 'album' ? 'fetchAlbum' : 'fetchPlaylist')}&variables=${encodeURIComponent(variables)}&extensions=${encodeURIComponent(extensions)}`;
-    let res;
-    try {
-      res = await fetch(u, {
-        headers: {
-          'User-Agent': SPOTIFY_UA,
-          Authorization: `Bearer ${token}`,
-          'App-platform': 'WebPlayer',
-          Accept: 'application/json',
-        },
-      });
-    } catch { break; }
-    if (!res.ok) break;
+    let res = null;
+    let rateAttempts = 0;
+    let refreshedAuth = false;
+
+    while (true) {
+      let attemptRes;
+      try {
+        attemptRes = await fetch(u, {
+          headers: {
+            'User-Agent': SPOTIFY_UA,
+            Authorization: `Bearer ${activeToken}`,
+            'App-platform': 'WebPlayer',
+            Accept: 'application/json',
+          },
+        });
+      } catch {
+        res = null;
+        break;
+      }
+
+      if (attemptRes.status === 429) {
+        rateAttempts++;
+        if (rateAttempts >= 3) {
+          res = null;
+          break;
+        }
+        const raRaw = attemptRes.headers?.get?.('retry-after');
+        const raSec = raRaw ? Number.parseFloat(raRaw) : 0;
+        const waitSec = Number.isFinite(raSec) && raSec > 0 ? raSec : 0;
+        await sleepMs((waitSec + 1) * 1000);
+        continue;
+      }
+
+      if ((attemptRes.status === 401 || attemptRes.status === 403) && !refreshedAuth) {
+        refreshedAuth = true;
+        try {
+          const embedRes = await fetch(`https://open.spotify.com/embed/${kind}/${encodeURIComponent(id)}`, {
+            headers: {
+              'User-Agent': SPOTIFY_UA,
+              Accept: 'text/html,application/xhtml+xml',
+            },
+          });
+          const fresh = embedRes.ok ? extractEmbedToken(await embedRes.text()) : null;
+          if (fresh) {
+            activeToken = fresh;
+            continue;
+          }
+        } catch { /* fall through */ }
+        res = null;
+        break;
+      }
+
+      res = attemptRes;
+      break;
+    }
+
+    if (!res || !res.ok) break;
     let body;
     try { body = await res.json(); } catch { break; }
     const content = body?.data?.playlistV2?.content || body?.data?.album?.tracks || body?.data?.albumUnion?.tracks;

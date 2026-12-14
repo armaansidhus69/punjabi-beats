@@ -1,29 +1,25 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  FlatList,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { searchSongs, type Song } from '../api/saavn';
-import {
-  fetchSpotifyPlaylist,
-  isPlainWebEnvironment,
-  type SpotifyPlaylistResult,
-} from '../api/spotify';
-import {
-  matchSpotifyPlaylist,
-  type PlaylistMatchSummary,
-} from '../api/spotifyMatcher';
+import { buildLibraryTrackKeySet } from '../api/libraryDedupe';
+import type { IndexedMatchResult } from '../api/resumableMatcher';
+import { fetchSpotifyPlaylist, isPlainWebEnvironment } from '../api/spotify';
 import { useLibrary } from '../store/library';
+import { useSpotifyImport } from '../store/spotifyImport';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useScale } from '../theme/layout';
+
+type FilterTab = 'matched' | 'needs_review' | 'not_found' | 'already_in_library';
 
 interface Props {
   visible: boolean;
@@ -36,115 +32,124 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const createPlaylist = useLibrary((s) => s.createPlaylist);
   const plainWeb = isPlainWebEnvironment(Platform.OS);
 
-  const [url, setUrl] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [stage, setStage] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [playlist, setPlaylist] = useState<SpotifyPlaylistResult | null>(null);
-  const [playlistName, setPlaylistName] = useState('');
-  const [summary, setSummary] = useState<PlaylistMatchSummary | null>(null);
-  const [excludedMatched, setExcludedMatched] = useState<Record<number, boolean>>({});
-  const [pickedReview, setPickedReview] = useState<Record<number, Song>>({});
+  const playlistName = useSpotifyImport((s) => s.playlistName);
+  const total = useSpotifyImport((s) => s.total);
+  const maybeTruncated = useSpotifyImport((s) => s.maybeTruncated);
+  const tracks = useSpotifyImport((s) => s.tracks);
+  const results = useSpotifyImport((s) => s.results);
+  const nextIndex = useSpotifyImport((s) => s.nextIndex);
+  const buckets = useSpotifyImport((s) => s.buckets);
+  const status = useSpotifyImport((s) => s.status);
+  const runtimeError = useSpotifyImport((s) => s.error);
+  const excludedMatched = useSpotifyImport((s) => s.excludedMatched);
+  const pickedReview = useSpotifyImport((s) => s.pickedReview);
+  const savedSummary = useSpotifyImport((s) => s.savedSummary);
 
-  const resetResults = () => {
-    setError(null);
-    setPlaylist(null);
-    setSummary(null);
-    setExcludedMatched({});
-    setPickedReview({});
-  };
+  const startNew = useSpotifyImport((s) => s.startNew);
+  const restartMatching = useSpotifyImport((s) => s.restartMatching);
+  const runMatching = useSpotifyImport((s) => s.runMatching);
+  const pause = useSpotifyImport((s) => s.pause);
+  const setPlaylistName = useSpotifyImport((s) => s.setPlaylistName);
+  const toggleMatched = useSpotifyImport((s) => s.toggleMatched);
+  const toggleReviewCandidate = useSpotifyImport((s) => s.toggleReviewCandidate);
+  const applyLibraryDedupeOnSave = useSpotifyImport((s) => s.applyLibraryDedupeOnSave);
+  const markSaved = useSpotifyImport((s) => s.markSaved);
+  const clearSession = useSpotifyImport((s) => s.clearSession);
+  const getSongsToSave = useSpotifyImport((s) => s.getSongsToSave);
+
+  const [url, setUrl] = useState('');
+  const [loadingLink, setLoadingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [tab, setTab] = useState<FilterTab>('matched');
+
+  const hasSession = tracks.length > 0 && status !== 'idle';
+  const totalCount = total || tracks.length;
+  const doneCount = Math.min(nextIndex, totalCount);
+  const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
+  const isInterrupted = hasSession && status === 'paused' && doneCount < totalCount;
+
+  const songsToSave = useMemo(
+    () => getSongsToSave(),
+    [results, excludedMatched, pickedReview, getSongsToSave],
+  );
+
+  const activeData: IndexedMatchResult[] =
+    tab === 'matched'
+      ? buckets.matched
+      : tab === 'needs_review'
+        ? buckets.needsReview
+        : tab === 'not_found'
+          ? buckets.notFound
+          : buckets.alreadyInLibrary;
 
   const handleClose = () => {
-    if (loading) return;
+    // Modal closing keeps active/paused progress persisted so interrupted runs can resume.
     onClose();
   };
 
   const handleImport = async () => {
-    resetResults();
+    setLinkError(null);
     if (plainWeb) {
-      setError('Spotify playlist or album import works only in the phone or desktop app.');
+      setLinkError('Spotify playlist or album import works only in the phone or desktop app.');
       return;
     }
-    setLoading(true);
-    setStage('Loading Spotify link…');
+    setLoadingLink(true);
     try {
       const loaded = await fetchSpotifyPlaylist(url, { platformOS: Platform.OS });
-      setPlaylist(loaded);
-      setPlaylistName(loaded.name);
       if (!loaded.tracks.length) {
-        setError('This Spotify link has no tracks.');
+        setLinkError('This Spotify link has no tracks.');
         return;
       }
-      setStage(`Matching 0 / ${loaded.tracks.length} songs…`);
-      const matched = await matchSpotifyPlaylist(loaded.tracks, searchSongs, (done, total) => {
-        setStage(`Matching ${done} / ${total} songs…`);
-      });
-      setSummary(matched);
+      startNew(url.trim(), loaded.id, loaded.kind ?? 'playlist', loaded.name, loaded.tracks, loaded.maybeTruncated);
+      setUrl('');
+      setTab('matched');
+      void runMatching();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not import Spotify link.');
+      setLinkError(e instanceof Error ? e.message : 'Could not import Spotify link.');
     } finally {
-      setLoading(false);
-      setStage('');
+      setLoadingLink(false);
     }
   };
-
-  const toggleMatched = (idx: number) => {
-    setExcludedMatched((prev) => ({ ...prev, [idx]: !prev[idx] }));
-  };
-
-  const toggleReviewCandidate = (idx: number, candidate: Song) => {
-    setPickedReview((prev) => {
-      if (prev[idx]?.id === candidate.id) {
-        const next = { ...prev };
-        delete next[idx];
-        return next;
-      }
-      return { ...prev, [idx]: candidate };
-    });
-  };
-
-  const collectSongsToSave = (): Song[] => {
-    if (!summary) return [];
-    const ordered: Array<{ order: number; song: Song }> = [];
-    summary.matched.forEach((m, i) => {
-      if (!excludedMatched[i] && m.song) {
-        ordered.push({ order: m.index ?? i, song: m.song });
-      }
-    });
-    Object.entries(pickedReview).forEach(([idxStr, song]) => {
-      const reviewIdx = Number(idxStr);
-      const reviewItem = summary.needsReview[reviewIdx];
-      ordered.push({ order: reviewItem?.index ?? summary.matched.length + reviewIdx, song });
-    });
-    ordered.sort((a, b) => a.order - b.order);
-
-    const list: Song[] = [];
-    const seen = new Set<string>();
-    for (const item of ordered) {
-      if (!seen.has(item.song.id)) {
-        seen.add(item.song.id);
-        list.push(item.song);
-      }
-    }
-    return list;
-  };
-
-  const songsToSave = collectSongsToSave();
 
   const handleSave = () => {
-    if (!songsToSave.length) return;
-    const name = playlistName.trim() || playlist?.name || 'Spotify Import';
-    createPlaylist(name, songsToSave);
-    onSaved?.(name, songsToSave.length);
-    setUrl('');
-    resetResults();
+    if (savedSummary) {
+      clearSession();
+      onClose();
+      return;
+    }
+
+    const lib = useLibrary.getState();
+    const existingSongs = [...lib.likes, ...lib.playlists.flatMap((p) => p.songs)];
+    const librarySet = buildLibraryTrackKeySet(existingSongs);
+    const { toSave, skippedCount } = applyLibraryDedupeOnSave(librarySet);
+    const finalName = playlistName.trim() || 'Spotify Import';
+
+    if (toSave.length > 0) {
+      createPlaylist(finalName, toSave);
+      onSaved?.(finalName, toSave.length);
+    }
+
+    if (skippedCount > 0) {
+      markSaved({ name: finalName, savedCount: toSave.length, skippedLibraryCount: skippedCount });
+      setTab('already_in_library');
+      return;
+    }
+
+    if (!toSave.length) return;
+    clearSession();
     onClose();
   };
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
       <View style={s.backdrop}>
-        <View style={[s.sheet, { borderTopLeftRadius: 24 * k, borderTopRightRadius: 24 * k }]}>
+        <View
+          style={[
+            s.sheet,
+            hasSession ? { height: '90%' } : { maxHeight: '88%' },
+            { borderTopLeftRadius: 24 * k, borderTopRightRadius: 24 * k },
+          ]}
+        >
           <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
             <Text style={{ fontFamily: FONT_BOLD, fontSize: 20 * k, color: '#FFFFFF' }}>Import from Spotify</Text>
             <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="spotify-import-close">
@@ -154,240 +159,343 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
             </Pressable>
           </View>
 
-          <ScrollView
-            style={s.body}
-            contentContainerStyle={{ paddingHorizontal: 20 * k, paddingBottom: 28 * k, gap: 14 * k }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
-            {plainWeb && (
-              <View style={[s.warnBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-web-notice">
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFD60A' }}>
-                  Spotify playlist or album import works only in the phone or desktop app.
-                </Text>
-              </View>
-            )}
-
-            <View style={{ gap: 8 * k }}>
-              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>
-                Paste a public Spotify playlist or album link (no login needed)
-              </Text>
-              <View style={{ flexDirection: 'row', gap: 8 * k }}>
-                <TextInput
-                  testID="spotify-url-input"
-                  value={url}
-                  onChangeText={setUrl}
-                  placeholder="https://open.spotify.com/playlist/... or /album/..."
-                  placeholderTextColor="#636366"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!loading}
-                  style={[
-                    s.input,
-                    { flex: 1, height: 44 * k, borderRadius: 12 * k, paddingHorizontal: 14 * k, fontSize: 14 * k },
-                  ]}
-                />
-                <Pressable
-                  testID="spotify-import-submit"
-                  onPress={handleImport}
-                  disabled={loading || !url.trim()}
-                  style={({ pressed }) => [
-                    s.importBtn,
-                    { height: 44 * k, paddingHorizontal: 16 * k, borderRadius: 12 * k },
-                    (loading || !url.trim()) && { opacity: 0.45 },
-                    pressed && { opacity: 0.8 },
-                  ]}
-                >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>
-                    {loading ? 'Working…' : 'Import'}
+          {!hasSession ? (
+            <View style={{ padding: 20 * k, gap: 14 * k }}>
+              {plainWeb && (
+                <View style={[s.warnBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-web-notice">
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFD60A' }}>
+                    Spotify playlist or album import works only in the phone or desktop app.
                   </Text>
-                </Pressable>
-              </View>
-            </View>
+                </View>
+              )}
 
-            {loading && (
-              <View style={[s.infoBox, { borderRadius: 12 * k, padding: 14 * k, flexDirection: 'row', alignItems: 'center', gap: 10 * k }]}>
-                <ActivityIndicator color="#FFFFFF" size="small" />
-                <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#FFFFFF' }}>{stage}</Text>
-              </View>
-            )}
-
-            {error && (
-              <View style={[s.errBox, { borderRadius: 12 * k, padding: 14 * k }]} testID="spotify-import-error">
-                <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#FF6961' }}>{error}</Text>
-              </View>
-            )}
-
-            {playlist?.maybeTruncated && (
-              <View style={[s.warnBox, { borderRadius: 12 * k, padding: 12 * k }]} testID="spotify-truncated-warning">
-                <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FFD60A', lineHeight: 18 * k }}>
-                  {`Loaded ${playlist.tracks.length} songs. Public Spotify links may cut off playlists around 100 songs.`}
+              <View style={{ gap: 8 * k }}>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>
+                  Paste a public Spotify playlist or album link (no login needed)
                 </Text>
+                <View style={{ flexDirection: 'row', gap: 8 * k }}>
+                  <TextInput
+                    testID="spotify-url-input"
+                    value={url}
+                    onChangeText={setUrl}
+                    placeholder="https://open.spotify.com/playlist/... or /album/..."
+                    placeholderTextColor="#636366"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    editable={!loadingLink}
+                    style={[
+                      s.input,
+                      { flex: 1, height: 44 * k, borderRadius: 12 * k, paddingHorizontal: 14 * k, fontSize: 14 * k },
+                    ]}
+                  />
+                  <Pressable
+                    testID="spotify-import-submit"
+                    onPress={handleImport}
+                    disabled={loadingLink || !url.trim()}
+                    style={({ pressed }) => [
+                      s.importBtn,
+                      { height: 44 * k, paddingHorizontal: 16 * k, borderRadius: 12 * k },
+                      (loadingLink || !url.trim()) && { opacity: 0.45 },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>
+                      {loadingLink ? 'Loading…' : 'Import'}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
-            )}
 
-            {summary && (
-              <>
-                <View style={{ gap: 6 * k }}>
-                  <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>Playlist name</Text>
+              {loadingLink && (
+                <View style={[s.infoBox, { borderRadius: 12 * k, padding: 14 * k, flexDirection: 'row', alignItems: 'center', gap: 10 * k }]}>
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#FFFFFF' }}>
+                    Fetching tracks from Spotify (paging past 100 if needed)…
+                  </Text>
+                </View>
+              )}
+
+              {linkError && (
+                <View style={[s.errBox, { borderRadius: 12 * k, padding: 14 * k }]} testID="spotify-import-error">
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#FF6961' }}>{linkError}</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <>
+              <View style={{ paddingHorizontal: 20 * k, paddingTop: 12 * k, gap: 10 * k }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
                   <TextInput
                     testID="spotify-playlist-name"
                     value={playlistName}
                     onChangeText={setPlaylistName}
-                    style={[s.input, { height: 42 * k, borderRadius: 12 * k, paddingHorizontal: 14 * k, fontSize: 14.5 * k }]}
+                    placeholder="Playlist name"
+                    placeholderTextColor="#636366"
+                    editable={!savedSummary}
+                    style={[s.input, { flex: 1, height: 40 * k, borderRadius: 10 * k, paddingHorizontal: 12 * k, fontSize: 14 * k }]}
                   />
+                  <Pressable
+                    testID="spotify-restart-btn"
+                    onPress={() => {
+                      setTab('matched');
+                      void restartMatching();
+                    }}
+                    style={({ pressed }) => [
+                      s.secondaryBtn,
+                      { height: 40 * k, paddingHorizontal: 12 * k, borderRadius: 10 * k },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FFFFFF' }}>Restart</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="spotify-discard-btn"
+                    onPress={clearSession}
+                    style={({ pressed }) => [
+                      s.secondaryBtn,
+                      { height: 40 * k, paddingHorizontal: 12 * k, borderRadius: 10 * k },
+                      pressed && { opacity: 0.8 },
+                    ]}
+                  >
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FF6961' }}>Discard</Text>
+                  </Pressable>
                 </View>
 
-                <View style={[s.statsRow, { gap: 8 * k }]}>
-                  <View style={[s.statPill, { borderRadius: 10 * k, paddingVertical: 8 * k }]}>
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 16 * k, color: '#30D158' }}>{summary.matched.length}</Text>
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93' }}>Matched</Text>
-                  </View>
-                  <View style={[s.statPill, { borderRadius: 10 * k, paddingVertical: 8 * k }]}>
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 16 * k, color: '#FFD60A' }}>{summary.needsReview.length}</Text>
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93' }}>Needs review</Text>
-                  </View>
-                  <View style={[s.statPill, { borderRadius: 10 * k, paddingVertical: 8 * k }]}>
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 16 * k, color: '#FF6961' }}>{summary.notFound.length}</Text>
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93' }}>Not found</Text>
-                  </View>
-                </View>
-
-                {summary.matched.length > 0 && (
-                  <View style={{ gap: 8 * k }}>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
-                      Matched ({summary.matched.length})
-                    </Text>
-                    <View style={[s.card, { borderRadius: 14 * k }]}>
-                      {summary.matched.map((item, i) => {
-                        const included = !excludedMatched[i];
-                        return (
-                          <Pressable
-                            key={`${item.spotify.title}-${i}`}
-                            onPress={() => toggleMatched(i)}
-                            style={[s.itemRow, i > 0 && s.rowBorder, { paddingHorizontal: 14 * k, paddingVertical: 10 * k }]}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
-                                {item.song?.title ?? item.spotify.title}
-                              </Text>
-                              <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 }}>
-                                {item.song?.artist ?? item.spotify.artist}
-                              </Text>
-                            </View>
-                            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: included ? '#30D158' : '#636366' }}>
-                              {included ? '✓ Added' : 'Skipped'}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
+                <View style={[s.progressCard, { borderRadius: 12 * k, padding: 12 * k, gap: 8 * k }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1 }}>
+                      {status === 'running' && <ActivityIndicator color="#0A84FF" size="small" />}
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF', flex: 1 }} testID="spotify-progress-text">
+                        {`${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%)`}
+                      </Text>
                     </View>
+                    {status === 'running' ? (
+                      <Pressable
+                        testID="spotify-pause-btn"
+                        onPress={pause}
+                        style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFD60A' }}>Pause</Text>
+                      </Pressable>
+                    ) : isInterrupted ? (
+                      <Pressable
+                        testID="spotify-resume-btn"
+                        onPress={() => void runMatching()}
+                        style={[s.smallActionBtn, { backgroundColor: '#0A84FF', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>Resume</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  <View style={s.progressTrack}>
+                    <View style={[s.progressFill, { width: `${pct}%` }]} />
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93' }}>
+                    {isInterrupted
+                      ? `Paused at #${doneCount + 1} · Matched: ${buckets.matched.length}   Review: ${buckets.needsReview.length}   Not found: ${buckets.notFound.length}`
+                      : `Matched: ${buckets.matched.length}   Needs review: ${buckets.needsReview.length}   Not found: ${buckets.notFound.length}`}
+                  </Text>
+                </View>
+
+                {maybeTruncated && (
+                  <View style={[s.warnBox, { borderRadius: 10 * k, padding: 10 * k }]} testID="spotify-truncated-warning">
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#FFD60A', lineHeight: 17 * k }}>
+                      {`Loaded ${totalCount.toLocaleString()} songs. Spotify paging stopped early on this link.`}
+                    </Text>
                   </View>
                 )}
 
-                {summary.needsReview.length > 0 && (
-                  <View style={{ gap: 8 * k }}>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFD60A' }}>
-                      Needs review ({summary.needsReview.length})
-                    </Text>
-                    <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93' }}>
-                      Not auto-added because title or artist wasn't a clear match. Tap a candidate to include it.
-                    </Text>
-                    <View style={[s.card, { borderRadius: 14 * k }]}>
-                      {summary.needsReview.map((item, i) => {
-                        const picked = pickedReview[i];
-                        return (
-                          <View
-                            key={`${item.spotify.title}-rev-${i}`}
-                            style={[i > 0 && s.rowBorder, { padding: 14 * k, gap: 8 * k }]}
-                          >
-                            <View>
-                              <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
-                                {item.spotify.title}
-                              </Text>
-                              <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
-                                Spotify: {item.spotify.artist}
-                              </Text>
-                            </View>
-                            <View style={{ gap: 6 * k }}>
-                              {item.candidates.map((cand) => {
-                                const selected = picked?.id === cand.id;
-                                return (
-                                  <Pressable
-                                    key={cand.id}
-                                    onPress={() => toggleReviewCandidate(i, cand)}
-                                    style={[
-                                      s.candBtn,
-                                      { borderRadius: 10 * k, paddingHorizontal: 10 * k, paddingVertical: 8 * k },
-                                      selected && s.candBtnActive,
-                                    ]}
-                                  >
-                                    <View style={{ flex: 1 }}>
-                                      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FFFFFF' }}>
-                                        {cand.title}
-                                      </Text>
-                                      <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 11.5 * k, color: '#8E8E93' }}>
-                                        {cand.artist}
-                                      </Text>
-                                    </View>
-                                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: selected ? '#30D158' : '#0A84FF' }}>
-                                      {selected ? '✓ Selected' : 'Use'}
-                                    </Text>
-                                  </Pressable>
-                                );
-                              })}
-                            </View>
-                          </View>
-                        );
-                      })}
-                    </View>
+                {runtimeError && (
+                  <View style={[s.errBox, { borderRadius: 10 * k, padding: 10 * k }]} testID="spotify-runtime-error">
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FF6961' }}>{runtimeError}</Text>
                   </View>
                 )}
 
-                {summary.notFound.length > 0 && (
-                  <View style={{ gap: 8 * k }}>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FF6961' }}>
-                      Not found ({summary.notFound.length})
+                {savedSummary && (
+                  <View style={[s.infoBox, { borderRadius: 10 * k, padding: 10 * k }]} testID="spotify-saved-summary">
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#30D158' }}>
+                      {savedSummary.savedCount > 0
+                        ? `Saved ${savedSummary.savedCount} new songs to "${savedSummary.name}". Skipped ${savedSummary.skippedLibraryCount} already in library.`
+                        : `All ${savedSummary.skippedLibraryCount} selected songs are already in your library (0 duplicates added).`}
                     </Text>
-                    <View style={[s.card, { borderRadius: 14 * k }]}>
-                      {summary.notFound.map((item, i) => (
-                        <View
-                          key={`${item.spotify.title}-nf-${i}`}
-                          style={[i > 0 && s.rowBorder, { paddingHorizontal: 14 * k, paddingVertical: 10 * k }]}
-                        >
-                          <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.75)' }}>
-                            {item.spotify.title}
+                  </View>
+                )}
+
+                <View style={{ flexDirection: 'row', gap: 6 * k }}>
+                  <Pressable
+                    testID="spotify-tab-matched"
+                    onPress={() => setTab('matched')}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'matched' && s.tabActive]}
+                  >
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#30D158' }}>{buckets.matched.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'matched' ? '#FFFFFF' : '#8E8E93' }}>Matched</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="spotify-tab-review"
+                    onPress={() => setTab('needs_review')}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'needs_review' && s.tabActive]}
+                  >
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FFD60A' }}>{buckets.needsReview.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'needs_review' ? '#FFFFFF' : '#8E8E93' }}>Needs review</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="spotify-tab-not-found"
+                    onPress={() => setTab('not_found')}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'not_found' && s.tabActive]}
+                  >
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FF6961' }}>{buckets.notFound.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'not_found' ? '#FFFFFF' : '#8E8E93' }}>Not found</Text>
+                  </Pressable>
+                  <Pressable
+                    testID="spotify-tab-in-library"
+                    onPress={() => setTab('already_in_library')}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'already_in_library' && s.tabActive]}
+                  >
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#5AC8FA' }}>{buckets.alreadyInLibrary.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'already_in_library' ? '#FFFFFF' : '#8E8E93' }}>In library</Text>
+                  </Pressable>
+                </View>
+              </View>
+
+              <FlatList
+                testID="spotify-results-list"
+                style={{ flex: 1, marginTop: 10 * k }}
+                contentContainerStyle={{ paddingHorizontal: 20 * k, paddingBottom: 16 * k, gap: 8 * k }}
+                data={activeData}
+                keyExtractor={(item) => String(item.index)}
+                initialNumToRender={16}
+                maxToRenderPerBatch={20}
+                windowSize={7}
+                removeClippedSubviews={Platform.OS !== 'web'}
+                showsVerticalScrollIndicator={false}
+                ListEmptyComponent={
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', textAlign: 'center', marginTop: 24 * k }}>
+                    {tab === 'already_in_library'
+                      ? 'Duplicates already in your library appear here when you tap Save Playlist.'
+                      : status === 'running'
+                        ? 'Matching songs…'
+                        : 'No songs in this section.'}
+                  </Text>
+                }
+                renderItem={({ item }) => {
+                  const rowNum = `#${item.index + 1}`;
+                  if (tab === 'matched') {
+                    const included = !excludedMatched[item.index];
+                    return (
+                      <Pressable
+                        onPress={() => !savedSummary && toggleMatched(item.index)}
+                        style={[s.rowCard, { borderRadius: 12 * k, paddingHorizontal: 14 * k, paddingVertical: 10 * k }]}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
+                            {`${rowNum} · ${item.result.song?.title ?? item.result.spotify.title}`}
                           </Text>
-                          <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
-                            {item.spotify.artist}
+                          <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 }}>
+                            {item.result.song?.artist ?? item.result.spotify.artist}
                           </Text>
                         </View>
-                      ))}
-                    </View>
-                  </View>
-                )}
-              </>
-            )}
-          </ScrollView>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: included ? '#30D158' : '#636366' }}>
+                          {included ? '✓ Added' : 'Skipped'}
+                        </Text>
+                      </Pressable>
+                    );
+                  }
 
-          {summary && (
-            <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k }]}>
-              <Pressable
-                testID="spotify-save-playlist"
-                disabled={!songsToSave.length}
-                onPress={handleSave}
-                style={({ pressed }) => [
-                  s.saveBtn,
-                  { height: 46 * k, borderRadius: 14 * k },
-                  !songsToSave.length && { opacity: 0.45 },
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
-                  {`Save Playlist (${songsToSave.length} ${songsToSave.length === 1 ? 'song' : 'songs'})`}
-                </Text>
-              </Pressable>
-            </View>
+                  if (tab === 'needs_review') {
+                    const picked = pickedReview[item.index];
+                    return (
+                      <View style={[s.reviewCard, { borderRadius: 12 * k, padding: 12 * k, gap: 8 * k }]}>
+                        <View>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
+                            {`${rowNum} · ${item.result.spotify.title}`}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                            {`Spotify: ${item.result.spotify.artist || 'Unknown artist'}`}
+                          </Text>
+                        </View>
+                        <View style={{ gap: 6 * k }}>
+                          {item.result.candidates.map((cand) => {
+                            const selected = picked?.id === cand.id;
+                            return (
+                              <Pressable
+                                key={cand.id}
+                                onPress={() => !savedSummary && toggleReviewCandidate(item.index, cand)}
+                                style={[
+                                  s.candBtn,
+                                  { borderRadius: 9 * k, paddingHorizontal: 10 * k, paddingVertical: 8 * k },
+                                  selected && s.candBtnActive,
+                                ]}
+                              >
+                                <View style={{ flex: 1 }}>
+                                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#FFFFFF' }}>
+                                    {cand.title}
+                                  </Text>
+                                  <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 11.5 * k, color: '#8E8E93' }}>
+                                    {cand.artist}
+                                  </Text>
+                                </View>
+                                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: selected ? '#30D158' : '#0A84FF' }}>
+                                  {selected ? '✓ Selected' : 'Use'}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    );
+                  }
+
+                  if (tab === 'already_in_library') {
+                    return (
+                      <View style={[s.rowCard, { borderRadius: 12 * k, paddingHorizontal: 14 * k, paddingVertical: 10 * k }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
+                            {`${rowNum} · ${item.result.song?.title ?? item.result.spotify.title}`}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 }}>
+                            {item.result.song?.artist ?? item.result.spotify.artist}
+                          </Text>
+                        </View>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#5AC8FA' }}>Already in library</Text>
+                      </View>
+                    );
+                  }
+
+                  return (
+                    <View style={[s.rowCard, { borderRadius: 12 * k, paddingHorizontal: 14 * k, paddingVertical: 10 * k }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.78)' }}>
+                          {`${rowNum} · ${item.result.spotify.title}`}
+                        </Text>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 }}>
+                          {item.result.spotify.artist || 'Unknown artist'}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                }}
+              />
+
+              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k }]}>
+                <Pressable
+                  testID="spotify-save-playlist"
+                  disabled={!savedSummary && !songsToSave.length}
+                  onPress={handleSave}
+                  style={({ pressed }) => [
+                    s.saveBtn,
+                    { height: 46 * k, borderRadius: 14 * k },
+                    !savedSummary && !songsToSave.length && { opacity: 0.45 },
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+                    {savedSummary
+                      ? 'Done'
+                      : `Save Playlist (${songsToSave.length} ${songsToSave.length === 1 ? 'song' : 'songs'})`}
+                  </Text>
+                </Pressable>
+              </View>
+            </>
           )}
         </View>
       </View>
@@ -397,20 +505,23 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
 
 const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end' },
-  sheet: { maxHeight: '90%', backgroundColor: '#121214', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  sheet: { backgroundColor: '#121214', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
   closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' },
-  body: { flexShrink: 1 },
   input: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', color: '#FFFFFF', fontFamily: FONT_MED },
   importBtn: { backgroundColor: '#0A84FF', alignItems: 'center', justifyContent: 'center' },
+  secondaryBtn: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   infoBox: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
   errBox: { backgroundColor: 'rgba(255,69,58,0.14)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)' },
   warnBox: { backgroundColor: 'rgba(255,214,10,0.12)', borderWidth: 1, borderColor: 'rgba(255,214,10,0.32)' },
-  statsRow: { flexDirection: 'row' },
-  statPill: { flex: 1, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center' },
-  card: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', overflow: 'hidden' },
-  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
+  progressCard: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  smallActionBtn: { alignItems: 'center', justifyContent: 'center' },
+  progressTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
+  progressFill: { height: 4, backgroundColor: '#0A84FF' },
+  tabPill: { flex: 1, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center' },
+  tabActive: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: '#252528' },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  reviewCard: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   candBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   candBtnActive: { backgroundColor: 'rgba(48,209,88,0.16)', borderColor: 'rgba(48,209,88,0.45)' },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)', backgroundColor: '#121214' },

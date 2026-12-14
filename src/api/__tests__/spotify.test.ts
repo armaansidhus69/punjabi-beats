@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   SpotifyImportError,
+  fetchRemainingSpotifyTracks,
   fetchSpotifyPlaylist,
   parseSpotifyEmbedHtml,
   parseSpotifyPlaylistId,
@@ -238,5 +239,119 @@ describe('fetchSpotifyPlaylist', () => {
     });
     assert.equal(requestedUrl, 'https://open.spotify.com/embed/playlist/37i9dQZF1DX0XUsuxWHRQd');
     assert.equal(res.tracks.length, 3);
+  });
+});
+
+describe('fetchRemainingSpotifyTracks retry handling', () => {
+  it('sleeps (Retry-After + 1) * 1000 ms on HTTP 429 and retries the same offset up to 3 attempts', async () => {
+    const offsets: number[] = [];
+    const sleeps: number[] = [];
+    let attemptOnPage1 = 0;
+
+    const page1Ok = {
+      data: {
+        playlistV2: {
+          content: {
+            totalCount: 250,
+            items: [
+              {
+                itemV2: {
+                  data: {
+                    name: 'Track 101',
+                    artists: { items: [{ profile: { name: 'Artist A' } }] },
+                    duration: { totalMilliseconds: 180000 },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const tracks = await fetchRemainingSpotifyTracks(
+      'playlist',
+      '37i9dQZF1DX0XUsuxWHRQd',
+      'tok-initial',
+      100,
+      async (url) => {
+        const u = new URL(String(url));
+        const vars = JSON.parse(u.searchParams.get('variables') || '{}') as { offset: number };
+        offsets.push(vars.offset);
+
+        if (vars.offset === 100) {
+          attemptOnPage1++;
+          if (attemptOnPage1 < 3) {
+            return new Response('Rate limited', { status: 429, headers: { 'Retry-After': '2' } });
+          }
+          return new Response(JSON.stringify(page1Ok), { status: 200 });
+        }
+
+        // Next offset stays 429 across all 3 attempts -> breaks keeping Track 101
+        return new Response('Rate limited', { status: 429, headers: { 'Retry-After': '1' } });
+      },
+      {
+        sleepFn: async (ms) => {
+          sleeps.push(ms);
+        },
+      },
+    );
+
+    assert.deepEqual(offsets, [100, 100, 100, 101, 101, 101]);
+    assert.deepEqual(sleeps, [3000, 3000, 2000, 2000]);
+    assert.equal(tracks.length, 1);
+    assert.equal(tracks[0].title, 'Track 101');
+  });
+
+  it('refreshes embed accessToken once on 401/403 and retries the same offset', async () => {
+    const tokensSeen: string[] = [];
+    const refreshedEmbed = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: { pageProps: { state: { settings: { session: { accessToken: 'tok-fresh' } } } } },
+    })}</script>`;
+
+    const tracks = await fetchRemainingSpotifyTracks(
+      'playlist',
+      '37i9dQZF1DX0XUsuxWHRQd',
+      'tok-stale',
+      100,
+      async (url, init) => {
+        const u = String(url);
+        if (u.includes('open.spotify.com/embed/')) {
+          return new Response(refreshedEmbed, { status: 200 });
+        }
+        const auth = (init?.headers as Record<string, string> | undefined)?.Authorization || '';
+        tokensSeen.push(auth);
+        if (auth === 'Bearer tok-stale') {
+          return new Response('Expired', { status: 401 });
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              playlistV2: {
+                content: {
+                  totalCount: 101,
+                  items: [
+                    {
+                      itemV2: {
+                        data: {
+                          name: 'Track 101',
+                          artists: { items: [{ profile: { name: 'Artist A' } }] },
+                          duration: { totalMilliseconds: 190000 },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      },
+    );
+
+    assert.deepEqual(tokensSeen, ['Bearer tok-stale', 'Bearer tok-fresh']);
+    assert.equal(tracks.length, 1);
+    assert.equal(tracks[0].title, 'Track 101');
   });
 });

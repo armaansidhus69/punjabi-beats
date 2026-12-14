@@ -1,0 +1,275 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import {
+  partitionSaveAgainstLibrary,
+} from '../api/libraryDedupe';
+import {
+  buildOrderedPlaylistSongs,
+  runResumableBatches,
+  type IndexedMatchResult,
+} from '../api/resumableMatcher';
+import { searchSongs, type Song } from '../api/saavn';
+import type { SpotifyResourceKind, SpotifyTrack } from '../api/spotify';
+import {
+  buildSpotifyImportBuckets,
+  computeCheckpointNextIndex,
+  createInitialSpotifySession,
+  tracksToCsvRows,
+  type SpotifyImportBuckets,
+  type SpotifyImportStatus,
+} from './spotifyImportLogic';
+
+export type { SpotifyImportBuckets, SpotifyImportStatus };
+
+interface SpotifyImportState {
+  sourceUrl: string;
+  playlistId: string;
+  kind: SpotifyResourceKind;
+  playlistName: string;
+  total: number;
+  maybeTruncated: boolean;
+  tracks: SpotifyTrack[];
+  results: Array<IndexedMatchResult | null>;
+  nextIndex: number;
+  buckets: SpotifyImportBuckets;
+  status: SpotifyImportStatus;
+  error: string | null;
+  excludedMatched: Record<number, boolean>;
+  pickedReview: Record<number, Song>;
+  libraryDuplicateIndices: number[];
+  savedSummary: { name: string; savedCount: number; skippedLibraryCount: number } | null;
+}
+
+interface SpotifyImportActions {
+  startNew: (
+    sourceUrl: string,
+    playlistId: string,
+    kind: SpotifyResourceKind,
+    playlistName: string,
+    tracks: SpotifyTrack[],
+    maybeTruncated: boolean,
+  ) => void;
+  restartMatching: () => Promise<void>;
+  runMatching: () => Promise<void>;
+  pause: () => void;
+  setPlaylistName: (name: string) => void;
+  toggleMatched: (index: number) => void;
+  toggleReviewCandidate: (index: number, song: Song) => void;
+  applyLibraryDedupeOnSave: (librarySet: Set<string>) => { toSave: Song[]; skippedCount: number };
+  markSaved: (summary: { name: string; savedCount: number; skippedLibraryCount: number }) => void;
+  clearSession: () => void;
+  getSongsToSave: () => Song[];
+}
+
+let pauseRequested = false;
+let activeRunId = 0;
+
+const EMPTY_BUCKETS: SpotifyImportBuckets = {
+  matched: [],
+  needsReview: [],
+  notFound: [],
+  alreadyInLibrary: [],
+};
+
+export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions>()(
+  persist(
+    (set, get) => ({
+      sourceUrl: '',
+      playlistId: '',
+      kind: 'playlist',
+      playlistName: '',
+      total: 0,
+      maybeTruncated: false,
+      tracks: [],
+      results: [],
+      nextIndex: 0,
+      buckets: EMPTY_BUCKETS,
+      status: 'idle',
+      error: null,
+      excludedMatched: {},
+      pickedReview: {},
+      libraryDuplicateIndices: [],
+      savedSummary: null,
+
+      startNew: (sourceUrl, playlistId, kind, playlistName, tracks, maybeTruncated) => {
+        pauseRequested = false;
+        activeRunId++;
+        const seed = createInitialSpotifySession(sourceUrl, playlistId, kind, playlistName, tracks, maybeTruncated);
+        set({
+          ...seed,
+          excludedMatched: {},
+          pickedReview: {},
+          libraryDuplicateIndices: [],
+          savedSummary: null,
+        });
+      },
+
+      pause: () => {
+        pauseRequested = true;
+        if (get().status === 'running') {
+          set({ status: 'paused' });
+        }
+      },
+
+      restartMatching: async () => {
+        const st = get();
+        if (!st.tracks.length) return;
+        pauseRequested = false;
+        activeRunId++;
+        const emptyResults = new Array<IndexedMatchResult | null>(st.tracks.length).fill(null);
+        set({
+          results: emptyResults,
+          nextIndex: 0,
+          buckets: EMPTY_BUCKETS,
+          status: 'paused',
+          error: null,
+          excludedMatched: {},
+          pickedReview: {},
+          libraryDuplicateIndices: [],
+          savedSummary: null,
+        });
+        await get().runMatching();
+      },
+
+      runMatching: async () => {
+        const st = get();
+        if (!st.tracks.length || st.status === 'running') return;
+        pauseRequested = false;
+        const runId = ++activeRunId;
+        set({ status: 'running', error: null });
+
+        const rows = tracksToCsvRows(st.tracks);
+        const outcome = await runResumableBatches({
+          rows,
+          existingResults: st.results,
+          searchFn: searchSongs,
+          batchSize: 5,
+          batchDelayMs: 150,
+          shouldPause: () => pauseRequested || activeRunId !== runId,
+          onBatch: (results) => {
+            if (activeRunId !== runId) return;
+            const dupSet = new Set(get().libraryDuplicateIndices);
+            set({
+              results,
+              nextIndex: computeCheckpointNextIndex(results),
+              buckets: buildSpotifyImportBuckets(results, dupSet),
+            });
+          },
+        });
+
+        if (activeRunId !== runId) return;
+        const dupSet = new Set(get().libraryDuplicateIndices);
+        set({
+          results: outcome.results,
+          nextIndex: computeCheckpointNextIndex(outcome.results),
+          buckets: buildSpotifyImportBuckets(outcome.results, dupSet),
+          status: outcome.status,
+          error: outcome.error ?? null,
+        });
+      },
+
+      setPlaylistName: (playlistName) => set({ playlistName }),
+
+      toggleMatched: (index) =>
+        set((st) => ({
+          excludedMatched: { ...st.excludedMatched, [index]: !st.excludedMatched[index] },
+        })),
+
+      toggleReviewCandidate: (index, song) =>
+        set((st) => {
+          if (st.pickedReview[index]?.id === song.id) {
+            const next = { ...st.pickedReview };
+            delete next[index];
+            return { pickedReview: next };
+          }
+          return { pickedReview: { ...st.pickedReview, [index]: song } };
+        }),
+
+      applyLibraryDedupeOnSave: (librarySet) => {
+        const st = get();
+        const { toSave, duplicateIndices } = partitionSaveAgainstLibrary(
+          st.results,
+          st.excludedMatched,
+          st.pickedReview,
+          librarySet,
+        );
+        const dupArray = Array.from(duplicateIndices);
+        set({
+          libraryDuplicateIndices: dupArray,
+          buckets: buildSpotifyImportBuckets(st.results, duplicateIndices),
+        });
+        return { toSave, skippedCount: dupArray.length };
+      },
+
+      markSaved: (savedSummary) => set({ savedSummary }),
+
+      clearSession: () => {
+        pauseRequested = true;
+        activeRunId++;
+        set({
+          sourceUrl: '',
+          playlistId: '',
+          kind: 'playlist',
+          playlistName: '',
+          total: 0,
+          maybeTruncated: false,
+          tracks: [],
+          results: [],
+          nextIndex: 0,
+          buckets: EMPTY_BUCKETS,
+          status: 'idle',
+          error: null,
+          excludedMatched: {},
+          pickedReview: {},
+          libraryDuplicateIndices: [],
+          savedSummary: null,
+        });
+      },
+
+      getSongsToSave: () => {
+        const st = get();
+        if (!st.libraryDuplicateIndices.length) {
+          return buildOrderedPlaylistSongs(st.results, st.excludedMatched, st.pickedReview);
+        }
+        const skipSet = new Set(st.libraryDuplicateIndices);
+        const filtered = st.results.map((r) => (r && skipSet.has(r.index) ? null : r));
+        return buildOrderedPlaylistSongs(filtered, st.excludedMatched, st.pickedReview);
+      },
+    }),
+    {
+      name: 'pb-spotify-import',
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (st) => ({
+        sourceUrl: st.sourceUrl,
+        playlistId: st.playlistId,
+        kind: st.kind,
+        playlistName: st.playlistName,
+        total: st.total,
+        maybeTruncated: st.maybeTruncated,
+        tracks: st.tracks,
+        nextIndex: st.nextIndex,
+        results: st.results.map((r) =>
+          r && r.result.status === 'matched'
+            ? { ...r, result: { ...r.result, candidates: [] } }
+            : r,
+        ),
+        // Restore interrupted runs as paused so user sees Resume / Restart / Discard on reopen
+        status: st.status === 'running' ? 'paused' : st.status,
+        error: st.error,
+        excludedMatched: st.excludedMatched,
+        pickedReview: st.pickedReview,
+        libraryDuplicateIndices: st.libraryDuplicateIndices,
+        savedSummary: st.savedSummary,
+      }),
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        state.nextIndex = computeCheckpointNextIndex(state.results);
+        state.buckets = buildSpotifyImportBuckets(
+          state.results,
+          new Set(state.libraryDuplicateIndices ?? []),
+        );
+      },
+    },
+  ),
+);

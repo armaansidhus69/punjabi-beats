@@ -206,6 +206,25 @@ interface PathfinderTrackData {
   isExplicit?: boolean;
 }
 
+export interface PagingRetryOptions {
+  sleepFn?: (ms: number) => Promise<void>;
+  refreshTokenFn?: () => Promise<string | null>;
+}
+
+const defaultPagingSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function extractEmbedTokenFromHtml(html: string): string | null {
+  try {
+    const match = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+    if (!match) return null;
+    const data = JSON.parse(match[1]) as EmbedNextData;
+    const pageProps = data?.props?.pageProps;
+    return pageProps?.state?.settings?.session?.accessToken || pageProps?.settings?.session?.accessToken || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Best-effort paging past 100 tracks via Spotify's Pathfinder GraphQL endpoint using the embed token. */
 export async function fetchRemainingSpotifyTracks(
   kind: SpotifyResourceKind,
@@ -213,28 +232,77 @@ export async function fetchRemainingSpotifyTracks(
   token: string,
   startOffset: number,
   fetchImpl: typeof fetch = fetch,
+  options: PagingRetryOptions = {},
 ): Promise<SpotifyTrack[]> {
   const out: SpotifyTrack[] = [];
   let offset = startOffset;
+  let activeToken = token;
+  const sleepFn = options.sleepFn ?? defaultPagingSleep;
+
+  const refreshEmbedToken = async (): Promise<string | null> => {
+    if (options.refreshTokenFn) return options.refreshTokenFn();
+    try {
+      const embedRes = await fetchImpl(`https://open.spotify.com/embed/${kind}/${encodeURIComponent(id)}`);
+      if (!embedRes.ok) return null;
+      return extractEmbedTokenFromHtml(await embedRes.text());
+    } catch {
+      return null;
+    }
+  };
 
   for (let page = 0; page < 50; page++) {
     const variables = JSON.stringify({ uri: `spotify:${kind}:${id}`, offset, limit: 100 });
     const extensions = JSON.stringify({ persistedQuery: { version: 1, sha256Hash: FETCH_PLAYLIST_HASH } });
     const url = `${PATHFINDER_URL}?operationName=${encodeURIComponent(kind === 'album' ? 'fetchAlbum' : 'fetchPlaylist')}&variables=${encodeURIComponent(variables)}&extensions=${encodeURIComponent(extensions)}`;
 
-    let res: Response;
-    try {
-      res = await fetchImpl(url, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'App-platform': 'WebPlayer',
-          Accept: 'application/json',
-        },
-      });
-    } catch {
+    let res: Response | null = null;
+    let rateAttempts = 0;
+    let refreshedAuth = false;
+
+    while (true) {
+      let attemptRes: Response;
+      try {
+        attemptRes = await fetchImpl(url, {
+          headers: {
+            Authorization: `Bearer ${activeToken}`,
+            'App-platform': 'WebPlayer',
+            Accept: 'application/json',
+          },
+        });
+      } catch {
+        res = null;
+        break;
+      }
+
+      if (attemptRes.status === 429) {
+        rateAttempts++;
+        if (rateAttempts >= 3) {
+          res = null;
+          break;
+        }
+        const raRaw = attemptRes.headers?.get?.('retry-after');
+        const raSec = raRaw ? Number.parseFloat(raRaw) : 0;
+        const waitSec = Number.isFinite(raSec) && raSec > 0 ? raSec : 0;
+        await sleepFn((waitSec + 1) * 1000);
+        continue;
+      }
+
+      if ((attemptRes.status === 401 || attemptRes.status === 403) && !refreshedAuth) {
+        refreshedAuth = true;
+        const freshToken = await refreshEmbedToken();
+        if (freshToken) {
+          activeToken = freshToken;
+          continue;
+        }
+        res = null;
+        break;
+      }
+
+      res = attemptRes;
       break;
     }
-    if (!res.ok) break;
+
+    if (!res || !res.ok) break;
 
     let body: PathfinderResponse;
     try {
