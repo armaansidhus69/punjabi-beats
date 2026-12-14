@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { buildLibraryTrackKeySet } from '../api/libraryDedupe';
@@ -187,9 +188,10 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
       <View style={[s.backdrop, showCompactDialog ? s.backdropCentered : s.backdropSheet]}>
         {showCompactDialog ? (
           <View style={[s.dialogCard, { maxWidth: 348 * k, borderRadius: 28 * k }]}>
+            <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
             <LinearGradient
               pointerEvents="none"
-              colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.01)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.02)']}
+              colors={['rgba(255,255,255,0.08)', 'rgba(255,255,255,0.01)', 'rgba(255,255,255,0.09)', 'rgba(255,255,255,0.02)']}
               locations={[0, 0.35, 0.72, 1]}
               style={StyleSheet.absoluteFill}
             />
@@ -225,7 +227,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 editable={!loadingLink && !(hasSession && status === 'running')}
                 style={[
                   s.dialogInput,
-                  { height: 46 * k, borderRadius: 14 * k, paddingHorizontal: 14 * k, fontSize: 14 * k },
+                  { width: '100%', minWidth: 0, height: 46 * k, borderRadius: 14 * k, paddingHorizontal: 14 * k, fontSize: 14 * k },
                 ]}
               />
 
@@ -334,11 +336,25 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
           <View
             style={[
               s.sheet,
-              { height: '90%', borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k },
+              { width: '100%', maxWidth: 520, alignSelf: 'center', height: '90%', borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k },
             ]}
           >
-            <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
-              <Text style={{ fontFamily: FONT_BOLD, fontSize: 19 * k, color: '#FFFFFF' }}>Import Spotify playlist</Text>
+            <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k, gap: 10 * k }]}>
+              <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontFamily: FONT_BOLD, fontSize: 18.5 * k, color: '#FFFFFF' }}>
+                Import Spotify playlist
+              </Text>
+              {status === 'running' && (
+                <Pressable
+                  hitSlop={8}
+                  onPress={() => {
+                    setShowDetails(false);
+                    dismissModal();
+                  }}
+                  style={[s.smallActionBtn, { backgroundColor: 'rgba(10,132,255,0.16)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 }]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#0A84FF' }}>Background</Text>
+                </Pressable>
+              )}
               <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="spotify-import-close">
                 <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
                   <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
@@ -355,7 +371,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                     placeholder="Playlist name"
                     placeholderTextColor="#636366"
                     editable={!savedSummary}
-                    style={[s.input, { flex: 1, height: 40 * k, borderRadius: 10 * k, paddingHorizontal: 12 * k, fontSize: 14 * k }]}
+                    style={[s.input, { flex: 1, minWidth: 0, height: 40 * k, borderRadius: 10 * k, paddingHorizontal: 12 * k, fontSize: 14 * k }]}
                   />
                   <Pressable
                     testID="spotify-restart-btn"
@@ -386,9 +402,9 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
 
                 <View style={[s.progressCard, { borderRadius: 12 * k, padding: 12 * k, gap: 8 * k }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1, minWidth: 0 }}>
                       {status === 'running' && <ActivityIndicator color="#0A84FF" size="small" />}
-                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF', flex: 1 }} testID="spotify-progress-text">
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF', flex: 1, minWidth: 0 }} testID="spotify-progress-text">
                         {`${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%)`}
                       </Text>
                     </View>
@@ -460,34 +476,34 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                   <Pressable
                     testID="spotify-tab-matched"
                     onPress={() => setTab('matched')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'matched' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'matched' && s.tabActive]}
                   >
                     <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#30D158' }}>{buckets.matched.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'matched' ? '#FFFFFF' : '#8E8E93' }}>Matched</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'matched' ? '#FFFFFF' : '#8E8E93' }}>Matched</Text>
                   </Pressable>
                   <Pressable
                     testID="spotify-tab-review"
                     onPress={() => setTab('needs_review')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'needs_review' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'needs_review' && s.tabActive]}
                   >
                     <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FFD60A' }}>{buckets.needsReview.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'needs_review' ? '#FFFFFF' : '#8E8E93' }}>Needs review</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'needs_review' ? '#FFFFFF' : '#8E8E93' }}>Review</Text>
                   </Pressable>
                   <Pressable
                     testID="spotify-tab-not-found"
                     onPress={() => setTab('not_found')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'not_found' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'not_found' && s.tabActive]}
                   >
                     <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FF6961' }}>{buckets.notFound.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'not_found' ? '#FFFFFF' : '#8E8E93' }}>Not found</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'not_found' ? '#FFFFFF' : '#8E8E93' }}>Not found</Text>
                   </Pressable>
                   <Pressable
                     testID="spotify-tab-in-library"
                     onPress={() => setTab('already_in_library')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 4 * k }, tab === 'already_in_library' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'already_in_library' && s.tabActive]}
                   >
                     <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#5AC8FA' }}>{buckets.alreadyInLibrary.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'already_in_library' ? '#FFFFFF' : '#8E8E93' }}>In library</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'already_in_library' ? '#FFFFFF' : '#8E8E93' }}>In library</Text>
                   </Pressable>
                 </View>
               </View>
@@ -742,7 +758,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 }}
               />
 
-              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k, flexDirection: 'row', gap: 10 * k, alignItems: 'center' }]}>
+              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k, gap: 8 * k }]}>
                 {!savedSummary && unpickedReviewCount > 0 && (
                   <Pressable
                     testID="spotify-fill-top-hits"
@@ -752,12 +768,12 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                     }}
                     style={({ pressed }) => [
                       s.secondaryBtn,
-                      { height: 46 * k, paddingHorizontal: 14 * k, borderRadius: 14 * k },
+                      { width: '100%', height: 38 * k, paddingHorizontal: 14 * k, borderRadius: 12 * k },
                       pressed && { opacity: 0.8 },
                     ]}
                   >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#0A84FF' }}>
-                      {`+ Top hits (${unpickedReviewCount})`}
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#0A84FF' }}>
+                      {`Include ${unpickedReviewCount} unreviewed top ${unpickedReviewCount === 1 ? 'hit' : 'hits'}`}
                     </Text>
                   </Pressable>
                 )}
@@ -767,15 +783,15 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                   onPress={handleSave}
                   style={({ pressed }) => [
                     s.saveBtn,
-                    { flex: 1, height: 46 * k, borderRadius: 14 * k },
+                    { width: '100%', height: 46 * k, borderRadius: 14 * k },
                     !savedSummary && !songsToSave.length && { opacity: 0.45 },
                     pressed && { opacity: 0.85 },
                   ]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
                     {savedSummary
                       ? 'Done'
-                      : `Save Playlist (${songsToSave.length} ${songsToSave.length === 1 ? 'song' : 'songs'})`}
+                      : `Save Playlist (${songsToSave.length.toLocaleString()} ${songsToSave.length === 1 ? 'song' : 'songs'})`}
                   </Text>
                 </Pressable>
               </View>
@@ -791,7 +807,7 @@ const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)' },
   backdropCentered: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22 },
   backdropSheet: { justifyContent: 'flex-end' },
-  dialogCard: { width: '100%', backgroundColor: '#161618', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+  dialogCard: { width: '100%', backgroundColor: 'rgba(24,24,28,0.88)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', overflow: 'hidden' },
   dialogInput: { backgroundColor: '#242427', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', color: '#FFFFFF', fontFamily: FONT_MED },
   langChip: { alignItems: 'center', justifyContent: 'center' },
   langChipIdle: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },

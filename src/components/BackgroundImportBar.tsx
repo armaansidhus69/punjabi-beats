@@ -83,7 +83,7 @@ export function BackgroundImportBar() {
             />
           )}
 
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>
               {title}
             </Text>

@@ -222,7 +222,7 @@ export default function Library() {
                         )}
                       </View>
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 * k, gap: 6 * k }}>
-                        <View style={{ flex: 1 }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
                           <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>
                             {p.name}
                           </Text>
