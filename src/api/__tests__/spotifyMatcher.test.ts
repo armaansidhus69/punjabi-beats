@@ -373,6 +373,58 @@ describe('matchSpotifyTrack', () => {
     assert.equal(beforeU.status, 'matched');
     assert.equal(beforeU.song?.id, 'bu-1');
   });
+
+  it('auto-adds exact cleaned title within 2s duration despite different artist and marks duration_override', async () => {
+    const track = makeTrack({
+      title: 'Small Circle (feat. Manni Sandhu)',
+      artist: 'Ekam Sudhar, Manni Sandhu',
+      artists: ['Ekam Sudhar', 'Manni Sandhu'],
+      durationSec: 180,
+    });
+    const channelUpload = makeSong({
+      id: 'yt:sc-1',
+      title: 'Small Circle',
+      artist: 'Punjabi Records Channel',
+      duration: 182,
+    });
+    const res = await matchSpotifyTrack(track, async () => [channelUpload]);
+    assert.equal(res.status, 'matched');
+    assert.equal(res.matchReason, 'duration_override');
+    assert.equal(res.song?.id, 'yt:sc-1');
+
+    // Guard 1: > 2s diff with different artist must stay in needs_review
+    const tooFar = await matchSpotifyTrack(track, async () => [
+      makeSong({ id: 'yt:sc-far', title: 'Small Circle', artist: 'Other Singer', duration: 185 }),
+    ]);
+    assert.equal(tooFar.status, 'needs_review');
+
+    // Guard 2: missing duration on either side must NOT auto-add
+    const missingDur = await matchSpotifyTrack(
+      makeTrack({ title: 'Small Circle', artist: 'Ekam Sudhar', artists: ['Ekam Sudhar'], durationSec: 0 }),
+      async () => [channelUpload],
+    );
+    assert.equal(missingDur.status, 'needs_review');
+
+    const missingCandDur = await matchSpotifyTrack(track, async () => [
+      makeSong({ id: 'yt:sc-0', title: 'Small Circle', artist: 'Other Singer', duration: 0 }),
+    ]);
+    assert.equal(missingCandDur.status, 'needs_review');
+
+    // Guard 3: differing remix/slowed/reverb/lofi/live/cover/sped-up labels must NOT auto-add even within 2s
+    for (const variant of [
+      'Small Circle (Remix)',
+      'Small Circle (Slowed + Reverb)',
+      'Small Circle (Lo-Fi)',
+      'Small Circle (Live)',
+      'Small Circle (Cover)',
+      'Small Circle (Sped Up)',
+    ]) {
+      const varRes = await matchSpotifyTrack(track, async () => [
+        makeSong({ id: `v-${variant}`, title: variant, artist: 'Other Singer', duration: 180 }),
+      ]);
+      assert.equal(varRes.status, 'needs_review', `Expected needs_review for ${variant}`);
+    }
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {
@@ -388,7 +440,7 @@ describe('matchSpotifyPlaylist', () => {
       tracks,
       async (q) => {
         if (q.includes('Kaali Hoodie')) return [makeSong({ id: 'm1', title: 'Kaali Hoodie', artist: 'Sidhu Moose Wala' })];
-        if (q.includes('Lover')) return [makeSong({ id: 'r1', title: 'Lover', artist: 'Taylor Swift' })];
+        if (q.includes('Lover')) return [makeSong({ id: 'r1', title: 'Lover', artist: 'Taylor Swift', duration: 221 })];
         return [];
       },
       (done, total) => calls.push([done, total]),

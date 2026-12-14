@@ -3,12 +3,15 @@ import type { SpotifyTrack } from './spotify';
 
 export type MatchStatus = 'matched' | 'needs_review' | 'not_found';
 
+export type MatchReason = 'exact' | 'duration_override';
+
 export interface TrackMatchResult {
   spotify: SpotifyTrack;
   status: MatchStatus;
   song?: Song;
   candidates: Song[];
   index?: number;
+  matchReason?: MatchReason;
 }
 
 export interface PlaylistMatchSummary {
@@ -278,7 +281,7 @@ function scoreAlbumBonus(spotifyAlbum: string | undefined, candidateAlbum: strin
 function scoreCandidate(
   track: SpotifyTrack,
   candidate: Song,
-): { total: number; titleScore: number; artistScore: number; durationOk: boolean } {
+): { total: number; titleScore: number; artistScore: number; durationOk: boolean; durationOverride: boolean } {
   let titleScore = scoreTitle(track.title, candidate.title);
   const artist = scoreArtist(track.artists, track.artist, candidate.artist);
   let artistScore = artist.score;
@@ -286,9 +289,11 @@ function scoreCandidate(
 
   const sParsed = parseTitle(track.title);
   const cParsed = parseTitle(candidate.title);
+  const versionsMatch = versionsAgree(sParsed.versions, cParsed.versions);
+  const exactCleanTitle = sParsed.core.length > 0 && sParsed.core === cParsed.core && versionsMatch;
   const prefixTitleMatch =
     sParsed.core.length > 3 &&
-    versionsAgree(sParsed.versions, cParsed.versions) &&
+    versionsMatch &&
     cParsed.core.startsWith(`${sParsed.core} `);
 
   // Label channels on YouTube often put the label name in `artist` and the real artist in `title`.
@@ -310,8 +315,12 @@ function scoreCandidate(
 
   let durationBonus = 0;
   let durationOk = true;
+  let durationOverride = false;
   if (track.durationSec > 0 && candidate.duration > 0) {
     const diff = Math.abs(track.durationSec - candidate.duration);
+    if (diff <= 2 && exactCleanTitle) {
+      durationOverride = true;
+    }
     if (diff <= DURATION_TIGHT_SEC) durationBonus = 40;
     else if (diff <= DURATION_LIMIT_SEC) durationBonus = 15;
     else {
@@ -322,7 +331,7 @@ function scoreCandidate(
 
   const albumBonus = scoreAlbumBonus(track.album, candidate.album);
   const total = titleScore * 100 + artistScore * 60 + artistBonus + durationBonus + albumBonus;
-  return { total, titleScore, artistScore, durationOk };
+  return { total, titleScore, artistScore, durationOk, durationOverride };
 }
 
 function rankCandidates(track: SpotifyTrack, candidates: Song[]) {
@@ -331,8 +340,14 @@ function rankCandidates(track: SpotifyTrack, candidates: Song[]) {
     .sort((a, b) => b.total - a.total);
 }
 
-function isAutoMatch(best: ReturnType<typeof rankCandidates>[number] | undefined): boolean {
+type RankedCandidate = ReturnType<typeof rankCandidates>[number];
+
+function isStandardMatch(best: RankedCandidate | undefined): boolean {
   return Boolean(best && best.titleScore >= 0.85 && best.artistScore >= 0.8 && best.durationOk);
+}
+
+function isAutoMatch(best: RankedCandidate | undefined): boolean {
+  return Boolean(best && (isStandardMatch(best) || best.durationOverride));
 }
 
 /** Matches a single Spotify track on title, version markers, artist credits, duration, and album. */
@@ -373,12 +388,24 @@ export async function matchSpotifyTrack(
     return { spotify: track, status: 'not_found', candidates: [] };
   }
 
-  const autoMatched = ranked.find(isAutoMatch);
-  if (autoMatched) {
+  const standardMatch = ranked.find(isStandardMatch);
+  if (standardMatch) {
     return {
       spotify: track,
       status: 'matched',
-      song: autoMatched.candidate,
+      matchReason: 'exact',
+      song: standardMatch.candidate,
+      candidates: ranked.slice(0, 3).map((r) => r.candidate),
+    };
+  }
+
+  const overrideMatch = ranked.find((r) => r.durationOverride);
+  if (overrideMatch) {
+    return {
+      spotify: track,
+      status: 'matched',
+      matchReason: 'duration_override',
+      song: overrideMatch.candidate,
       candidates: ranked.slice(0, 3).map((r) => r.candidate),
     };
   }

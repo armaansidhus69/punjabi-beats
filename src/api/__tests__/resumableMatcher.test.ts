@@ -70,7 +70,7 @@ describe('runResumableBatches', () => {
         if (!num) return [];
         const n = Number(num);
         if (n % 20 === 0) return []; // 80 not found
-        if (n % 10 === 0) return [makeSong(`rev-${n}`, `Track ${n}`, 'Different Singer')]; // 80 needs review
+        if (n % 10 === 0) return [{ ...makeSong(`rev-${n}`, `Track ${n}`, 'Different Singer'), duration: 240 }]; // 80 needs review
         return [makeSong(`ok-${n}`, `Track ${n}`, `Artist ${n}`)];
       },
       onBatch: (results) => {

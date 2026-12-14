@@ -56,6 +56,7 @@ interface SpotifyImportActions {
   pause: () => void;
   setPlaylistName: (name: string) => void;
   toggleMatched: (index: number) => void;
+  replaceMatchedSong: (index: number, song: Song) => void;
   toggleReviewCandidate: (index: number, song: Song) => void;
   selectAllReviewTop: () => void;
   clearReviewPicks: () => void;
@@ -179,6 +180,20 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
           excludedMatched: { ...st.excludedMatched, [index]: !st.excludedMatched[index] },
         })),
 
+      replaceMatchedSong: (index, song) =>
+        set((st) => {
+          const results = st.results.map((r) =>
+            r && r.index === index ? { ...r, result: { ...r.result, song } } : r,
+          );
+          const nextExcluded = { ...st.excludedMatched };
+          delete nextExcluded[index];
+          return {
+            results,
+            excludedMatched: nextExcluded,
+            buckets: buildSpotifyImportBuckets(results, new Set(st.libraryDuplicateIndices)),
+          };
+        }),
+
       toggleReviewCandidate: (index, song) =>
         set((st) => {
           if (st.pickedReview[index]?.id === song.id) {
@@ -266,7 +281,7 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
         tracks: st.tracks,
         nextIndex: st.nextIndex,
         results: st.results.map((r) =>
-          r && r.result.status === 'matched'
+          r && r.result.status === 'matched' && r.result.matchReason !== 'duration_override'
             ? { ...r, result: { ...r.result, candidates: [] } }
             : r,
         ),
