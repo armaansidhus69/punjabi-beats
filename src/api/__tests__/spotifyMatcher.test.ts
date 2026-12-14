@@ -296,6 +296,46 @@ describe('matchSpotifyTrack', () => {
     assert.equal(badtime.status, 'matched');
     assert.equal(badtime.song?.id, 'bt-1');
   });
+
+  it('auto-matches YouTube pipe/visualizer titles when artist matches and picks exact auto-match over sequel/version', async () => {
+    const golden = await matchSpotifyTrack(
+      makeTrack({ title: 'Golden Lane', artist: 'Koshik, Kanwar Ji', artists: ['Koshik', 'Kanwar Ji'], durationSec: 175 }),
+      async () => [
+        makeSong({
+          id: 'yt:gold',
+          title: 'Golden Lane (Visual Video) - Koshik @kanwar_Ji5 Parry Sood | Latest Song 2025',
+          artist: 'Koshik',
+          duration: 175,
+        }),
+      ],
+    );
+    assert.equal(golden.status, 'matched');
+    assert.equal(golden.song?.id, 'yt:gold');
+
+    const muse = await matchSpotifyTrack(
+      makeTrack({ title: 'Muse On', artist: 'TEJAY, Spy Boi', artists: ['TEJAY', 'Spy Boi'], durationSec: 180 }),
+      async () => [
+        makeSong({
+          id: 'yt:muse',
+          title: 'MUSE ON (official video) TEJAY | SpyBoi |Latest punjabi songs 2024 | New punjabi song 2024',
+          artist: 'TEJAY',
+          duration: 180,
+        }),
+      ],
+    );
+    assert.equal(muse.status, 'matched');
+    assert.equal(muse.song?.id, 'yt:muse');
+
+    const expert = await matchSpotifyTrack(
+      makeTrack({ title: 'Expert Jatt', artist: 'Nawab', artists: ['Nawab'], durationSec: 190 }),
+      async () => [
+        makeSong({ id: 'ej-2', title: 'Expert Jatt 2', artist: 'Nawab, Freshy Lubana', album: 'Expert Jatt 2', duration: 190 }),
+        makeSong({ id: 'ej-1', title: 'Expert Jatt', artist: 'Nawab', duration: 190 }),
+      ],
+    );
+    assert.equal(expert.status, 'matched');
+    assert.equal(expert.song?.id, 'ej-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {

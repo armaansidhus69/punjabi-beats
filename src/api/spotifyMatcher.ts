@@ -26,7 +26,7 @@ const VERSION_PHRASE_TEST_RE =
 const VERSION_PHRASE_RE = new RegExp(VERSION_PHRASE_TEST_RE.source, 'gi');
 
 const PACKAGING_TAG_TEST_RE =
-  /\b(remaster(?:ed)?|deluxe|explicit|clean|radio\s+edit|bonus\s+track|anniversary|expanded|standard|mono|stereo|official\s+(?:video|audio|lyric\s+video)|lyric\s+video|lyrics|single\s+version|album\s+version|title\s+track|origi?nal(?:\s+version)?)\b/i;
+  /\b(remaster(?:ed)?|deluxe|explicit|clean|radio\s+edit|bonus\s+track|anniversary|expanded|standard|mono|stereo|official\s+(?:video|audio|lyric\s+video)|visual\s+video|full\s+video|music\s+video|lyric\s+video|lyrics|single\s+version|album\s+version|title\s+track|origi?nal(?:\s+version)?)\b/i;
 
 const PACKAGING_TAG_RE = new RegExp(PACKAGING_TAG_TEST_RE.source, 'gi');
 
@@ -57,6 +57,7 @@ function extractVersions(raw: string): Set<string> {
 
 function stripMetadataTags(raw: string): string {
   return raw
+    .replace(/\s*\|.*$/g, ' ')
     .replace(/\((?:feat\.?|ft\.?|with|from)\b[^)]*\)/gi, ' ')
     .replace(/\[(?:feat\.?|ft\.?|with|from)\b[^\]]*\]/gi, ' ')
     .replace(/\s-\s*(?:feat\.?|ft\.?|with|from)\b.*$/gi, ' ')
@@ -271,8 +272,21 @@ function scoreCandidate(
   track: SpotifyTrack,
   candidate: Song,
 ): { total: number; titleScore: number; artistScore: number; durationOk: boolean } {
-  const titleScore = scoreTitle(track.title, candidate.title);
+  let titleScore = scoreTitle(track.title, candidate.title);
   const artist = scoreArtist(track.artists, track.artist, candidate.artist);
+
+  // YouTube video titles often append artist/handle after the song title ("Golden Lane Koshik @kanwar_Ji5 ...").
+  if (titleScore < 0.85 && artist.score >= 0.8) {
+    const sParsed = parseTitle(track.title);
+    const cParsed = parseTitle(candidate.title);
+    if (
+      sParsed.core.length > 3 &&
+      versionsAgree(sParsed.versions, cParsed.versions) &&
+      cParsed.core.startsWith(`${sParsed.core} `)
+    ) {
+      titleScore = Math.max(titleScore, 0.9);
+    }
+  }
 
   let durationBonus = 0;
   let durationOk = true;
@@ -321,8 +335,8 @@ export async function matchSpotifyTrack(
 
   let ranked = rankCandidates(track, results);
 
-  // If title + artist returned empty or unrelated songs, retry with cleanTitle alone.
-  if (!isAutoMatch(ranked[0]) && primaryArtist && primaryQuery !== cleanTitle) {
+  // If title + artist returned empty or no auto-match, retry with cleanTitle alone.
+  if (!ranked.some(isAutoMatch) && primaryArtist && primaryQuery !== cleanTitle) {
     try {
       const alt = await searchFn(cleanTitle, 8);
       if (alt.length > 0) {
@@ -339,13 +353,12 @@ export async function matchSpotifyTrack(
     return { spotify: track, status: 'not_found', candidates: [] };
   }
 
-  const best = ranked[0];
-
-  if (isAutoMatch(best)) {
+  const autoMatched = ranked.find(isAutoMatch);
+  if (autoMatched) {
     return {
       spotify: track,
       status: 'matched',
-      song: best.candidate,
+      song: autoMatched.candidate,
       candidates: ranked.slice(0, 3).map((r) => r.candidate),
     };
   }

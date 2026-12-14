@@ -79,6 +79,15 @@ function media(list: RawMedia[] | undefined, suffix: string): string {
   return (any?.url || any?.link || '').replace('50x50', suffix).replace('150x150', suffix);
 }
 
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0*39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>');
+}
+
 function mapSong(r: RawSong): Song {
   let artist = 'UNKNOWN';
   const prim = r.artists?.primary;
@@ -87,9 +96,9 @@ function mapSong(r: RawSong): Song {
   else if (Array.isArray(r.primaryArtists) && r.primaryArtists[0]?.name) artist = r.primaryArtists.map((a) => a?.name).join(', ');
   return {
     id: r.id,
-    title: r.name || 'SYSTEM_IDLE',
-    artist,
-    album: r.album?.name || '',
+    title: decodeHtmlEntities(r.name || 'SYSTEM_IDLE'),
+    artist: decodeHtmlEntities(artist),
+    album: decodeHtmlEntities(r.album?.name || ''),
     duration: parseInt(String(r.duration ?? '0'), 10) || 0,
     artwork: media(r.image, '500x500'),
     streamUrl: media(r.downloadUrl, '320kbps'),
