@@ -180,6 +180,10 @@ function fuzzyTokenOverlap(a: string, b: string): number {
   return shared / Math.max(ta.length, tb.length);
 }
 
+function normalizeShorthand(raw: string): string {
+  return raw.replace(/\bu\b/g, 'you').replace(/\bur\b/g, 'your');
+}
+
 function scoreTitle(spotifyTitle: string, candidateTitle: string): number {
   const sParsed = parseTitle(spotifyTitle);
   const cParsed = parseTitle(candidateTitle);
@@ -194,6 +198,9 @@ function scoreTitle(spotifyTitle: string, candidateTitle: string): number {
   const minLen = Math.min(sClean.length, cClean.length);
   if (!variantMismatch && minLen > 3 && compactText(sClean) === compactText(cClean)) {
     return 0.98;
+  }
+  if (!variantMismatch && normalizeShorthand(sClean) === normalizeShorthand(cClean)) {
+    return 0.97;
   }
 
   let score = tokenOverlap(sClean, cClean);
@@ -274,18 +281,31 @@ function scoreCandidate(
 ): { total: number; titleScore: number; artistScore: number; durationOk: boolean } {
   let titleScore = scoreTitle(track.title, candidate.title);
   const artist = scoreArtist(track.artists, track.artist, candidate.artist);
+  let artistScore = artist.score;
+  let artistBonus = artist.bonus;
+
+  const sParsed = parseTitle(track.title);
+  const cParsed = parseTitle(candidate.title);
+  const prefixTitleMatch =
+    sParsed.core.length > 3 &&
+    versionsAgree(sParsed.versions, cParsed.versions) &&
+    cParsed.core.startsWith(`${sParsed.core} `);
+
+  // Label channels on YouTube often put the label name in `artist` and the real artist in `title`.
+  if (artistScore < 0.8 && candidate.id.startsWith('yt:') && (titleScore >= 0.85 || prefixTitleMatch)) {
+    const cTitleNorm = normalizeText(candidate.title);
+    const sArtists = (track.artists.length ? track.artists : splitArtists(track.artist))
+      .map((a) => normalizeText(a))
+      .filter((a) => a.length >= 4);
+    if (sArtists.some((a) => containsWholeWords(cTitleNorm, a))) {
+      artistScore = 0.85;
+      artistBonus = 12;
+    }
+  }
 
   // YouTube video titles often append artist/handle after the song title ("Golden Lane Koshik @kanwar_Ji5 ...").
-  if (titleScore < 0.85 && artist.score >= 0.8) {
-    const sParsed = parseTitle(track.title);
-    const cParsed = parseTitle(candidate.title);
-    if (
-      sParsed.core.length > 3 &&
-      versionsAgree(sParsed.versions, cParsed.versions) &&
-      cParsed.core.startsWith(`${sParsed.core} `)
-    ) {
-      titleScore = Math.max(titleScore, 0.9);
-    }
+  if (titleScore < 0.85 && artistScore >= 0.8 && prefixTitleMatch) {
+    titleScore = Math.max(titleScore, 0.9);
   }
 
   let durationBonus = 0;
@@ -301,8 +321,8 @@ function scoreCandidate(
   }
 
   const albumBonus = scoreAlbumBonus(track.album, candidate.album);
-  const total = titleScore * 100 + artist.score * 60 + artist.bonus + durationBonus + albumBonus;
-  return { total, titleScore, artistScore: artist.score, durationOk };
+  const total = titleScore * 100 + artistScore * 60 + artistBonus + durationBonus + albumBonus;
+  return { total, titleScore, artistScore, durationOk };
 }
 
 function rankCandidates(track: SpotifyTrack, candidates: Song[]) {

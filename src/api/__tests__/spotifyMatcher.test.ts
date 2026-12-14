@@ -336,6 +336,43 @@ describe('matchSpotifyTrack', () => {
     assert.equal(expert.status, 'matched');
     assert.equal(expert.song?.id, 'ej-1');
   });
+
+  it('auto-matches YouTube label uploads with artist in title and u/you shorthand', async () => {
+    const smallTown = await matchSpotifyTrack(
+      makeTrack({ title: 'Small Town Boys', artist: 'Sharan Deol, Shera Sandhu', artists: ['Sharan Deol', 'Shera Sandhu'], durationSec: 190 }),
+      async () => [
+        makeSong({
+          id: 'yt:stb',
+          title: 'Small Town Boys || Sharan Deol Feat Shera Sandhu || Official Video || New Punjabi Song 2023',
+          artist: 'Rise Media Records',
+          duration: 190,
+        }),
+      ],
+    );
+    assert.equal(smallTown.status, 'matched');
+    assert.equal(smallTown.song?.id, 'yt:stb');
+
+    const quitCurvy = await matchSpotifyTrack(
+      makeTrack({ title: 'Quit (Curvy)', artist: 'Prm Nagra, Arjay Beats', artists: ['Prm Nagra', 'Arjay Beats'], durationSec: 175 }),
+      async () => [
+        makeSong({
+          id: 'yt:quit',
+          title: 'QUIT (CURVY) OFFICIAL VIDEO - Prm Nagra | Junction 21 records | New Punjabi Songs 2024',
+          artist: 'Junction 21 Records',
+          duration: 175,
+        }),
+      ],
+    );
+    assert.equal(quitCurvy.status, 'matched');
+    assert.equal(quitCurvy.song?.id, 'yt:quit');
+
+    const beforeU = await matchSpotifyTrack(
+      makeTrack({ title: 'Before u', artist: 'Simar Dorraha', artists: ['Simar Dorraha'], durationSec: 185 }),
+      async () => [makeSong({ id: 'bu-1', title: 'Before You', artist: 'Simar Dorraha', duration: 185 })],
+    );
+    assert.equal(beforeU.status, 'matched');
+    assert.equal(beforeU.song?.id, 'bu-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {
