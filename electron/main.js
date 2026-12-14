@@ -3,7 +3,7 @@
  * Serves the exported Expo web bundle from dist/ on a loopback port and
  * opens a frameless-ish window. No external server needed.
  */
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, nativeTheme, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -30,8 +30,33 @@ const MIME = {
 
 function startServer() {
   return new Promise((resolve) => {
-    const server = http.createServer((req, res) => {
-      let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    const server = http.createServer(async (req, res) => {
+      const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+      if (reqUrl.pathname === '/api/spotify-playlist') {
+        const id = reqUrl.searchParams.get('id') || '';
+        if (!/^[A-Za-z0-9]{10,40}$/.test(id)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Invalid Spotify playlist ID.' }));
+          return;
+        }
+        try {
+          const upstream = await fetch(`https://open.spotify.com/embed/playlist/${encodeURIComponent(id)}`, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              Accept: 'text/html,application/xhtml+xml',
+            },
+          });
+          const html = await upstream.text();
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ status: upstream.status, html }));
+        } catch {
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Could not reach Spotify.' }));
+        }
+        return;
+      }
+
+      let urlPath = decodeURIComponent(reqUrl.pathname);
       if (urlPath === '/') urlPath = '/index.html';
       const file = path.join(DIST, urlPath);
       if (!file.startsWith(DIST)) { res.writeHead(403); res.end(); return; }
@@ -76,6 +101,7 @@ async function createWindow() {
 }
 
 app.whenReady().then(() => {
+  nativeTheme.themeSource = 'dark';
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

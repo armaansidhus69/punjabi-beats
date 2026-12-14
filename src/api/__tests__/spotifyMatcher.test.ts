@@ -1,0 +1,126 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import type { Song } from '../saavn.ts';
+import type { SpotifyTrack } from '../spotify.ts';
+import { matchSpotifyPlaylist, matchSpotifyTrack } from '../spotifyMatcher.ts';
+
+function makeSong(overrides: Partial<Song> = {}): Song {
+  return {
+    id: 'song-1',
+    title: 'Kaali Hoodie',
+    artist: 'Sidhu Moose Wala, Bohemia',
+    album: 'No Name',
+    duration: 187,
+    artwork: 'https://example.test/art.jpg',
+    streamUrl: 'https://example.test/stream.mp3',
+    ...overrides,
+  };
+}
+
+function makeTrack(overrides: Partial<SpotifyTrack> = {}): SpotifyTrack {
+  return {
+    title: 'Kaali Hoodie',
+    artist: 'Sidhu Moose Wala, Bohemia, The Kidd',
+    artists: ['Sidhu Moose Wala', 'Bohemia', 'The Kidd'],
+    durationSec: 187,
+    ...overrides,
+  };
+}
+
+describe('matchSpotifyTrack', () => {
+  it('marks exact title and artist match (ignoring feat. tags) as matched', async () => {
+    const track = makeTrack({
+      title: 'Brown Munde (feat. Gurinder Gill)',
+      artist: 'AP Dhillon, Gminxr',
+      artists: ['AP Dhillon', 'Gminxr'],
+      durationSec: 267,
+    });
+    const candidate = makeSong({
+      id: 'bm-1',
+      title: 'Brown Munde',
+      artist: 'AP Dhillon, Gurinder Gill, Gminxr',
+      duration: 267,
+    });
+    const res = await matchSpotifyTrack(track, async () => [candidate]);
+    assert.equal(res.status, 'matched');
+    assert.equal(res.song?.id, 'bm-1');
+  });
+
+  it('sends matching title with different artist to needs_review instead of auto-matching', async () => {
+    const track = makeTrack({
+      title: 'Lover',
+      artist: 'Diljit Dosanjh',
+      artists: ['Diljit Dosanjh'],
+      durationSec: 190,
+    });
+    const wrongArtist = makeSong({
+      id: 'taylor-1',
+      title: 'Lover',
+      artist: 'Taylor Swift',
+      duration: 221,
+    });
+    const res = await matchSpotifyTrack(track, async () => [wrongArtist]);
+    assert.equal(res.status, 'needs_review');
+    assert.equal(res.song, undefined);
+    assert.equal(res.candidates.length, 1);
+    assert.equal(res.candidates[0].id, 'taylor-1');
+  });
+
+  it('sends remix/lofi variants of an original track to needs_review', async () => {
+    const track = makeTrack({
+      title: 'Lover',
+      artist: 'Diljit Dosanjh',
+      artists: ['Diljit Dosanjh'],
+      durationSec: 190,
+    });
+    const remix = makeSong({
+      id: 'remix-1',
+      title: 'Lover (Slowed + Reverb)',
+      artist: 'Diljit Dosanjh',
+      duration: 215,
+    });
+    const res = await matchSpotifyTrack(track, async () => [remix]);
+    assert.equal(res.status, 'needs_review');
+    assert.equal(res.song, undefined);
+    assert.equal(res.candidates[0].id, 'remix-1');
+  });
+
+  it('marks track as not_found when search returns no results or unrelated tracks', async () => {
+    const track = makeTrack({ title: 'Obscure Track 999', artist: 'Unknown Artist', artists: ['Unknown Artist'] });
+    const empty = await matchSpotifyTrack(track, async () => []);
+    assert.equal(empty.status, 'not_found');
+    assert.equal(empty.candidates.length, 0);
+
+    const unrelated = await matchSpotifyTrack(track, async () => [
+      makeSong({ id: 'u1', title: 'Completely Different Song', artist: 'Other Singer' }),
+    ]);
+    assert.equal(unrelated.status, 'not_found');
+  });
+});
+
+describe('matchSpotifyPlaylist', () => {
+  it('groups tracks into matched, needsReview, and notFound and reports progress', async () => {
+    const tracks: SpotifyTrack[] = [
+      makeTrack({ title: 'Kaali Hoodie', artist: 'Sidhu Moose Wala', artists: ['Sidhu Moose Wala'] }),
+      makeTrack({ title: 'Lover', artist: 'Diljit Dosanjh', artists: ['Diljit Dosanjh'] }),
+      makeTrack({ title: 'Missing Song', artist: 'Nobody', artists: ['Nobody'] }),
+    ];
+
+    const calls: Array<[number, number]> = [];
+    const summary = await matchSpotifyPlaylist(
+      tracks,
+      async (q) => {
+        if (q.includes('Kaali Hoodie')) return [makeSong({ id: 'm1', title: 'Kaali Hoodie', artist: 'Sidhu Moose Wala' })];
+        if (q.includes('Lover')) return [makeSong({ id: 'r1', title: 'Lover', artist: 'Taylor Swift' })];
+        return [];
+      },
+      (done, total) => calls.push([done, total]),
+    );
+
+    assert.equal(summary.matched.length, 1);
+    assert.equal(summary.needsReview.length, 1);
+    assert.equal(summary.notFound.length, 1);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(calls[calls.length - 1], [3, 3]);
+  });
+});
