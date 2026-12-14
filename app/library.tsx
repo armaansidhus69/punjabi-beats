@@ -4,6 +4,8 @@ import { useLibrary } from '../src/store/library';
 import { usePlayer } from '../src/store/player';
 import { SongListRow } from '../src/components/SongListRow';
 import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
+import { CsvImportModal } from '../src/components/CsvImportModal';
+import { useCsvImport } from '../src/store/csvImport';
 import { useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
@@ -25,25 +27,56 @@ export default function Library() {
   const k = useScale();
 
   const [importOpen, setImportOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  const csvRows = useCsvImport((s) => s.rows);
+  const csvResults = useCsvImport((s) => s.results);
+  const csvStatus = useCsvImport((s) => s.status);
+  const csvDone = csvResults.filter(Boolean).length;
 
   return (
     <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }} showsVerticalScrollIndicator={false}>
       <View style={[s.titleRow, { marginBottom: 18 * k }]}>
         <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
-        <Pressable
-          testID="library-import-spotify"
-          onPress={() => setImportOpen(true)}
-          style={({ pressed }) => [
-            s.importBtn,
-            { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 },
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>+ Spotify</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+          <Pressable
+            testID="library-import-spotify"
+            onPress={() => setImportOpen(true)}
+            style={({ pressed }) => [
+              s.importBtn,
+              { paddingHorizontal: 12 * k, height: 36 * k, borderRadius: 999 },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>+ Link</Text>
+          </Pressable>
+          <Pressable
+            testID="library-import-csv"
+            onPress={() => setCsvOpen(true)}
+            style={({ pressed }) => [
+              s.csvBtn,
+              { paddingHorizontal: 12 * k, height: 36 * k, borderRadius: 999 },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>+ CSV</Text>
+          </Pressable>
+        </View>
       </View>
+
+      {csvRows.length > 0 && csvStatus !== 'idle' && (
+        <Pressable
+          testID="library-resume-csv"
+          onPress={() => setCsvOpen(true)}
+          style={[s.resumeBanner, { borderRadius: 12 * k, padding: 12 * k, marginBottom: 14 * k }]}
+        >
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#0A84FF' }}>
+            {`CSV import ${csvStatus === 'completed' ? 'ready to save' : 'paused'}: ${csvDone} / ${csvRows.length} songs · Tap to open`}
+          </Text>
+        </Pressable>
+      )}
 
       {notice && (
         <View style={[s.notice, { borderRadius: 12 * k, padding: 12 * k, marginBottom: 18 * k }]}>
@@ -139,6 +172,13 @@ export default function Library() {
           setNotice(`Saved "${name}" with ${count} ${count === 1 ? 'song' : 'songs'}.`);
         }}
       />
+      <CsvImportModal
+        visible={csvOpen}
+        onClose={() => setCsvOpen(false)}
+        onSaved={(name, count) => {
+          setNotice(`Saved "${name}" with ${count} ${count === 1 ? 'song' : 'songs'}.`);
+        }}
+      />
     </ScrollView>
   );
 }
@@ -152,6 +192,18 @@ const s = StyleSheet.create({
     borderColor: 'rgba(29,185,84,0.5)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  csvBtn: {
+    backgroundColor: '#1C1C1E',
+    borderWidth: 1,
+    borderColor: 'rgba(10,132,255,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resumeBanner: {
+    backgroundColor: 'rgba(10,132,255,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(10,132,255,0.35)',
   },
   notice: {
     backgroundColor: 'rgba(48,209,88,0.14)',

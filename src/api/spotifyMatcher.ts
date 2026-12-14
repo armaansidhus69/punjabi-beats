@@ -119,6 +119,7 @@ function scoreCandidate(track: SpotifyTrack, candidate: Song): { total: number; 
 export async function matchSpotifyTrack(
   track: SpotifyTrack,
   searchFn: SearchSongsFn,
+  options: { throwOnError?: boolean } = {},
 ): Promise<TrackMatchResult> {
   const cleanTitle = stripMetadataTags(track.title).trim() || track.title;
   const primaryArtist = track.artists[0] ?? track.artist.split(',')[0]?.trim() ?? '';
@@ -130,7 +131,8 @@ export async function matchSpotifyTrack(
     if (!results.length && primaryArtist) {
       results = await searchFn(cleanTitle, 8);
     }
-  } catch {
+  } catch (err) {
+    if (options.throwOnError) throw err;
     return { spotify: track, status: 'not_found', candidates: [] };
   }
 
