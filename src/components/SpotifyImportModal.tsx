@@ -336,9 +336,15 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
           <View
             style={[
               s.sheet,
-              { width: '100%', maxWidth: 520, alignSelf: 'center', height: '90%', borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k },
+              { width: '100%', maxWidth: 520, alignSelf: 'center', height: '90%', borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k, overflow: 'hidden' },
             ]}
           >
+            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              pointerEvents="none"
+              colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.25)']}
+              style={StyleSheet.absoluteFill}
+            />
             <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k, gap: 10 * k }]}>
               <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontFamily: FONT_BOLD, fontSize: 18.5 * k, color: '#FFFFFF' }}>
                 Import Spotify playlist
@@ -350,9 +356,9 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                     setShowDetails(false);
                     dismissModal();
                   }}
-                  style={[s.smallActionBtn, { backgroundColor: 'rgba(10,132,255,0.16)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 }]}
+                  style={[s.smallActionBtn, { backgroundColor: 'rgba(255,255,255,0.10)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 }]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#0A84FF' }}>Background</Text>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#FFFFFF' }}>Background</Text>
                 </Pressable>
               )}
               <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="spotify-import-close">
@@ -400,12 +406,14 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                   </Pressable>
                 </View>
 
-                <View style={[s.progressCard, { borderRadius: 12 * k, padding: 12 * k, gap: 8 * k }]}>
+                <View style={[s.progressCard, { borderRadius: 14 * k, padding: 12 * k, gap: 8 * k }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1, minWidth: 0 }}>
-                      {status === 'running' && <ActivityIndicator color="#0A84FF" size="small" />}
+                      {status === 'running' && <ActivityIndicator color="#FFFFFF" size="small" />}
                       <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF', flex: 1, minWidth: 0 }} testID="spotify-progress-text">
-                        {`${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%)`}
+                        {isInterrupted
+                          ? `Paused · ${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%)`
+                          : `${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%)`}
                       </Text>
                     </View>
                     {buckets.matched.length > 0 && (
@@ -415,37 +423,32 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                           const queue = buckets.matched.map((m) => m.result.song).filter((x): x is NonNullable<typeof x> => Boolean(x));
                           if (queue.length) playSong(queue[0], queue, playlistName.trim() || 'Spotify Import');
                         }}
-                        style={[s.smallActionBtn, { backgroundColor: 'rgba(48,209,88,0.18)', borderWidth: 1, borderColor: 'rgba(48,209,88,0.45)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 }]}
+                        style={[s.smallActionBtn, { backgroundColor: '#FFFFFF', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
                       >
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#30D158' }}>▶ Play</Text>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#111111' }}>▶ Play</Text>
                       </Pressable>
                     )}
                     {status === 'running' ? (
                       <Pressable
                         testID="spotify-pause-btn"
                         onPress={pause}
-                        style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
+                        style={[s.smallActionBtn, { backgroundColor: 'rgba(255,255,255,0.10)', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
                       >
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFD60A' }}>Pause</Text>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#FFFFFF' }}>Pause</Text>
                       </Pressable>
                     ) : isInterrupted ? (
                       <Pressable
                         testID="spotify-resume-btn"
                         onPress={() => void runMatching()}
-                        style={[s.smallActionBtn, { backgroundColor: '#0A84FF', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
+                        style={[s.smallActionBtn, { backgroundColor: '#FFFFFF', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
                       >
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>Resume</Text>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#111111' }}>Resume</Text>
                       </Pressable>
                     ) : null}
                   </View>
                   <View style={s.progressTrack}>
-                    <View style={[s.progressFill, { width: `${pct}%` }]} />
+                    <View style={[s.progressFill, { width: `${pct}%`, backgroundColor: '#FFFFFF' }]} />
                   </View>
-                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93' }}>
-                    {isInterrupted
-                      ? `Paused at #${doneCount + 1} · Matched: ${buckets.matched.length}${autoMatchedCount ? ` (${autoMatchedCount} Auto)` : ''} · Review: ${buckets.needsReview.length} · Not found: ${buckets.notFound.length}`
-                      : `Matched: ${buckets.matched.length}${autoMatchedCount ? ` (${autoMatchedCount} Auto-matched)` : ''} · Review: ${buckets.needsReview.length} · Not found: ${buckets.notFound.length}`}
-                  </Text>
                 </View>
 
                 {maybeTruncated && (
@@ -472,38 +475,38 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                   </View>
                 )}
 
-                <View style={{ flexDirection: 'row', gap: 6 * k }}>
+                <View style={[s.segmentedBar, { borderRadius: 12 * k, padding: 3 * k, gap: 4 * k }]}>
                   <Pressable
                     testID="spotify-tab-matched"
                     onPress={() => setTab('matched')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'matched' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k, paddingHorizontal: 2 * k }, tab === 'matched' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#30D158' }}>{buckets.matched.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'matched' ? '#FFFFFF' : '#8E8E93' }}>Matched</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'matched' ? '#111111' : '#FFFFFF' }}>{buckets.matched.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'matched' ? '#111111' : '#8E8E93' }}>Matched</Text>
                   </Pressable>
                   <Pressable
                     testID="spotify-tab-review"
                     onPress={() => setTab('needs_review')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'needs_review' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k, paddingHorizontal: 2 * k }, tab === 'needs_review' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FFD60A' }}>{buckets.needsReview.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'needs_review' ? '#FFFFFF' : '#8E8E93' }}>Review</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'needs_review' ? '#111111' : '#FFFFFF' }}>{buckets.needsReview.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'needs_review' ? '#111111' : '#8E8E93' }}>Review</Text>
                   </Pressable>
                   <Pressable
                     testID="spotify-tab-not-found"
                     onPress={() => setTab('not_found')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'not_found' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k, paddingHorizontal: 2 * k }, tab === 'not_found' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FF6961' }}>{buckets.notFound.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'not_found' ? '#FFFFFF' : '#8E8E93' }}>Not found</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'not_found' ? '#111111' : '#FFFFFF' }}>{buckets.notFound.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'not_found' ? '#111111' : '#8E8E93' }}>Not found</Text>
                   </Pressable>
                   <Pressable
                     testID="spotify-tab-in-library"
                     onPress={() => setTab('already_in_library')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k, paddingHorizontal: 2 * k }, tab === 'already_in_library' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k, paddingHorizontal: 2 * k }, tab === 'already_in_library' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#5AC8FA' }}>{buckets.alreadyInLibrary.length}</Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'already_in_library' ? '#FFFFFF' : '#8E8E93' }}>In library</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'already_in_library' ? '#111111' : '#FFFFFF' }}>{buckets.alreadyInLibrary.length}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 10 * k, color: tab === 'already_in_library' ? '#111111' : '#8E8E93' }}>In library</Text>
                   </Pressable>
                 </View>
               </View>
@@ -530,11 +533,11 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                         onPress={selectAllReviewTop}
                         style={({ pressed }) => [
                           s.smallActionBtn,
-                          { backgroundColor: 'rgba(10,132,255,0.18)', borderWidth: 1, borderColor: 'rgba(10,132,255,0.45)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 },
+                          { backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 11 * k, height: 28 * k, borderRadius: 999 },
                           pressed && { opacity: 0.75 },
                         ]}
                       >
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#0A84FF' }}>Auto-pick top</Text>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#FFFFFF' }}>Auto-pick top</Text>
                       </Pressable>
                       {Object.keys(pickedReview).length > 0 && (
                         <Pressable
@@ -661,9 +664,9 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                                 setRetryingIdx(item.index);
                                 void retryTrack(item.index).finally(() => setRetryingIdx((cur) => (cur === item.index ? null : cur)));
                               }}
-                              style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
+                              style={[s.smallActionBtn, { backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
                             >
-                              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#0A84FF' }}>
+                              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#FFFFFF' }}>
                                 {isRetrying ? '…' : 'Retry'}
                               </Text>
                             </Pressable>
@@ -700,9 +703,11 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                                       {`${cand.artist}${cand.duration > 0 ? ` · ${Math.floor(cand.duration / 60)}:${String(cand.duration % 60).padStart(2, '0')}` : ''}`}
                                     </Text>
                                   </View>
-                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: selected ? '#30D158' : '#0A84FF' }}>
-                                    {selected ? '✓ Selected' : 'Use'}
-                                  </Text>
+                                  <View style={{ backgroundColor: selected ? '#FFFFFF' : 'rgba(255,255,255,0.10)', paddingHorizontal: 10 * k, height: 24 * k, borderRadius: 999, justifyContent: 'center' }}>
+                                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: selected ? '#111111' : '#FFFFFF' }}>
+                                      {selected ? '✓ Used' : 'Use'}
+                                    </Text>
+                                  </View>
                                 </Pressable>
                               </View>
                             );
@@ -746,9 +751,9 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                             setRetryingIdx(item.index);
                             void retryTrack(item.index).finally(() => setRetryingIdx((cur) => (cur === item.index ? null : cur)));
                           }}
-                          style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
+                          style={[s.smallActionBtn, { backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
                         >
-                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#0A84FF' }}>
+                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#FFFFFF' }}>
                             {isRetrying ? '…' : 'Retry'}
                           </Text>
                         </Pressable>
@@ -758,37 +763,19 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 }}
               />
 
-              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k, gap: 8 * k }]}>
-                {!savedSummary && unpickedReviewCount > 0 && (
-                  <Pressable
-                    testID="spotify-fill-top-hits"
-                    onPress={() => {
-                      selectAllReviewTop();
-                      setTab('needs_review');
-                    }}
-                    style={({ pressed }) => [
-                      s.secondaryBtn,
-                      { width: '100%', height: 38 * k, paddingHorizontal: 14 * k, borderRadius: 12 * k },
-                      pressed && { opacity: 0.8 },
-                    ]}
-                  >
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#0A84FF' }}>
-                      {`Include ${unpickedReviewCount} unreviewed top ${unpickedReviewCount === 1 ? 'hit' : 'hits'}`}
-                    </Text>
-                  </Pressable>
-                )}
+              <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k }]}>
                 <Pressable
                   testID="spotify-save-playlist"
                   disabled={!savedSummary && !songsToSave.length}
                   onPress={handleSave}
                   style={({ pressed }) => [
                     s.saveBtn,
-                    { width: '100%', height: 46 * k, borderRadius: 14 * k },
+                    { width: '100%', height: 46 * k, borderRadius: 999 },
                     !savedSummary && !songsToSave.length && { opacity: 0.45 },
                     pressed && { opacity: 0.85 },
                   ]}
                 >
-                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#111111' }}>
                     {savedSummary
                       ? 'Done'
                       : `Save Playlist (${songsToSave.length.toLocaleString()} ${songsToSave.length === 1 ? 'song' : 'songs'})`}
@@ -813,27 +800,28 @@ const s = StyleSheet.create({
   langChipIdle: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   langChipActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#FFFFFF' },
   dialogActionRow: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  sheet: { backgroundColor: '#161618', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  sheet: { backgroundColor: 'rgba(18,18,22,0.94)', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
-  closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' },
-  input: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', color: '#FFFFFF', fontFamily: FONT_MED },
-  importBtn: { backgroundColor: '#0A84FF', alignItems: 'center', justifyContent: 'center' },
-  secondaryBtn: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  infoBox: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
+  closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  input: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', color: '#FFFFFF', fontFamily: FONT_MED },
+  importBtn: { backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  secondaryBtn: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
+  infoBox: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)' },
   errBox: { backgroundColor: 'rgba(255,69,58,0.14)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)' },
   warnBox: { backgroundColor: 'rgba(255,214,10,0.12)', borderWidth: 1, borderColor: 'rgba(255,214,10,0.32)' },
-  progressCard: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  progressCard: { backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
   smallActionBtn: { alignItems: 'center', justifyContent: 'center' },
   progressTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
-  progressFill: { height: 4, backgroundColor: '#0A84FF' },
-  tabPill: { flex: 1, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center' },
-  tabActive: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: '#252528' },
-  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  reviewCard: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  playMiniBtn: { backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  playMiniBtnActive: { backgroundColor: 'rgba(48,209,88,0.16)', borderColor: 'rgba(48,209,88,0.5)' },
-  candBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  candBtnActive: { backgroundColor: 'rgba(48,209,88,0.16)', borderColor: 'rgba(48,209,88,0.45)' },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)', backgroundColor: '#121214' },
-  saveBtn: { backgroundColor: '#30D158', alignItems: 'center', justifyContent: 'center' },
+  progressFill: { height: 4, backgroundColor: '#FFFFFF' },
+  segmentedBar: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  tabPill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: '#FFFFFF' },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  reviewCard: { backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  playMiniBtn: { backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  playMiniBtnActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  candBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  candBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.35)' },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)', backgroundColor: 'rgba(14,14,18,0.96)' },
+  saveBtn: { backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
 });
