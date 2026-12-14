@@ -12,7 +12,7 @@ export function tv(n: number): number {
   return IS_TV ? Math.round(n * 1.35) : n;
 }
 
-/** BitChord Section 7 chiptune/terminal palette, ported from the Android deck. */
+/** Section 7 chiptune/terminal palette, ported from the Android deck. */
 export const C = {
   bg: '#050805', // near-black terminal panel
   bgPanel: '#0A100A',

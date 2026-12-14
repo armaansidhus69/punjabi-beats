@@ -24,7 +24,7 @@ export interface PlaylistMatchSummary {
 export type SearchSongsFn = (query: string, limit?: number) => Promise<Song[]>;
 
 const VERSION_PHRASE_TEST_RE =
-  /\b(lo-?fi|sped\s+up|a\s+capella|club\s+mix|extended\s+mix|remix|slowed|reverb|acoustic|unplugged|live|instrumental|cover|karaoke|8d|acapella|mashup|vip|dub|nightcore)\b/i;
+  /\b(lo-?fi|sped\s+up|a\s+capella|club\s+mix|extended\s+mix|dj\s+mix|bass\s+boosted|dhol(?:\s+(?:mix|version))?|sad\s+version|female\s+version|male\s+version|reprise|refix|bootleg|remix|slowed|reverb|acoustic|unplugged|live|instrumental|cover|karaoke|8d|acapella|mashup|vip|dub|nightcore)\b/i;
 
 const VERSION_PHRASE_RE = new RegExp(VERSION_PHRASE_TEST_RE.source, 'gi');
 
@@ -45,6 +45,7 @@ function normalizeVersionToken(raw: string): string {
   const lower = raw.toLowerCase().replace(/\s+/g, ' ').trim();
   if (lower === 'lofi' || lower === 'lo fi') return 'lo-fi';
   if (lower === 'a capella') return 'acapella';
+  if (lower.startsWith('dhol')) return 'dhol';
   return lower;
 }
 

@@ -1,5 +1,49 @@
 [
   {
+    "index": 361,
+    "spotify": {
+      "title": "Damm te",
+      "artist": "Kauri Jhamat, Rixc",
+      "artists": [
+        "Kauri Jhamat",
+        "Rixc"
+      ],
+      "durationSec": 163,
+      "album": "Damm te"
+    },
+    "expectedStatus": "matched",
+    "expectedSongId": "yt:WWL67ikfDqk",
+    "candidates": [
+      {
+        "id": "yt:WWL67ikfDqk",
+        "title": "Damm te (official Audio) Kauri Jhamat || Rixc || Latest Panjabi Songs 2024",
+        "artist": "Riyasat Records",
+        "album": "",
+        "duration": 164,
+        "artwork": "https://i.ytimg.com/vi/WWL67ikfDqk/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3mxAyV5BYqqBmH5toXmjmsB8LQcng",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/WWL67ikfDqk"
+      },
+      {
+        "id": "yt:QvQ9A__7eFc",
+        "title": "Street Story",
+        "artist": "Kauri Jhamat, Rixc",
+        "album": "Street Story",
+        "duration": 184,
+        "artwork": "https://yt3.googleusercontent.com/Grj7_6qbEWCoQRrPYa6ph011VDgvB-ZsEkgVRe2WsY4wMn4_MY2qy9qbM5U9T7Quzpkh6_17SAw9q4uxww=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/QvQ9A__7eFc"
+      },
+      {
+        "id": "yt:dIIGFy5IvLQ",
+        "title": "Duniya",
+        "artist": "Kauri jhamat",
+        "album": "Duniya",
+        "duration": 174,
+        "artwork": "https://yt3.googleusercontent.com/utguHy8Ur3fFB73xBKmu6UcP1RHhAYBk4U_5DCOljVEm8V7Am-5KTNdvBX-5yyj_6nynzPAno4rFaQ7pcg=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/dIIGFy5IvLQ"
+      }
+    ]
+  },
+  {
     "index": 624,
     "spotify": {
       "title": "Pehla Pehla Pyaar",
@@ -66,6 +110,15 @@
         "streamUrl": "https://aac.saavncdn.com/946/52b38aa851e14b24dd165988cbcd21ab_320.mp4"
       },
       {
+        "id": "yt:uhgX4sAjF7E",
+        "title": "Yaari",
+        "artist": "Maninder Buttar",
+        "album": "Yaari",
+        "duration": 311,
+        "artwork": "https://yt3.googleusercontent.com/qRnfx6FPxAkW8YtKW4aIBWwGVPIWgKV3U5kTmjD0te11idEgknQ-8xSwb_lKDkcpYsOjQoEJndT4rnQ=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/uhgX4sAjF7E"
+      },
+      {
         "id": "1W94mJRZ",
         "title": "Yaari Chad Di",
         "artist": "Various Artist",
@@ -73,15 +126,6 @@
         "duration": 271,
         "artwork": "https://c.saavncdn.com/785/Punjab-Bhangra-Hits-Punjabi-2020-20211214232629-500x500.jpg",
         "streamUrl": "https://aac.saavncdn.com/785/121aa2adc4c0d0ace83042121cb603a1_320.mp4"
-      },
-      {
-        "id": "ON1sDfMl",
-        "title": "Jind",
-        "artist": "Various Artist",
-        "album": "Yaari Umran Di",
-        "duration": 287,
-        "artwork": "https://c.saavncdn.com/211/Yaari-Umran-Di-Punjabi-2025-20250710160708-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/211/4c050974d8324382bce8c92f50737823_320.mp4"
       }
     ]
   },
@@ -118,13 +162,13 @@
         "streamUrl": "https://aac.saavncdn.com/012/ad3c29c77e758c14146551a574e8737b_320.mp4"
       },
       {
-        "id": "yt:6yh_DdoNQiM",
-        "title": "Tere Bina Adhoora Hun Main",
-        "artist": "Bilal Sihriya",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/57mXZm2awvGRCPp60ycGiwKzYW2Vg_O34NaUAOkO-2LhhJOXlH47oDqwYq2WJy8Ic51Wdz8_PFKJyCp4=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/6yh_DdoNQiM"
+        "id": "yt:d4TPMQ9bTpQ",
+        "title": "Kaash",
+        "artist": "Bilal Saeed",
+        "album": "Kaash",
+        "duration": 220,
+        "artwork": "https://yt3.googleusercontent.com/06PE4lSrJwsBE_VUqPvi40U-Mh0yqDxYW-mZvKMpwNM_obq2B-GEDAZc_zWpEf4goYXk75ZGlbykOYwK=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/d4TPMQ9bTpQ"
       }
     ]
   },
@@ -141,8 +185,17 @@
       "album": "Hold Your Horses (Ghodiyan)"
     },
     "expectedStatus": "matched",
-    "expectedSongId": "LeLWne_Y",
+    "expectedSongId": "yt:Jk5vyT4EROo",
     "candidates": [
+      {
+        "id": "yt:Jk5vyT4EROo",
+        "title": "Hold Your Horses",
+        "artist": "The Landers, Ary B",
+        "album": "Hold Your Horses",
+        "duration": 137,
+        "artwork": "https://yt3.googleusercontent.com/el7sjPOD9EFpY0lt8WRUyAOWV3mQ9CK5Gb442N2BA1RzdpFlzDsMEPbCNEFDRXqdXwrDkYssbnMXh87AzA=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/Jk5vyT4EROo"
+      },
       {
         "id": "LeLWne_Y",
         "title": "Hold Your Horses",
@@ -160,15 +213,6 @@
         "duration": 138,
         "artwork": "https://i.ytimg.com/vi/VIUNpsNbUfk/hqdefault.jpg?sqp=-oaymwEWCJADEOEBIAQqCggAEOADGC0guwJIWg&rs=AMzJL3nIR6PYdSC7wqujxYUYRFoB-v0j-w",
         "streamUrl": "http://127.0.0.1:8080/api/audio/VIUNpsNbUfk"
-      },
-      {
-        "id": "yt:Jk5vyT4EROo",
-        "title": "Hold Your Horses",
-        "artist": "The Landers, Ary B",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/el7sjPOD9EFpY0lt8WRUyAOWV3mQ9CK5Gb442N2BA1RzdpFlzDsMEPbCNEFDRXqdXwrDkYssbnMXh87AzA=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/Jk5vyT4EROo"
       }
     ]
   },
@@ -190,8 +234,8 @@
         "id": "yt:wWddKxWW7IY",
         "title": "Self Made",
         "artist": "Raaj The Rapper",
-        "album": "",
-        "duration": 0,
+        "album": "Self Made",
+        "duration": 126,
         "artwork": "https://yt3.googleusercontent.com/HuXC1v9QiKD55Y4EBBgg1VBfi-XsirN2dwcAdy526aXurW1LGTlF36ELNdTvg4zJ6WeQDRZBmQyABY-k=w120-h120-l90-rj",
         "streamUrl": "http://127.0.0.1:8080/api/audio/wWddKxWW7IY"
       },
@@ -205,13 +249,13 @@
         "streamUrl": "http://127.0.0.1:8080/api/audio/R17ACOP72mg"
       },
       {
-        "id": "yt:tr7MBLfYfiE",
-        "title": "Selfmade",
-        "artist": "Paras Thakral",
+        "id": "yt:DfiOprKY5SA",
+        "title": "Im Self Made",
+        "artist": "Taj Karan",
         "album": "",
         "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/PoC8cwD35RkULXLK7C-MCf0IVwd9oxQjcJhGwg8QB62N2fh9lh0A4Dv_Ef65xi7Uny17RBuFSC_GOg8d=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/tr7MBLfYfiE"
+        "artwork": "https://yt3.googleusercontent.com/PMLJytR1I3ElAPwH5jQOplARreVTLTV84N4f8McmJvMxBSM2Y51qoOYOrFWRQezgg9AhYG3WhhxJlE4Y=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/DfiOprKY5SA"
       }
     ]
   },
@@ -239,6 +283,15 @@
         "streamUrl": "http://127.0.0.1:8080/api/audio/rydFeyIKhho"
       },
       {
+        "id": "yt:g4gOb5-yJj0",
+        "title": "Pakhe Chalde",
+        "artist": "Jass Bajwa, Mandeep Maavi, Desi Crew",
+        "album": "Pakhe Chalde",
+        "duration": 169,
+        "artwork": "https://yt3.googleusercontent.com/5iQx4cTLXEP9Fib_Jm1UdSL5YgKXJWj3LnqvQxRsQ2i7pY_HIHxOlZ3n4phfdxyrwvVH7YW3q5gOWDVr=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/g4gOb5-yJj0"
+      },
+      {
         "id": "KGbZtx1W",
         "title": "Naram Jehi Mutiyaar",
         "artist": "Deep Bajwa",
@@ -246,15 +299,50 @@
         "duration": 183,
         "artwork": "https://c.saavncdn.com/962/Naram-Jehi-Mutiyaar-Punjabi-2024-20240608033608-500x500.jpg",
         "streamUrl": "https://aac.saavncdn.com/962/2019725982584728b480e20ff01a9455_320.mp4"
+      }
+    ]
+  },
+  {
+    "index": 1584,
+    "spotify": {
+      "title": "Takeover",
+      "artist": "Kicksi",
+      "artists": [
+        "Kicksi"
+      ],
+      "durationSec": 137,
+      "album": "Takeover",
+      "isExplicit": true
+    },
+    "expectedStatus": "matched",
+    "expectedSongId": "yt:9No4JrqnJjM",
+    "candidates": [
+      {
+        "id": "yt:9No4JrqnJjM",
+        "title": "Takeover",
+        "artist": "Kicksi",
+        "album": "Takeover",
+        "duration": 137,
+        "artwork": "https://yt3.googleusercontent.com/tM5A967SDyFmbsOE0wR9yNRQ0k8pbe2WbtxX7_qcZjToFDd4iBazMm49bJ8lDn7CJctDv16RegQiDuWA=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/9No4JrqnJjM"
       },
       {
-        "id": "6tZkylCa",
-        "title": "Jawab De Geya",
-        "artist": "Deep Bajwa, Jugnu, Verse",
-        "album": "Jawab De Geya",
-        "duration": 170,
-        "artwork": "https://c.saavncdn.com/109/Jawab-De-Geya-Punjabi-2026-20260824154006-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/109/7b2624901000951a3f20256c55c06518_320.mp4"
+        "id": "Ark6HB5E",
+        "title": "Takeover",
+        "artist": "Chani Nattan, Inderpal Moga, J Statik",
+        "album": "Takeover",
+        "duration": 155,
+        "artwork": "https://c.saavncdn.com/742/Takeover-Punjabi-2023-20230816173033-500x500.jpg",
+        "streamUrl": "https://aac.saavncdn.com/742/25f7660c8b94535a07eb3745423cf2d1_320.mp4"
+      },
+      {
+        "id": "WhrMGiJ6",
+        "title": "Takeover",
+        "artist": "Naveen Chaudhary, OG Sandhu",
+        "album": "ALBOMB",
+        "duration": 141,
+        "artwork": "https://c.saavncdn.com/525/ALBOMB-Unknown-2025-20251220194237-500x500.jpg",
+        "streamUrl": "https://aac.saavncdn.com/525/aee8036efb659e8055315c97a1eb4aa1_320.mp4"
       }
     ]
   },
@@ -274,13 +362,13 @@
     "expectedSongId": null,
     "candidates": [
       {
-        "id": "yt:TK0c8a9AGU0",
-        "title": "Sochta Hoon",
-        "artist": "Divya Kumar, Nusrat Fateh Ali Khan",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/3g7ttj12QgwjaMB2vqhTYizvWrqxHkorBQSQxSp0dFoXOcR7SuMWGxovGnNDKgRhy6A21-WpaV4-3C0=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/TK0c8a9AGU0"
+        "id": "Gjnmw8jo",
+        "title": "Deep Thoughts (Sochta Houn)",
+        "artist": "Hadronate",
+        "album": "Deep Thoughts (Sochta Houn)",
+        "duration": 253,
+        "artwork": "https://c.saavncdn.com/797/Deep-Thoughts-Sochta-Houn-English-2024-20260301124346-500x500.jpg",
+        "streamUrl": "https://aac.saavncdn.com/797/a45d7ca47676b4654021879f83d5681d_320.mp4"
       },
       {
         "id": "yt:kSuIUjIguUM",
@@ -320,28 +408,72 @@
         "id": "yt:R30oCa6I3NY",
         "title": "Validity",
         "artist": "Opinder Dhillon",
-        "album": "",
+        "album": "Validity",
         "duration": 129,
         "artwork": "https://yt3.googleusercontent.com/zHPCjb9TlsOFOioQr3tA21aV08So6QmYtTPT8PAFd2UWR_h8UdU3HVM3AG82VVasHxfOaDH-2USWsjOt=w120-h120-l90-rj",
         "streamUrl": "http://127.0.0.1:8080/api/audio/R30oCa6I3NY"
       },
       {
-        "id": "yt:BeopLg_wvdI",
-        "title": "validity",
-        "artist": "YouTube Music",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/FqCtgH1a6Ft3I5PNgrT2e3XjxibzZkh_55Mpi1E3yDuNexSwO3QAod-dvCRIkvryl-dplbn4nfByD_Ii=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/BeopLg_wvdI"
+        "id": "yt:4emWtwNwrik",
+        "title": "Validity",
+        "artist": "Broken Waterland",
+        "album": "Inhale Exhale",
+        "duration": 136,
+        "artwork": "https://yt3.googleusercontent.com/c6cDS0eo2AXlHWjriw53vRNmG3M8tJvpCAh2PgLYo7i8mLl0e2mOa8cF_sTaLta-Kh6v4fL8UGMEn2sd=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/4emWtwNwrik"
       },
       {
-        "id": "yt:3VqKYkM1SxQ",
+        "id": "yt:vmIIwKs8Tu0",
         "title": "Validity",
-        "artist": "Bilzeye",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/bNzraOXjCW1U8TT72ZZw6nOuuiiL33NjFmUFfFHZZQeszP9JSifGwdFAZkZDl2w-taFv6tAQ1NzJO3hhXg=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/3VqKYkM1SxQ"
+        "artist": "Safe And Sound",
+        "album": "Only in Death",
+        "duration": 134,
+        "artwork": "https://yt3.googleusercontent.com/qem7iamJU_uGc8XuQg6p72YfrmrzxVSIZ1XSgIunjdcReC0P_IeM60yv9K8K6eC51Dz5_32IK55dPAJ7=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/vmIIwKs8Tu0"
+      }
+    ]
+  },
+  {
+    "index": 983,
+    "spotify": {
+      "title": "Kabran (Dhol Version)",
+      "artist": "Mand, Aman Manak",
+      "artists": [
+        "Mand",
+        "Aman Manak"
+      ],
+      "durationSec": 162,
+      "album": "Kabran (Dhol Version)"
+    },
+    "expectedStatus": "needs_review",
+    "expectedSongId": null,
+    "candidates": [
+      {
+        "id": "yt:vMAVOyoHmqY",
+        "title": "Kabran",
+        "artist": "Mand",
+        "album": "Kabran",
+        "duration": 171,
+        "artwork": "https://yt3.googleusercontent.com/Z-gc8AnUZIaMpCJC1n_xDGewhIOOSEIfsO4j7hXPNRkp1jndcIfvxoSfoi0dbxnHbd_LvDJ_Arf3ZC0ZiA=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/vMAVOyoHmqY"
+      },
+      {
+        "id": "yA1KdzIA",
+        "title": "Kabran",
+        "artist": "Mand",
+        "album": "Kabran",
+        "duration": 170,
+        "artwork": "https://c.saavncdn.com/143/Kabran-Punjabi-2023-20260210185208-500x500.jpg",
+        "streamUrl": "https://aac.saavncdn.com/143/16b0106880dcf7c0f140ab8a6c0c790e_320.mp4"
+      },
+      {
+        "id": "UyrhlCDp",
+        "title": "Kabran",
+        "artist": "Manna Johal",
+        "album": "Kabran",
+        "duration": 179,
+        "artwork": "https://c.saavncdn.com/852/Kabran-Punjabi-2018-20180120095023-500x500.jpg",
+        "streamUrl": "https://aac.saavncdn.com/852/f5e530a0412e50987ae72f74c5fa0e64_320.mp4"
       }
     ]
   },
@@ -360,6 +492,15 @@
     "expectedSongId": null,
     "candidates": [
       {
+        "id": "yt:yOIqDdgBZts",
+        "title": "Toyya Patt",
+        "artist": "Viraj Gill",
+        "album": "Toyya Patt",
+        "duration": 137,
+        "artwork": "https://yt3.googleusercontent.com/k7LnE5Owm-SGAfq2yVwzU-zYTwpT8q72SzioOMZbNh8cBht_tZV9NJhJocYLImHhj_Am17qFLfCsy_oI_Q=w120-h120-l90-rj",
+        "streamUrl": "http://127.0.0.1:8080/api/audio/yOIqDdgBZts"
+      },
+      {
         "id": "6JFZ2WwV",
         "title": "Toyya Patt",
         "artist": "Viraj Gill",
@@ -367,103 +508,6 @@
         "duration": 136,
         "artwork": "https://c.saavncdn.com/679/Toyya-Patt-Punjabi-2025-20250113205619-500x500.jpg",
         "streamUrl": "https://aac.saavncdn.com/679/500ac66343178fcbeeb2137d38eb2ad7_320.mp4"
-      },
-      {
-        "id": "yt:yOIqDdgBZts",
-        "title": "Toyya Patt",
-        "artist": "Viraj Gill",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/k7LnE5Owm-SGAfq2yVwzU-zYTwpT8q72SzioOMZbNh8cBht_tZV9NJhJocYLImHhj_Am17qFLfCsy_oI_Q=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/yOIqDdgBZts"
-      }
-    ]
-  },
-  {
-    "index": 1584,
-    "spotify": {
-      "title": "Takeover",
-      "artist": "Kicksi",
-      "artists": [
-        "Kicksi"
-      ],
-      "durationSec": 137,
-      "album": "Takeover",
-      "isExplicit": true
-    },
-    "expectedStatus": "needs_review",
-    "expectedSongId": null,
-    "candidates": [
-      {
-        "id": "Ark6HB5E",
-        "title": "Takeover",
-        "artist": "Chani Nattan, Inderpal Moga, J Statik",
-        "album": "Takeover",
-        "duration": 155,
-        "artwork": "https://c.saavncdn.com/742/Takeover-Punjabi-2023-20230816173033-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/742/25f7660c8b94535a07eb3745423cf2d1_320.mp4"
-      },
-      {
-        "id": "WhrMGiJ6",
-        "title": "Takeover",
-        "artist": "Naveen Chaudhary, OG Sandhu",
-        "album": "ALBOMB",
-        "duration": 141,
-        "artwork": "https://c.saavncdn.com/525/ALBOMB-Unknown-2025-20251220194237-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/525/aee8036efb659e8055315c97a1eb4aa1_320.mp4"
-      },
-      {
-        "id": "yt:f3nHkMAjRQM",
-        "title": "TAKEOVER (feat. Ricky Gill)",
-        "artist": "Kaalja",
-        "album": "",
-        "duration": 0,
-        "artwork": "https://yt3.googleusercontent.com/o_226DUBpw-zjqyUKk-1U1BhF2ve7EY4abkROSSi5BSnJqxOudoHGUMYEOkg9q_2ERdoCck5gD4eMHyG=w120-h120-l90-rj",
-        "streamUrl": "http://127.0.0.1:8080/api/audio/f3nHkMAjRQM"
-      }
-    ]
-  },
-  {
-    "index": 1629,
-    "spotify": {
-      "title": "Velly Touch",
-      "artist": "Deep Maninder, Jasmeen Akhtar",
-      "artists": [
-        "Deep Maninder",
-        "Jasmeen Akhtar"
-      ],
-      "durationSec": 182,
-      "album": "Velly Touch"
-    },
-    "expectedStatus": "needs_review",
-    "expectedSongId": null,
-    "candidates": [
-      {
-        "id": "gYpQ2AKO",
-        "title": "Velly Touch",
-        "artist": "Kaiffi Khan, Beat Boi Deep",
-        "album": "Velly Touch",
-        "duration": 174,
-        "artwork": "https://c.saavncdn.com/620/Velly-Touch-Punjabi-2026-20261023152247-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/620/efd8858ea9bba308bcffeccfc3168e5b_320.mp4"
-      },
-      {
-        "id": "iSMdjTcX",
-        "title": "Velly Touch",
-        "artist": "Jot Harjot",
-        "album": "Velly Touch",
-        "duration": 204,
-        "artwork": "https://c.saavncdn.com/459/Velly-Touch-Punjabi-2022-20260107170118-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/459/6e59dc86069c884be5ca85c4ec81248e_320.mp4"
-      },
-      {
-        "id": "A3wNw5fC",
-        "title": "Velly Touch",
-        "artist": "Talwinder Talbi",
-        "album": "Velly Touch",
-        "duration": 186,
-        "artwork": "https://c.saavncdn.com/246/Velly-Touch-Punjabi-2017-500x500.jpg",
-        "streamUrl": "https://aac.saavncdn.com/246/e7d738be2cb2769b8ab9622f9ba10cbd_320.mp4"
       }
     ]
   }

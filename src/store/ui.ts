@@ -1,5 +1,5 @@
 /**
- * UI preferences. Glass is the only skin; a saved BitChord preference
+ * UI preferences. Glass is the only skin; a saved legacy theme preference
  * (pb-ui) is migrated to glass once, then ignored. Also holds the
  * lyrics typography, haptics, and optional InnerTubeX fallback settings.
  */

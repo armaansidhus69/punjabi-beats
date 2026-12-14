@@ -493,6 +493,31 @@ describe('matchSpotifyTrack', () => {
     assert.equal(multiRes.song?.id, 'yt:multi-1');
     assert.deepEqual(queriesSeen, ['Damm te Kauri Jhamat', 'Damm te Kauri Jhamat Rixc']);
   });
+
+  it('sends Spotify tracks with version labels (dhol, remix, slowed, live, acoustic) to needs_review when candidate lacks the label', async () => {
+    for (const [spTitle, candTitle, spArtist] of [
+      ['Kabran (Dhol Version)', 'Kabran', 'Mand'],
+      ['Sochta Houn (Remix)', 'Sochta Houn', 'Nusrat Fateh Ali Khan'],
+      ['Raja Rani (Slowed)', 'Raja Rani', 'Sidhu Moose Wala'],
+      ['Born Free (Live)', 'Born Free', 'Ranjit Bawa'],
+      ['Lover (Acoustic)', 'Lover', 'Diljit Dosanjh'],
+    ]) {
+      const res = await matchSpotifyTrack(
+        makeTrack({ title: spTitle, artist: spArtist, artists: [spArtist], durationSec: 170 }),
+        async () => [makeSong({ id: `cand-${candTitle}`, title: candTitle, artist: spArtist, duration: 170 })],
+      );
+      assert.equal(res.status, 'needs_review', `Expected needs_review for "${spTitle}" vs "${candTitle}"`);
+      assert.equal(res.candidates[0]?.title, candTitle);
+    }
+
+    // Matching dhol version label on both sides still matches normally
+    const dholBoth = await matchSpotifyTrack(
+      makeTrack({ title: 'Kabran (Dhol Version)', artist: 'Mand', artists: ['Mand'], durationSec: 162 }),
+      async () => [makeSong({ id: 'yt:dhol-ok', title: 'Kabran (Dhol Mix)', artist: 'Mand', duration: 162 })],
+    );
+    assert.equal(dholBoth.status, 'matched');
+    assert.equal(dholBoth.song?.id, 'yt:dhol-ok');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {
@@ -532,7 +557,7 @@ describe('matchSpotifyPlaylist', () => {
       candidates: Song[];
     }>;
 
-    assert.equal(sample.length, 11);
+    assert.equal(sample.length, 12);
     for (const item of sample) {
       const res = await matchSpotifyTrack(item.spotify, async () => item.candidates);
       assert.equal(
