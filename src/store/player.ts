@@ -32,6 +32,7 @@ interface PlayerState {
   shuffle: boolean; // upcoming songs are shuffled (persisted)
   repeat: RepeatMode; // off → all → one (persisted)
   preShuffle: Song[]; // queue order before shuffle was turned on
+  likeVersion: number; // bumped when library likes change so isLiked selectors re-render
 }
 
 interface PlayerActions {
@@ -57,6 +58,7 @@ interface PlayerActions {
 
 let player: AudioPlayer | null = null;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
+let playbackEpoch = 0;
 
 function ensurePlayer(uri: string): AudioPlayer {
   if (!player) {
@@ -112,7 +114,7 @@ function load(song: Song, url: string) {
   p.play();
 }
 
-function loadForCurrentBrowser(song: Song) {
+function loadForCurrentBrowser(song: Song, epoch: number) {
   if (Platform.OS !== 'web' || typeof document === 'undefined') {
     load(song, song.streamUrl);
     return;
@@ -126,8 +128,31 @@ function loadForCurrentBrowser(song: Song) {
   }
 
   audiusFallback(song).then((alt) => {
-    if (alt && usePlayer.getState().current?.id === song.id) load(song, alt);
+    if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
+    if (alt) {
+      load(song, alt);
+    } else {
+      usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable in this browser.' });
+    }
   });
+}
+
+function startPlaybackWithFallback(song: Song) {
+  const epoch = ++playbackEpoch;
+  loadForCurrentBrowser(song, epoch);
+
+  // Sanity-check the stream shortly after start; fall back to Audius on failure.
+  setTimeout(() => {
+    if (playbackEpoch !== epoch) return;
+    const st = usePlayer.getState();
+    if (st.current?.id === song.id && st.position < 0.3 && st.buffering) {
+      audiusFallback(song).then((alt) => {
+        if (playbackEpoch === epoch && alt && usePlayer.getState().current?.id === song.id) {
+          load(song, alt);
+        }
+      });
+    }
+  }, 4000);
 }
 
 export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get) => ({
@@ -146,6 +171,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   shuffle: false,
   repeat: 'off',
   preShuffle: [],
+  likeVersion: 0,
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -158,17 +184,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);
-    loadForCurrentBrowser(song);
-
-    // Sanity-check the stream shortly after start; fall back to Audius on failure.
-    setTimeout(() => {
-      const st = get();
-      if (st.current?.id === song.id && st.position < 0.3 && st.buffering) {
-        audiusFallback(song).then((alt) => {
-          if (alt && get().current?.id === song.id) load(song, alt);
-        });
-      }
-    }, 4000);
+    startPlaybackWithFallback(song);
   },
 
   toggle: () => {
@@ -199,13 +215,15 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (nextIndex < queue.length) {
       const song = queue[nextIndex];
       set({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
-      loadForCurrentBrowser(song);
+      useLibrary.getState().pushRecent(song);
+      startPlaybackWithFallback(song);
       return;
     }
     if (repeat === 'all') {
       const song = queue[0];
       set({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
-      loadForCurrentBrowser(song);
+      useLibrary.getState().pushRecent(song);
+      startPlaybackWithFallback(song);
       return;
     }
     if (!autoplay) {
@@ -220,18 +238,28 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       .then((related) => {
         const st = get();
         const fresh = related.filter((r) => !st.queue.some((q) => q.id === r.id)).slice(0, 8);
-        if (!fresh.length) { get().next(); return; } // nothing new — loop
+        if (!fresh.length) {
+          // Nothing new — wrap cleanly to the start of the queue without recursing into AutoDJ.
+          const fallbackSong = st.queue[0];
+          if (!fallbackSong) { set({ playing: false }); return; }
+          set({ current: fallbackSong, index: 0, playing: true, position: 0, duration: fallbackSong.duration, error: null });
+          useLibrary.getState().pushRecent(fallbackSong);
+          startPlaybackWithFallback(fallbackSong);
+          return;
+        }
         const q2 = [...st.queue, ...fresh];
         const song = q2[st.index + 1];
         set({ queue: q2, current: song, index: st.index + 1, playing: true, position: 0, duration: song.duration, error: null });
         useLibrary.getState().pushRecent(song);
-        loadForCurrentBrowser(song);
+        startPlaybackWithFallback(song);
       })
       .catch(() => {
         const { queue: q } = get();
         const song = q[0];
-        set({ current: song, index: 0, playing: true, position: 0, duration: song.duration });
-        loadForCurrentBrowser(song);
+        if (!song) { set({ playing: false }); return; }
+        set({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
+        useLibrary.getState().pushRecent(song);
+        startPlaybackWithFallback(song);
       });
   },
 
@@ -254,7 +282,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (!song) return;
     set({ current: song, index, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
-    loadForCurrentBrowser(song);
+    startPlaybackWithFallback(song);
   },
 
   moveQueue: (from, to) => {
@@ -301,7 +329,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     const prevIndex = (index - 1 + queue.length) % queue.length;
     const song = queue[prevIndex];
     set({ current: song, index: prevIndex, playing: true, position: 0, duration: song.duration, error: null });
-    loadForCurrentBrowser(song);
+    useLibrary.getState().pushRecent(song);
+    startPlaybackWithFallback(song);
   },
 
   seek: (seconds) => {
@@ -323,3 +352,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   storage: createJSONStorage(() => AsyncStorage),
   partialize: (s) => ({ shuffle: s.shuffle, repeat: s.repeat, autoplay: s.autoplay, volume: s.volume }),
 }));
+
+useLibrary.subscribe((st, prev) => {
+  if (st.likes !== prev.likes) {
+    usePlayer.setState((p) => ({ likeVersion: p.likeVersion + 1 }));
+  }
+});

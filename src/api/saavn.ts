@@ -14,12 +14,18 @@ const BASES = [
 ];
 let activeBase: string | null = null;
 
+const MIRROR_TIMEOUT_MS = 6000;
+
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const bases = activeBase ? [activeBase, ...BASES.filter((b) => b !== activeBase)] : BASES;
   let lastErr: unknown = null;
   for (const base of bases) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), MIRROR_TIMEOUT_MS);
+    const onCallerAbort = () => ac.abort();
+    signal?.addEventListener('abort', onCallerAbort, { once: true });
     try {
-      const res = await fetch(base + path, { signal });
+      const res = await fetch(base + path, { signal: ac.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as T;
       activeBase = base;
@@ -27,6 +33,9 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
     } catch (e) {
       if (signal?.aborted) throw e;
       lastErr = e;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onCallerAbort);
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('ALL_MIRRORS_DOWN');

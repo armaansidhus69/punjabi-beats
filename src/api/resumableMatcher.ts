@@ -110,37 +110,42 @@ export async function runResumableBatches({
 
     const batch = pendingIndices.slice(offset, offset + batchSize);
     let batchError: string | undefined;
+    let firstErrorIdx = Infinity;
     let userPaused = false;
 
-    for (const idx of batch) {
-      if (shouldPause()) {
-        userPaused = true;
-        break;
-      }
-
-      const row = rows[idx];
-      if (row.issue || !row.track.title) {
-        results[idx] = {
-          index: idx,
-          result: { spotify: row.track, status: 'not_found', candidates: [] },
-          issue: row.issue || `Missing Track Name on row ${idx + 2}`,
-        };
-        continue;
-      }
-
-      try {
-        const match = await matchSpotifyTrack(row.track, retryingSearch, { throwOnError: true });
-        results[idx] = { index: idx, result: match };
-      } catch (err) {
-        if (err instanceof Error && err.message === 'PAUSED_BY_USER') {
+    await Promise.all(
+      batch.map(async (idx) => {
+        if (shouldPause()) {
           userPaused = true;
-          break;
+          return;
         }
-        const msg = err instanceof Error ? err.message : 'Rate limit or network error';
-        batchError = `Paused at song #${idx + 1} (${row.track.title}): ${msg}. Tap Resume to retry.`;
-        break;
-      }
-    }
+
+        const row = rows[idx];
+        if (row.issue || !row.track.title) {
+          results[idx] = {
+            index: idx,
+            result: { spotify: row.track, status: 'not_found', candidates: [] },
+            issue: row.issue || `Missing Track Name on row ${idx + 2}`,
+          };
+          return;
+        }
+
+        try {
+          const match = await matchSpotifyTrack(row.track, retryingSearch, { throwOnError: true });
+          results[idx] = { index: idx, result: match };
+        } catch (err) {
+          if (err instanceof Error && err.message === 'PAUSED_BY_USER') {
+            userPaused = true;
+            return;
+          }
+          if (idx < firstErrorIdx) {
+            firstErrorIdx = idx;
+            const msg = err instanceof Error ? err.message : 'Rate limit or network error';
+            batchError = `Paused at song #${idx + 1} (${row.track.title}): ${msg}. Tap Resume to retry.`;
+          }
+        }
+      }),
+    );
 
     onBatch?.([...results]);
 

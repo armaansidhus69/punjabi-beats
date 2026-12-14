@@ -240,6 +240,18 @@ describe('fetchSpotifyPlaylist', () => {
     assert.equal(requestedUrl, 'https://open.spotify.com/embed/playlist/37i9dQZF1DX0XUsuxWHRQd');
     assert.equal(res.tracks.length, 3);
   });
+
+  it('reports HTTP 429 from Electron proxy as NETWORK rate-limit error instead of FORMAT_CHANGED', async () => {
+    await assert.rejects(
+      () =>
+        fetchSpotifyPlaylist('https://open.spotify.com/playlist/37i9dQZF1DX0XUsuxWHRQd', {
+          platformOS: 'web',
+          userAgent: 'Electron/33.0.0',
+          fetchImpl: async () => new Response(JSON.stringify({ status: 429, html: '<html>Rate limited</html>' }), { status: 200 }),
+        }),
+      (err: unknown) => err instanceof SpotifyImportError && err.code === 'NETWORK' && /429/.test(err.message),
+    );
+  });
 });
 
 describe('fetchRemainingSpotifyTracks retry handling', () => {

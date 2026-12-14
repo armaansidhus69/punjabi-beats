@@ -103,4 +103,18 @@ describe('libraryDedupe', () => {
       ['new-2', 'rev-1'],
     );
   });
+
+  it('preserves Gurmukhi Unicode titles and artists without false collisions', () => {
+    const set = buildLibraryTrackKeySet([
+      makeSong({ id: 'g1', title: 'ਕਾਲੀ Hoodie', artist: 'ਮੂਸੇ ਵਾਲਾ', duration: 189 }),
+    ]);
+    assert.equal(
+      isMatchInLibrary(set, { title: 'ਕਾਲੀ Hoodie', artist: 'ਮੂਸੇ ਵਾਲਾ', durationSec: 190 }),
+      true,
+    );
+    assert.equal(
+      isMatchInLibrary(set, { title: 'ਸੋਹਣਾ Hoodie', artist: 'ਮੂਸੇ ਵਾਲਾ', durationSec: 190 }),
+      false,
+    );
+  });
 });

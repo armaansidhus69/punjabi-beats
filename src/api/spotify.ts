@@ -421,6 +421,15 @@ export async function fetchSpotifyPlaylist(
         'Playlist or album not found or is private. Check that the link is public.',
       );
     }
+    if (payload.status === 429) {
+      throw new SpotifyImportError(
+        'NETWORK',
+        'Spotify rate limited this request (HTTP 429). Wait a minute and try again.',
+      );
+    }
+    if (payload.status && payload.status >= 400) {
+      throw new SpotifyImportError('NETWORK', `Could not load Spotify link (HTTP ${payload.status}).`);
+    }
     if (!payload.html) {
       throw new SpotifyImportError(
         'FORMAT_CHANGED',
@@ -440,6 +449,12 @@ export async function fetchSpotifyPlaylist(
       throw new SpotifyImportError(
         'NOT_FOUND_OR_PRIVATE',
         'Playlist or album not found or is private. Check that the link is public.',
+      );
+    }
+    if (res.status === 429) {
+      throw new SpotifyImportError(
+        'NETWORK',
+        'Spotify rate limited this request (HTTP 429). Wait a minute and try again.',
       );
     }
     if (!res.ok) {

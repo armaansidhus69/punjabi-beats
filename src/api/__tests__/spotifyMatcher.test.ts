@@ -189,6 +189,30 @@ describe('matchSpotifyTrack', () => {
     assert.equal(res.status, 'matched');
     assert.equal(res.song?.id, 'moose-1');
   });
+
+  it('preserves Gurmukhi Unicode letters and vowel marks when matching', async () => {
+    const track = makeTrack({
+      title: 'ਕਾਲੀ Hoodie',
+      artist: 'ਮੂਸੇ ਵਾਲਾ',
+      artists: ['ਮੂਸੇ ਵਾਲਾ'],
+      durationSec: 187,
+    });
+    const candidate = makeSong({
+      id: 'gurmukhi-1',
+      title: 'ਕਾਲੀ Hoodie',
+      artist: 'ਮੂਸੇ ਵਾਲਾ',
+      duration: 187,
+    });
+    const wrongCandidate = makeSong({
+      id: 'gurmukhi-wrong',
+      title: 'ਸੋਹਣਾ Hoodie',
+      artist: 'ਮੂਸੇ ਵਾਲਾ',
+      duration: 187,
+    });
+    const res = await matchSpotifyTrack(track, async () => [wrongCandidate, candidate]);
+    assert.equal(res.status, 'matched');
+    assert.equal(res.song?.id, 'gurmukhi-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {
