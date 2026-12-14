@@ -20,7 +20,7 @@ export default function Radio() {
   };
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }}>
+    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }} showsVerticalScrollIndicator={false}>
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 18 * k }}>Radio</Text>
 
       <View style={{ borderRadius: 13 * k, backgroundColor: '#1C1C1E', padding: 18 * k, marginBottom: 26 * k }}>

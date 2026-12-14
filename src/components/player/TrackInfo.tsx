@@ -29,9 +29,11 @@ export function TrackInfo({
   artistTop: number;
   moreTop: number;
 }) {
-  const textRight = pad + 48 * scale;
+  // Reserve space for both 36px action pills on the right (more + heart)
+  const textRight = pad + 94 * scale;
   const isLiked = usePlayer((s) => s.isLiked(song.id));
   const toggleLike = usePlayer((s) => s.toggleLike);
+  const pillFill = [StyleSheet.absoluteFill, s.pillCenter] as const;
   return (
     <>
       <View style={{ position: 'absolute', left: pad, right: textRight, top: titleTop, height: 26 * scale, justifyContent: 'center' }}>
@@ -45,13 +47,19 @@ export function TrackInfo({
         </Text>
       </View>
       <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad, top: moreTop, width: 36 * scale, height: 36 * scale }}>
-        <Pressable onPress={onMore} style={StyleSheet.absoluteFill} />
-        <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * scale, color: '#fff', marginTop: -3 * scale }}>⋯</Text>
+        <Pressable onPress={onMore} style={pillFill}>
+          <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * scale, color: '#fff', marginTop: -3 * scale }}>⋯</Text>
+        </Pressable>
       </PillBox>
       <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad + 46 * scale, top: moreTop, width: 36 * scale, height: 36 * scale }} testID="player-heart">
-        <Pressable onPress={() => toggleLike(song)} style={StyleSheet.absoluteFill} />
-        <Text style={{ fontSize: 17 * scale, color: isLiked ? '#FF375F' : '#fff', marginTop: -2 * scale }}>{isLiked ? '♥' : '♡'}</Text>
+        <Pressable onPress={() => toggleLike(song)} style={pillFill}>
+          <Text style={{ fontSize: 17 * scale, color: isLiked ? '#FF375F' : '#fff', marginTop: -2 * scale }}>{isLiked ? '♥' : '♡'}</Text>
+        </Pressable>
       </PillBox>
     </>
   );
 }
+
+const s = StyleSheet.create({
+  pillCenter: { alignItems: 'center', justifyContent: 'center' },
+});

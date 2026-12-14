@@ -39,7 +39,7 @@ export default function Explore() {
   };
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }}>
+    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }} showsVerticalScrollIndicator={false}>
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 18 * k }}>Explore</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 13 * k }}>
         {MOODS.map((m) => (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { router } from 'expo-router';
 import { fetchHome, searchSongs, type SearchSection, type Song } from '../src/api/saavn';
 import { OptionsSheet } from '../src/components/OptionsSheet';
@@ -45,17 +45,40 @@ function MoodCard({ k }: { k: number }) {
     <Pressable
       onPress={start}
       style={({ pressed }) => [
-        { width: 235 * k, height: 313 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E', justifyContent: 'flex-end', padding: 18 * k },
+        {
+          width: '100%',
+          height: 196 * k,
+          borderRadius: 16 * k,
+          overflow: 'hidden',
+          backgroundColor: '#1C1C1E',
+          justifyContent: 'flex-end',
+          padding: 18 * k,
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.08)',
+        },
         pressed && { opacity: 0.85 },
       ]}
     >
       {songs[0]?.artwork ? <Image source={{ uri: songs[0].artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} /> : null}
-      <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.85)']} style={StyleSheet.absoluteFill} />
-      <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.8)' }}>Mood for You</Text>
-      <Text style={{ fontFamily: FONT_BOLD, fontSize: 30 * k, color: '#FFFFFF', marginTop: 2 * k }}>Relax</Text>
-      <Text numberOfLines={2} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.8)', marginTop: 4 * k }}>
-        Easy, soothing Punjabi beats to slow things down.
-      </Text>
+      <LinearGradient
+        colors={['rgba(0,0,0,0.12)', 'rgba(0,0,0,0.45)', 'rgba(0,0,0,0.88)']}
+        locations={[0, 0.45, 1]}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 * k }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: 'rgba(255,255,255,0.78)' }}>Mood for You</Text>
+          <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF', marginTop: 2 * k }}>Relax</Text>
+          <Text numberOfLines={2} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.78)', marginTop: 4 * k }}>
+            Easy, soothing Punjabi beats to slow things down.
+          </Text>
+        </View>
+        <View style={{ width: 42 * k, height: 42 * k, borderRadius: 21 * k, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center' }}>
+          <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+            <Polygon points="7,4 20,12 7,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
+          </Svg>
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -121,7 +144,8 @@ export default function Home() {
   return (
     <ScrollView
       style={s.scroll}
-      contentContainerStyle={{ paddingBottom: 224 * k, paddingTop: 8 * k }}
+      contentContainerStyle={{ paddingBottom: 224 * k, paddingTop: 12 * k }}
+      showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor="#FFFFFF" />}
     >
       <View style={[s.topBar, { paddingHorizontal: 20 * k }]}>
@@ -131,18 +155,19 @@ export default function Home() {
         </View>
         <Pressable
           onPress={() => router.push('/settings')}
-          style={({ pressed }) => [{ width: 47 * k, height: 47 * k, borderRadius: 47 * k / 2, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
+          accessibilityLabel="Settings"
+          style={({ pressed }) => [{ width: 40 * k, height: 40 * k, borderRadius: 20 * k, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
         >
-          <Svg width={22 * k} height={22 * k} viewBox="0 0 24 24">
+          <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
             <Circle cx="12" cy="8" r="4" stroke="#FFFFFF" strokeWidth={1.8} fill="none" />
             <Path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="#FFFFFF" strokeWidth={1.8} fill="none" strokeLinecap="round" />
           </Svg>
         </Pressable>
       </View>
 
-      <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 12 * k, marginBottom: 18 * k }}>Home</Text>
+      <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 14 * k }}>Home</Text>
 
-      <View style={{ paddingHorizontal: 20 * k, marginBottom: 28 * k }}>
+      <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
         <MoodCard k={k} />
       </View>
 

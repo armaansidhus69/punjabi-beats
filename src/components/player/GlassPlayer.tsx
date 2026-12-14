@@ -6,6 +6,7 @@ import { usePlayer } from '../../store/player';
 import { fetchLyrics } from '../../api/saavn';
 import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
 import { Background } from './Background';
 import { Artwork } from './Artwork';
 import { useCoverBrightness } from './useCoverBrightness';
@@ -76,6 +77,10 @@ export function GlassPlayer() {
 
   /** anchor by centre: pct = fraction of player height (0–1), h = element height in base px */
   const A = (pct: number, h: number) => ({ top: pct * H - (h * S) / 2 });
+  const openLyrics = () => {
+    setExpanded(false);
+    router.push('/lyrics');
+  };
 
   return (
     <View style={[framed ? { position: 'absolute', left: (winW - W) / 2, top: (winH - H) / 2, width: W, height: H, borderRadius: 28 } : StyleSheet.absoluteFill, { overflow: 'hidden' }]} onStartShouldSetResponder={() => false}>
@@ -105,6 +110,32 @@ export function GlassPlayer() {
 
       {/* controls layer — above background/gradient/fade; box-none so empty space still collapses */}
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 10 }]}>
+      <Pressable
+        hitSlop={10}
+        accessibilityLabel="Minimize player"
+        onPress={() => setExpanded(false)}
+        style={({ pressed }) => [
+          {
+            position: 'absolute',
+            left: pad,
+            top: A(0.068, 32).top,
+            width: 32 * S,
+            height: 32 * S,
+            borderRadius: 16 * S,
+            backgroundColor: 'rgba(0,0,0,0.28)',
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.18)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 2,
+          },
+          pressed && { opacity: 0.7 },
+        ]}
+      >
+        <Svg width={16 * S} height={16 * S} viewBox="0 0 24 24">
+          <Path d="M6 9l6 6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </Svg>
+      </Pressable>
       {/* caption y=67 */}
       {!queueOpen && <Text style={[{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: FONT_SEMI, fontSize: 12 * S, color: 'rgba(255,255,255,0.85)' }, A(0.077, 15)]}>
         Playing from {from}
@@ -134,6 +165,7 @@ export function GlassPlayer() {
           onMove={moveQueue}
           onMore={() => setOptionsOpen(true)}
           onAddToPlaylist={() => setOptionsOpen(true)}
+          onLyrics={openLyrics}
           onToggle={toggle}
           onPrev={prev}
           onNext={next}
@@ -145,8 +177,9 @@ export function GlassPlayer() {
         <>
           {/* Best Part pill y=389 */}
           <PillBox radius={18 * S} style={[{ position: 'absolute', left: W / 2 - (113 / 2) * S, width: 113 * S, height: 36 * S }, A(0.445, 36)]}>
-            <Pressable onPress={() => seek(duration * 0.32)} style={StyleSheet.absoluteFill} />
-            <Text style={{ fontFamily: FONT_MED, fontSize: 15 * S, color: '#fff' }}>♫ Best Part</Text>
+            <Pressable onPress={() => seek(duration * 0.32)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 15 * S, color: '#fff' }}>♫ Best Part</Text>
+            </Pressable>
           </PillBox>
 
           {/* title 49% / artist 52% / ⋯ centred between */}
@@ -163,7 +196,7 @@ export function GlassPlayer() {
           />
 
           {/* lyric line y=519 */}
-          <Pressable onPress={() => router.push('/lyrics')} style={[{ position: 'absolute', left: pad, right: pad }, A(0.595, 24)]}>
+          <Pressable onPress={openLyrics} style={[{ position: 'absolute', left: pad, right: pad }, A(0.595, 24)]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * S }}>
               <Text style={{ fontFamily: FONT, fontSize: 17 * S, color: 'rgba(255,255,255,0.85)' }}>♫</Text>
               <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_MED, fontSize: 17 * S, color: 'rgba(255,255,255,0.75)' }}>
@@ -194,7 +227,7 @@ export function GlassPlayer() {
 
           {/* bottom actions y=770 */}
           <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.88, 30)]}>
-            <BottomActions onLyrics={() => router.push('/lyrics')} onOutput={() => setAudioOpen(true)} onQueue={() => setQueueOpen(true)} queueActive={false} scale={S} width={W} bright={bright} />
+            <BottomActions onLyrics={openLyrics} onOutput={() => setAudioOpen(true)} onQueue={() => setQueueOpen(true)} queueActive={false} scale={S} width={W} bright={bright} />
           </View>
 
           {/* device name y=821 */}

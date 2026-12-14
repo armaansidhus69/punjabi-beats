@@ -2,14 +2,17 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 import { C, F, tv } from '../theme/tokens';
 import { G } from '../theme/glass';
+import { FONT_MED, FONT_SEMI } from '../theme/fonts';
+import { useScale } from '../theme/layout';
 import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
 import { SpecRim } from './GlassBackdrop';
 import { useCoverTint } from './player/useCoverTint';
 
-/** Floating mini player bar — terminal strip or frosted glass capsule. */
+/** Floating mini player bar — aligned with NavDock, frosted glass capsule. */
 export function MiniPlayer() {
   const current = usePlayer((s) => s.current);
   const playing = usePlayer((s) => s.playing);
@@ -21,44 +24,87 @@ export function MiniPlayer() {
   const setExpanded = usePlayer((s) => s.setExpanded);
   const skin = useSkin();
   const coverTint = useCoverTint(current?.artwork);
+  const k = useScale();
 
   if (!current) return null;
 
+  const pct = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+
   return (
-    <View style={s.wrap} testID="mini-player">
-      <Pressable style={[skin.isGlass ? g.bar : s.bar]} onPress={() => setExpanded(true)} testID="mini-player-open">
+    <View style={[s.wrap, { bottom: (25 + 67 + 10) * k }]} pointerEvents="box-none" testID="mini-player">
+      <Pressable
+        style={[
+          skin.isGlass ? g.bar : s.bar,
+          { width: '89.3%', maxWidth: 351 * k, height: 60 * k, borderRadius: skin.isGlass ? 18 * k : 10 },
+        ]}
+        onPress={() => setExpanded(true)}
+        testID="mini-player-open"
+      >
         {skin.isGlass && (
           <>
             {current.artwork ? (
               <Image source={{ uri: current.artwork }} style={g.coverBackdrop} contentFit="cover" transition={150} />
             ) : null}
-            <BlurView intensity={38} tint="dark" style={StyleSheet.absoluteFill} />
+            <BlurView intensity={44} tint="dark" style={StyleSheet.absoluteFill} />
             <LinearGradient
               colors={[coverTint ? `${coverTint}` : 'rgba(42,52,68,0.78)', 'rgba(10,12,18,0.88)']}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
-            <SpecRim radius={16} />
+            <SpecRim radius={18 * k} />
           </>
         )}
-        {current.artwork ? <Image source={{ uri: current.artwork }} style={s.art} contentFit="cover" /> : <View style={[s.art, { backgroundColor: '#000' }]} />}
+        {current.artwork ? (
+          <Image source={{ uri: current.artwork }} style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k }]} contentFit="cover" />
+        ) : (
+          <View style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k, backgroundColor: '#1C1C1E' }]} />
+        )}
         <View style={s.meta}>
-          <Text numberOfLines={1} style={[skin.isGlass ? g.title : s.title]}>{'> '}{current.title}</Text>
-          <Text numberOfLines={1} style={[skin.isGlass ? g.sub : s.sub]}>{current.artist}</Text>
+          <Text numberOfLines={1} style={[skin.isGlass ? [g.title, { fontSize: 13.5 * k }] : s.title]}>
+            {current.title}
+          </Text>
+          <Text numberOfLines={1} style={[skin.isGlass ? [g.sub, { fontSize: 11.5 * k }] : s.sub]}>
+            {current.artist}
+          </Text>
         </View>
         <Pressable
-          hitSlop={12}
+          hitSlop={10}
           onPress={(event) => { event.stopPropagation(); toggleLike(current); }}
-          style={s.btn}
+          style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]}
           testID="mini-player-heart"
         >
-          <Text style={[skin.isGlass ? g.btn : s.btnText, { color: isLiked ? '#FF375F' : '#8E8E93' }]}>{isLiked ? '♥' : '♡'}</Text>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path
+              d="M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2z"
+              fill={isLiked ? '#FF375F' : 'none'}
+              stroke={isLiked ? '#FF375F' : 'rgba(255,255,255,0.65)'}
+              strokeWidth={1.9}
+              strokeLinejoin="round"
+            />
+          </Svg>
         </Pressable>
-        <Pressable hitSlop={12} onPress={(event) => { event.stopPropagation(); toggle(); }} style={s.btn} testID="mini-player-toggle">
-          <Text style={skin.isGlass ? g.btn : s.btnText}>{playing ? 'Ⅱ' : '▶'}</Text>
+        <Pressable
+          hitSlop={10}
+          onPress={(event) => { event.stopPropagation(); toggle(); }}
+          style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]}
+          testID="mini-player-toggle"
+        >
+          {playing ? (
+            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+              <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+              <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+            </Svg>
+          ) : (
+            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+              <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
+            </Svg>
+          )}
         </Pressable>
         <View style={s.progressTrack} testID="mini-player-progress">
-          <View testID="mini-player-progress-fill" style={[s.progressFill, { width: `${duration > 0 ? Math.min(100, Math.max(0, position / duration * 100)) : 0}%`, backgroundColor: skin.isGlass ? '#FFFFFF' : C.green }]} />
+          <View
+            testID="mini-player-progress-fill"
+            style={[s.progressFill, { width: `${pct}%`, backgroundColor: skin.isGlass ? '#FFFFFF' : C.green }]}
+          />
         </View>
       </Pressable>
     </View>
@@ -66,16 +112,14 @@ export function MiniPlayer() {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 10, right: 10, bottom: 100 },
+  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    height: 64,
     backgroundColor: '#03140A',
     borderWidth: 1.2,
     borderColor: C.green,
-    borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 7,
     shadowColor: C.green,
@@ -85,13 +129,12 @@ const s = StyleSheet.create({
     elevation: 8,
     overflow: 'hidden',
   },
-  art: { width: tv(46), height: tv(46), borderRadius: 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
-  meta: { flex: 1, gap: 3 },
+  art: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
+  meta: { flex: 1, gap: 2 },
   title: { fontFamily: F.mono, fontSize: tv(12), fontWeight: '700', color: C.green },
   sub: { fontFamily: F.mono, fontSize: tv(10), color: C.amber },
-  btn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontFamily: F.mono, fontSize: 15, color: C.green, fontWeight: '700' },
-  progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: 'rgba(255,255,255,0.10)' },
+  btn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: 'rgba(255,255,255,0.12)' },
   progressFill: { height: 2 },
 });
 
@@ -100,22 +143,19 @@ const g = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    height: 64,
+    gap: 10,
     backgroundColor: G.panelStrong,
     borderWidth: 1,
-    borderColor: G.borderStrong,
-    borderRadius: 18,
-    paddingHorizontal: 12,
+    borderColor: 'rgba(255,255,255,0.16)',
+    paddingHorizontal: 10,
     paddingVertical: 7,
     shadowColor: '#000',
     shadowOpacity: 0.55,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 10,
     overflow: 'hidden',
   },
-  title: { fontFamily: F.mono, fontSize: 12.5, fontWeight: '700', color: G.text },
-  sub: { fontFamily: F.mono, fontSize: 10, color: G.muted },
-  btn: { fontFamily: F.mono, fontSize: 15, color: G.text, fontWeight: '700' },
+  title: { fontFamily: FONT_SEMI, color: '#FFFFFF' },
+  sub: { fontFamily: FONT_MED, color: 'rgba(255,255,255,0.68)' },
 });

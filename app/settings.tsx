@@ -1,15 +1,18 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { C, F } from '../src/theme/tokens';
+import { router } from 'expo-router';
+import Constants from 'expo-constants';
+import Svg, { Path } from 'react-native-svg';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING } from '../src/store/ui';
-import Constants from 'expo-constants';
+import { useScale } from '../src/theme/layout';
+import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
-const STATS = [
-  ['ENGINE', 'EXPO_AUDIO'],
-  ['SOURCE', 'SAAVN_DEV + AUDIUS'],
-  ['UI', 'LIQUID_GLASS'],
-  ['PLATFORM', typeof navigator !== 'undefined' ? 'WEB/NATIVE' : 'NATIVE'],
+const SYSTEM_INFO = [
+  ['Audio Engine', 'Expo Audio'],
+  ['Catalogue', 'JioSaavn · Audius'],
+  ['Lyrics', 'LRCLIB Synced'],
+  ['Interface', 'Liquid Glass'],
 ];
 
 export default function Settings() {
@@ -26,18 +29,45 @@ export default function Settings() {
   const setLyricsTextSize = useUi((s) => s.setLyricsTextSize);
   const lyricsLineSpacing = useUi((s) => s.lyricsLineSpacing);
   const setLyricsLineSpacing = useUi((s) => s.setLyricsLineSpacing);
-  return (
-    <ScrollView style={s.scroll} contentContainerStyle={s.content}>
-      <Text style={s.eyebrow}>PUNJABI BEATS  /  LISTEN YOUR WAY</Text>
-      <Text style={s.title}>Settings</Text>
-      <Text style={s.subtitle}>Playback and appearance preferences</Text>
+  const k = useScale();
 
-      <Text style={s.sectionTitle}>Playback</Text>
-      <View style={s.card}>
-        <View style={s.toggleRow}>
-          <View style={s.toggleCopy}>
-            <Text style={s.cardLabel}>AutoDJ</Text>
-            <Text style={s.cardDescription}>Keep adding similar tracks after the queue ends</Text>
+  return (
+    <ScrollView
+      style={s.scroll}
+      contentContainerStyle={{ paddingHorizontal: 20 * k, paddingTop: 12 * k, paddingBottom: 224 * k }}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={[s.topRow, { marginBottom: 12 * k }]}>
+        <Pressable
+          hitSlop={10}
+          accessibilityLabel="Back"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          style={({ pressed }) => [
+            s.backBtn,
+            { height: 36 * k, paddingHorizontal: 12 * k, borderRadius: 999, gap: 4 * k },
+            pressed && { opacity: 0.75 },
+          ]}
+        >
+          <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+            <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF' }}>Back</Text>
+        </Pressable>
+      </View>
+
+      <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Settings</Text>
+      <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', marginTop: 4 * k, marginBottom: 22 * k }}>
+        Playback and appearance preferences
+      </Text>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Playback</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>AutoDJ</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Keep adding similar tracks after the queue ends
+            </Text>
           </View>
           <Pressable
             testID="settings-autodj-toggle"
@@ -49,10 +79,13 @@ export default function Settings() {
             <View style={[s.switchThumb, autoplay && s.switchThumbOn]} />
           </Pressable>
         </View>
-        <View style={[s.toggleRow, { marginTop: 14 }]}>
-          <View style={s.toggleCopy}>
-            <Text style={s.cardLabel}>Haptics</Text>
-            <Text style={s.cardDescription}>Vibrate feedback when playback controls are used</Text>
+        <View style={s.divider} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Haptics</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Vibrate feedback when playback controls are used
+            </Text>
           </View>
           <Pressable
             testID="settings-haptics-toggle"
@@ -66,72 +99,111 @@ export default function Settings() {
         </View>
       </View>
 
-      <Text style={s.sectionTitle}>Lyrics</Text>
-      <View style={s.card}>
-        <View style={s.toggleRow}>
-          <View style={s.toggleCopy}>
-            <Text style={s.cardLabel}>Text size</Text>
-            <Text style={s.cardDescription}>{lyricsTextSize} sp</Text>
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Lyrics</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Text size</Text>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>{lyricsTextSize} px</Text>
           </View>
-          <View style={s.stepperRow}>
-            <Pressable testID="lyrics-size-minus" style={s.stepBtn} onPress={() => setLyricsTextSize(lyricsTextSize - LYRICS_TEXT_SIZE.step)}>
-              <Text style={s.stepBtnText}>{'−'}</Text>
+          <View style={[s.stepperRow, { gap: 8 * k }]}>
+            <Pressable
+              testID="lyrics-size-minus"
+              style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.7 }]}
+              onPress={() => setLyricsTextSize(lyricsTextSize - LYRICS_TEXT_SIZE.step)}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>−</Text>
             </Pressable>
-            <Pressable testID="lyrics-size-plus" style={s.stepBtn} onPress={() => setLyricsTextSize(lyricsTextSize + LYRICS_TEXT_SIZE.step)}>
-              <Text style={s.stepBtnText}>{'+'}</Text>
+            <Pressable
+              testID="lyrics-size-plus"
+              style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.7 }]}
+              onPress={() => setLyricsTextSize(lyricsTextSize + LYRICS_TEXT_SIZE.step)}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>+</Text>
             </Pressable>
           </View>
         </View>
-        <View style={[s.toggleRow, { marginTop: 14 }]}>
-          <View style={s.toggleCopy}>
-            <Text style={s.cardLabel}>Line spacing</Text>
-            <Text style={s.cardDescription}>{lyricsLineSpacing} dp</Text>
+        <View style={s.divider} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Line spacing</Text>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>{lyricsLineSpacing} px</Text>
           </View>
-          <View style={s.stepperRow}>
-            <Pressable testID="lyrics-spacing-minus" style={s.stepBtn} onPress={() => setLyricsLineSpacing(lyricsLineSpacing - LYRICS_LINE_SPACING.step)}>
-              <Text style={s.stepBtnText}>{'−'}</Text>
+          <View style={[s.stepperRow, { gap: 8 * k }]}>
+            <Pressable
+              testID="lyrics-spacing-minus"
+              style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.7 }]}
+              onPress={() => setLyricsLineSpacing(lyricsLineSpacing - LYRICS_LINE_SPACING.step)}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>−</Text>
             </Pressable>
-            <Pressable testID="lyrics-spacing-plus" style={s.stepBtn} onPress={() => setLyricsLineSpacing(lyricsLineSpacing + LYRICS_LINE_SPACING.step)}>
-              <Text style={s.stepBtnText}>{'+'}</Text>
+            <Pressable
+              testID="lyrics-spacing-plus"
+              style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.7 }]}
+              onPress={() => setLyricsLineSpacing(lyricsLineSpacing + LYRICS_LINE_SPACING.step)}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>+</Text>
             </Pressable>
           </View>
         </View>
       </View>
 
-      <Text style={s.sectionTitle}>Storage</Text>
-      <View style={s.card}>
-        <View style={s.toggleRow}>
-          <View style={s.toggleCopy}>
-            <Text style={s.cardLabel}>Recently played</Text>
-            <Text style={s.cardDescription}>{recentCount} {recentCount === 1 ? 'entry' : 'entries'} kept on this device</Text>
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Storage</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Recently played</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {recentCount} {recentCount === 1 ? 'entry' : 'entries'} kept on this device
+            </Text>
           </View>
-          <Pressable testID="settings-clear-history" style={s.clearBtn} onPress={clearRecent}>
-            <Text style={s.clearBtnText}>Clear</Text>
+          <Pressable
+            testID="settings-clear-history"
+            style={({ pressed }) => [s.clearBtn, { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.75 }]}
+            onPress={clearRecent}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear</Text>
           </Pressable>
         </View>
       </View>
 
-      <Text style={s.sectionTitle}>System</Text>
-      <View style={s.card}>
-        {STATS.map(([k, v]) => (
-          <View key={k} style={s.lineRow}>
-            <Text style={s.lineKey}>{k}</Text>
-            <Text style={s.lineValue}>{v}</Text>
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Library</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={[s.kvRow, { paddingHorizontal: 16 * k, paddingVertical: 13 * k }]}>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>Liked tracks</Text>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>{likes.length}</Text>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.kvRow, { paddingHorizontal: 16 * k, paddingVertical: 13 * k }]}>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>Playlists</Text>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>{playlists.length}</Text>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.kvRow, { paddingHorizontal: 16 * k, paddingVertical: 13 * k }]}>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>Now loaded</Text>
+          <Text numberOfLines={1} style={{ flexShrink: 1, marginLeft: 16 * k, textAlign: 'right', fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>
+            {current ? current.title : 'Idle'}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>System</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        {SYSTEM_INFO.map(([label, value], i) => (
+          <View key={label}>
+            {i > 0 && <View style={s.divider} />}
+            <View style={[s.kvRow, { paddingHorizontal: 16 * k, paddingVertical: 13 * k }]}>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>{label}</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF' }}>{value}</Text>
+            </View>
           </View>
         ))}
       </View>
 
-      <Text style={s.sectionTitle}>Library</Text>
-      <View style={s.card}>
-        <View style={s.lineRow}><Text style={s.lineKey}>Liked tracks</Text><Text style={s.lineValue}>{likes.length}</Text></View>
-        <View style={s.lineRow}><Text style={s.lineKey}>Playlists</Text><Text style={s.lineValue}>{playlists.length}</Text></View>
-        <View style={s.lineRow}><Text style={s.lineKey}>Now loaded</Text><Text style={s.lineValue}>{current ? current.title : 'Idle'}</Text></View>
-      </View>
-
-      <Text style={s.sectionTitle}>About</Text>
-      <View style={s.card}>
-        <Text style={s.about}>
-          {`Punjabi Beats React ${Constants.expoConfig?.version ?? '1.0.0'} — cross-platform port of the Punjabi Beats Android app.\nReact Native + Expo.\nMusic: JioSaavn / Audius. Lyrics: LRCLIB.`}
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>About</Text>
+      <View style={[s.card, { borderRadius: 16 * k, padding: 16 * k }]}>
+        <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', lineHeight: 20 * k }}>
+          {`Punjabi Beats ${Constants.expoConfig?.version ?? '1.0.0'} — cross-platform music player built with React Native + Expo.\nCatalogue: JioSaavn & Audius · Synced lyrics: LRCLIB.`}
         </Text>
       </View>
     </ScrollView>
@@ -139,28 +211,31 @@ export default function Settings() {
 }
 
 const s = StyleSheet.create({
-  scroll: { flex: 1, backgroundColor: '#050805' },
-  content: { padding: 14, paddingBottom: 224, gap: 10 },
-  eyebrow: { fontFamily: F.mono, fontSize: 9, color: C.muted, letterSpacing: 1, marginTop: 8 },
-  title: { fontFamily: F.mono, fontSize: 26, fontWeight: '700', color: C.text, marginTop: 2 },
-  subtitle: { fontFamily: F.mono, fontSize: 12, color: C.muted, marginBottom: 6 },
-  sectionTitle: { fontFamily: F.mono, fontSize: 15, fontWeight: '700', color: C.text, marginTop: 8 },
-  card: { backgroundColor: C.bgPanel, borderWidth: 1, borderColor: 'rgba(0,255,102,0.20)', borderRadius: 16, padding: 14 },
-  cardLabel: { fontFamily: F.mono, fontSize: 14, fontWeight: '700', color: C.text },
-  cardDescription: { fontFamily: F.mono, fontSize: 11, color: C.muted, marginTop: 4, lineHeight: 16 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  toggleCopy: { flex: 1 },
-  switch: { width: 48, height: 28, borderRadius: 14, backgroundColor: '#30363A', padding: 3, justifyContent: 'center' },
-  switchOn: { backgroundColor: C.green },
-  switchThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#FFFFFF' },
+  scroll: { flex: 1, backgroundColor: '#000000' },
+  topRow: { flexDirection: 'row', alignItems: 'center' },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1C1C1E',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  sectionTitle: { fontFamily: FONT_SEMI, color: '#FFFFFF' },
+  card: {
+    backgroundColor: '#1C1C1E',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
+  },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.08)', marginLeft: 16 },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  rowCopy: { flex: 1 },
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: '#3A3A3C', padding: 3, justifyContent: 'center' },
+  switchOn: { backgroundColor: '#30D158' },
+  switchThumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF' },
   switchThumbOn: { alignSelf: 'flex-end' },
-  stepperRow: { flexDirection: 'row', gap: 8 },
-  stepBtn: { width: 40, height: 36, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(0,255,102,0.30)', backgroundColor: '#101510', alignItems: 'center', justifyContent: 'center' },
-  stepBtnText: { fontFamily: F.mono, fontSize: 18, fontWeight: '700', color: C.green },
-  clearBtn: { paddingHorizontal: 14, height: 36, borderRadius: 10, borderWidth: 1, borderColor: 'rgba(255,80,80,0.45)', backgroundColor: 'rgba(255,80,80,0.10)', alignItems: 'center', justifyContent: 'center' },
-  clearBtnText: { fontFamily: F.mono, fontSize: 12, fontWeight: '700', color: '#FF6B6B' },
-  lineRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 28, gap: 12 },
-  lineKey: { fontFamily: F.mono, fontSize: 11, color: C.muted },
-  lineValue: { flexShrink: 1, textAlign: 'right', fontFamily: F.mono, fontSize: 11, color: C.amber },
-  about: { fontFamily: F.mono, fontSize: 11, color: C.muted, lineHeight: 18 },
+  stepperRow: { flexDirection: 'row' },
+  stepBtn: { backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' },
+  clearBtn: { backgroundColor: 'rgba(255,69,58,0.16)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)', alignItems: 'center', justifyContent: 'center' },
+  kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
 import type { Song } from '../../api/saavn';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
 import { PillBox } from './Pill';
@@ -45,6 +44,7 @@ export function QueueView({
   onMove,
   onMore,
   onAddToPlaylist,
+  onLyrics,
   onToggle,
   onPrev,
   onNext,
@@ -74,6 +74,7 @@ export function QueueView({
   onMove: (from: number, to: number) => void;
   onMore: () => void;
   onAddToPlaylist: () => void;
+  onLyrics: () => void;
   onToggle: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -101,8 +102,9 @@ export function QueueView({
         <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 17 * S, color: 'rgba(255,220,190,0.7)', marginTop: 2 * S }}>{current.artist}</Text>
       </View>
       <PillBox radius={18.5 * S} style={[{ position: 'absolute', right: pad, width: 37 * S, height: 37 * S }, at(113, 37)]}>
-        <Pressable onPress={onMore} style={StyleSheet.absoluteFill} />
-        <Text style={{ fontFamily: FONT_BOLD, fontSize: 16 * S, color: '#fff', marginTop: -3 * S }}>⋯</Text>
+        <Pressable onPress={onMore} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+          <Text style={{ fontFamily: FONT_BOLD, fontSize: 16 * S, color: '#fff', marginTop: -3 * S }}>⋯</Text>
+        </Pressable>
       </PillBox>
 
       {/* "Queue" heading — centre y=164 */}
@@ -162,7 +164,7 @@ export function QueueView({
       </View>
 
       {/* lyric line — centre y=519 */}
-      <Pressable onPress={() => router.push('/lyrics')} style={[{ position: 'absolute', left: pad, right: pad, height: 24 * S, justifyContent: 'center' }, at(519, 24)]}>
+      <Pressable onPress={onLyrics} style={[{ position: 'absolute', left: pad, right: pad, height: 24 * S, justifyContent: 'center' }, at(519, 24)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * S }}>
           <Text style={{ fontFamily: FONT, fontSize: 17 * S, color: 'rgba(255,255,255,0.85)' }}>♫</Text>
           <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_MED, fontSize: 17 * S, color: 'rgba(255,255,255,0.75)' }}>
@@ -192,7 +194,7 @@ export function QueueView({
 
       {/* bottom row — centre y=770: lyrics · shuffle/repeat/autoplay pill · queue (active) */}
       <View style={[{ position: 'absolute', left: pad, right: pad, height: 48 * S, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, at(770, 48)]}>
-        <Pressable hitSlop={10} onPress={() => router.push('/lyrics')} style={{ width: 30 * S, height: 30 * S, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable hitSlop={10} onPress={onLyrics} style={{ width: 30 * S, height: 30 * S, alignItems: 'center', justifyContent: 'center' }}>
           <IconBubble color="#fff" scale={S} />
         </Pressable>
         <View style={{ width: 211 * S, height: 48 * S, borderRadius: 24 * S, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', flexDirection: 'row' }}>

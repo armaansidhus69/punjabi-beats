@@ -1,104 +1,240 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
-import { C, F, fmtTime } from '../src/theme/tokens';
+import { ActivityIndicator, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import { fmtTime } from '../src/theme/tokens';
+import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
+import { useScale } from '../src/theme/layout';
 import { fetchLyrics } from '../src/api/saavn';
 import { parseLrc, type Line } from '../src/api/lrc';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
+import { Background } from '../src/components/player/Background';
+import { useCoverBrightness } from '../src/components/player/useCoverBrightness';
 
 export default function Lyrics() {
   const current = usePlayer((s) => s.current);
   const position = usePlayer((s) => s.position);
+  const duration = usePlayer((s) => s.duration);
   const toggle = usePlayer((s) => s.toggle);
+  const seek = usePlayer((s) => s.seek);
   const playing = usePlayer((s) => s.playing);
+  const setExpanded = usePlayer((s) => s.setExpanded);
   const [lines, setLines] = useState<Line[]>([]);
   const [plain, setPlain] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const textSize = useUi((s) => s.lyricsTextSize);
   const lineSpacing = useUi((s) => s.lyricsLineSpacing);
+  const bright = useCoverBrightness(current?.artwork);
+  const k = useScale();
 
   useEffect(() => {
     if (!current) return;
     setLoading(true);
-    setLines([]); setPlain(null);
+    setLines([]);
+    setPlain(null);
     fetchLyrics(current)
-      .then(({ synced, plain }) => {
+      .then(({ synced, plain: p }) => {
         if (synced) setLines(parseLrc(synced));
-        else setPlain(plain ?? 'NO_LYRICS_FOUND');
+        else setPlain(p ?? 'No lyrics available for this track.');
       })
-      .catch(() => setPlain('LYRICS_FETCH_FAILED'))
+      .catch(() => setPlain('Could not load lyrics.'))
       .finally(() => setLoading(false));
   }, [current?.id]);
 
   const activeIdx = useMemo(() => {
     let idx = -1;
-    lines.forEach((l, i) => { if (position >= l.t) idx = i; });
+    lines.forEach((l, i) => {
+      if (position >= l.t) idx = i;
+    });
     return idx;
   }, [lines, position]);
 
   useEffect(() => {
     if (activeIdx >= 0 && scrollRef.current && lines.length) {
-      scrollRef.current.scrollTo({ y: Math.max(0, (activeIdx - 4) * 34), animated: true });
+      const step = lineSpacing + 14;
+      scrollRef.current.scrollTo({ y: Math.max(0, (activeIdx - 3) * step), animated: true });
     }
-  }, [activeIdx]);
+  }, [activeIdx, lineSpacing, lines.length]);
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   return (
     <View style={s.root}>
-      <View style={s.header}>
-        <Text style={s.title}>{current ? `> ${current.title}` : '> NO_TRACK'}</Text>
-        <Text style={lyricsTag(playing ? C.green : C.amber)}>{playing ? '[KARAOKE_LIVE]' : '[STANDBY]'}</Text>
+      {current?.artwork ? (
+        <>
+          <Background uri={current.artwork} bright={bright} />
+          <LinearGradient
+            colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.72)']}
+            locations={[0, 0.5, 1]}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          />
+        </>
+      ) : null}
+
+      <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 14 * k, paddingBottom: 12 * k, gap: 12 * k }]}>
+        <Pressable
+          hitSlop={10}
+          accessibilityLabel="Back"
+          onPress={goBack}
+          style={({ pressed }) => [
+            s.backBtn,
+            { width: 36 * k, height: 36 * k, borderRadius: 18 * k },
+            pressed && { opacity: 0.7 },
+          ]}
+        >
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
+
+        {current ? (
+          <Pressable
+            onPress={() => {
+              goBack();
+              setExpanded(true);
+            }}
+            style={s.trackRow}
+          >
+            {current.artwork ? (
+              <Image source={{ uri: current.artwork }} style={{ width: 40 * k, height: 40 * k, borderRadius: 8 * k }} contentFit="cover" />
+            ) : (
+              <View style={{ width: 40 * k, height: 40 * k, borderRadius: 8 * k, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>{current.title}</Text>
+              <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: 'rgba(255,255,255,0.65)', marginTop: 1 }}>{current.artist}</Text>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={s.trackRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>NO_TRACK</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 1 }}>Play a song to view lyrics</Text>
+            </View>
+          </View>
+        )}
+
+        <View style={[s.badge, { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 }]}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: lines.length ? '#FFFFFF' : 'rgba(255,255,255,0.65)' }}>
+            {lines.length ? 'Synced' : 'Lyrics'}
+          </Text>
+        </View>
       </View>
 
-      {loading ? (
-        <Text style={s.muted}>FETCHING_LRC…</Text>
-      ) : lines.length > 0 ? (
-        <ScrollView ref={scrollRef} style={s.lyrics}>
-          {lines.map((l, i) => (
-            <Text
-              key={i}
-              style={[
-                s.line,
-                { fontSize: textSize, lineHeight: lineSpacing },
-                i === activeIdx && { color: C.green, fontWeight: '700' as const, fontSize: Math.round(textSize * 1.2) },
-                i < activeIdx && s.linePast,
-              ]}
-            >
-              {l.text || '·'}
+      <View style={s.body}>
+        {!current ? (
+          <View style={s.emptyState}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: 'rgba(255,255,255,0.7)' }}>Nothing playing</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', marginTop: 6 * k }}>
+              Start a track from Home or Search to see synced lyrics.
             </Text>
-          ))}
-          <View style={{ height: 200 }} />
-        </ScrollView>
-      ) : (
-        <ScrollView style={s.lyrics}>
-          <Text style={plain?.startsWith('NO') || plain?.startsWith('LYRICS') ? s.muted : s.plain}>{plain}</Text>
-        </ScrollView>
-      )}
+          </View>
+        ) : loading ? (
+          <View style={s.emptyState}>
+            <ActivityIndicator color="#FFFFFF" />
+            <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.65)', marginTop: 12 * k }}>Loading lyrics…</Text>
+          </View>
+        ) : lines.length > 0 ? (
+          <ScrollView
+            ref={scrollRef}
+            style={s.lyrics}
+            contentContainerStyle={{ paddingHorizontal: 24 * k, paddingTop: 18 * k, paddingBottom: 72 * k }}
+            showsVerticalScrollIndicator={false}
+          >
+            {lines.map((l, i) => {
+              const isActive = i === activeIdx;
+              const isPast = i < activeIdx;
+              return (
+                <Pressable key={i} onPress={() => seek(l.t)} style={{ paddingVertical: 7 }}>
+                  <Text
+                    style={{
+                      fontFamily: isActive ? FONT_BOLD : FONT_SEMI,
+                      fontSize: isActive ? Math.round(textSize * 1.35) : textSize,
+                      lineHeight: isActive ? Math.round(lineSpacing * 1.2) : lineSpacing,
+                      color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.36)' : 'rgba(255,255,255,0.58)',
+                    }}
+                  >
+                    {l.text || '•••'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : (
+          <ScrollView
+            style={s.lyrics}
+            contentContainerStyle={{ paddingHorizontal: 24 * k, paddingTop: 18 * k, paddingBottom: 72 * k }}
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={{ fontFamily: FONT_MED, fontSize: textSize, lineHeight: lineSpacing, color: 'rgba(255,255,255,0.82)' }}>
+              {plain}
+            </Text>
+          </ScrollView>
+        )}
+      </View>
 
-      <View style={s.footer}>
-        <Text style={s.time}>{fmtTime(position)}</Text>
-        <Pressable hitSlop={10} onPress={toggle}>
-          <Text style={s.playBtn}>{playing ? '[‖]' : '[▶]'}</Text>
+      <View style={[s.footer, { paddingHorizontal: 24 * k, paddingVertical: 14 * k }]}>
+        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: 'rgba(255,255,255,0.75)', width: 52 * k }}>
+          {fmtTime(position)}
+        </Text>
+        <Pressable
+          hitSlop={12}
+          onPress={toggle}
+          style={({ pressed }) => [
+            s.playCircle,
+            { width: 48 * k, height: 48 * k, borderRadius: 24 * k },
+            pressed && { opacity: 0.75 },
+          ]}
+        >
+          {playing ? (
+            <Svg width={18 * k} height={20 * k} viewBox="0 0 24 24">
+              <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+              <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+            </Svg>
+          ) : (
+            <Svg width={18 * k} height={20 * k} viewBox="0 0 24 24">
+              <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
+            </Svg>
+          )}
         </Pressable>
-        <Text style={[s.time, { color: C.muted }]}>{'LRC'}</Text>
+        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: 'rgba(255,255,255,0.55)', width: 52 * k, textAlign: 'right' }}>
+          {duration > 0 ? `-${fmtTime(Math.max(0, duration - position))}` : '00:00'}
+        </Text>
       </View>
     </View>
   );
 }
 
-const lyricsTag = (color: string) => ({ fontFamily: F.mono, fontSize: 10, color, letterSpacing: 1 });
-
 const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.bg, padding: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-  title: { fontFamily: F.mono, fontSize: 13, fontWeight: '700', color: C.green, flex: 1 },
+  root: { flex: 1, backgroundColor: '#000000' },
+  header: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
+  backBtn: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  trackRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  badge: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  body: { flex: 1 },
   lyrics: { flex: 1 },
-  line: { fontFamily: F.mono, fontSize: 14, color: C.muted, lineHeight: 34 },
-  lineActive: { color: C.green, fontSize: 17, fontWeight: '700' },
-  linePast: { opacity: 0.5 },
-  plain: { fontFamily: F.mono, fontSize: 13, color: C.text, lineHeight: 24 },
-  muted: { fontFamily: F.mono, fontSize: 12, color: C.muted, marginTop: 20 },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 },
-  time: { fontFamily: F.mono, fontSize: 12, color: C.amber },
-  playBtn: { fontFamily: F.mono, fontSize: 20, color: C.green, fontWeight: '700' },
+  emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: 'rgba(0,0,0,0.28)',
+  },
+  playCircle: {
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
