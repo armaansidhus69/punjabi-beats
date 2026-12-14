@@ -1,3 +1,5 @@
+import { fetchLyricsFromLrclib, type LyricsResult } from './lyrics.ts';
+
 /**
  * JioSaavn catalogue + streams via the public saavn.dev-format API — the same
  * primary source chain the Android app uses (StreamResolver: source-first).
@@ -128,15 +130,9 @@ export const MOODS: { label: string; query: string; color: string }[] = [
   { label: 'Throwback', query: '90s bollywood hits', color: '#2E86C1' },
 ];
 
-/** Plain (unsynced) lyrics from Saavn, synced lyrics from LRCLIB. */
-export async function fetchLyrics(song: Song): Promise<{ synced: string | null; plain: string | null }> {
-  try {
-    const lr = await getJson<{ syncedLyrics?: string | null; plainLyrics?: string | null }>(
-      `https://lrclib.net/api/get?track_name=${encodeURIComponent(song.title)}&artist_name=${encodeURIComponent(song.artist)}`,
-    );
-    if (lr.syncedLyrics || lr.plainLyrics) return { synced: lr.syncedLyrics || null, plain: lr.plainLyrics || null };
-  } catch { /* fall through */ }
-  return { synced: null, plain: null };
+/** Synced and plain lyrics from LRCLIB (matched by title, artist, and duration). */
+export async function fetchLyrics(song: Song): Promise<LyricsResult> {
+  return fetchLyricsFromLrclib(song);
 }
 
 /** Audius fallback stream for a title/artist when the Saavn URL fails. */

@@ -1,19 +1,40 @@
-export interface Line { t: number; text: string }
+export interface Line {
+  t: number;
+  text: string;
+}
 
-/** Parse an LRC file ("[mm:ss.xx] text") into timed lines. */
+const TIMESTAMP_RE = /\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g;
+
+/** Parse an LRC file ("[mm:ss.xx] text", supporting CRLF and multi-timestamp lines) into sorted timed lines. */
 export function parseLrc(lrc: string): Line[] {
-  return lrc
-    .split('\n')
-    .map((line) => {
-      const m = /^\[(\d{1,2}):(\d{2})\.(\d{1,3})\]\s*(.*)$/.exec(line);
-      if (!m) return null;
-      return { t: parseInt(m[1], 10) * 60 + parseInt(m[2], 10) + parseInt(m[3], 10) / 1000, text: m[4] };
-    })
-    .filter(Boolean) as Line[];
+  const out: Line[] = [];
+
+  for (const rawLine of lrc.split(/\r?\n/)) {
+    const timestamps: number[] = [];
+    let lastEnd = 0;
+    TIMESTAMP_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = TIMESTAMP_RE.exec(rawLine)) !== null) {
+      const mins = parseInt(m[1], 10);
+      const secs = parseInt(m[2], 10);
+      const frac = m[3] ? parseFloat(`0.${m[3]}`) : 0;
+      timestamps.push(mins * 60 + secs + frac);
+      lastEnd = m.index + m[0].length;
+    }
+    if (!timestamps.length) continue;
+    const text = rawLine.slice(lastEnd).trim();
+    for (const t of timestamps) {
+      out.push({ t, text });
+    }
+  }
+
+  return out.sort((a, b) => a.t - b.t);
 }
 
 export function activeLineIndex(lines: Line[], position: number): number {
   let idx = -1;
-  for (let i = 0; i < lines.length; i++) if (position >= lines[i].t) idx = i;
+  for (let i = 0; i < lines.length; i++) {
+    if (position >= lines[i].t) idx = i;
+  }
   return idx;
 }

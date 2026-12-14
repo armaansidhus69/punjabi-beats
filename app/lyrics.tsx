@@ -7,8 +7,8 @@ import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 import { fmtTime } from '../src/theme/tokens';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 import { useScale } from '../src/theme/layout';
-import { fetchLyrics } from '../src/api/saavn';
-import { parseLrc, type Line } from '../src/api/lrc';
+import { fetchLyricsCached } from '../src/store/lyricsCache';
+import { activeLineIndex, parseLrc, type Line } from '../src/api/lrc';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { Background } from '../src/components/player/Background';
@@ -24,8 +24,11 @@ export default function Lyrics() {
   const setExpanded = usePlayer((s) => s.setExpanded);
   const [lines, setLines] = useState<Line[]>([]);
   const [plain, setPlain] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(false);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
+  const lineYRef = useRef<Record<number, number>>({});
+  const viewHRef = useRef(0);
   const textSize = useUi((s) => s.lyricsTextSize);
   const lineSpacing = useUi((s) => s.lyricsLineSpacing);
   const bright = useCoverBrightness(current?.artwork);
@@ -33,30 +36,45 @@ export default function Lyrics() {
 
   useEffect(() => {
     if (!current) return;
+    let alive = true;
     setLoading(true);
     setLines([]);
     setPlain(null);
-    fetchLyrics(current)
+    setNotFound(false);
+    lineYRef.current = {};
+    fetchLyricsCached(current)
       .then(({ synced, plain: p }) => {
-        if (synced) setLines(parseLrc(synced));
-        else setPlain(p ?? 'No lyrics available for this track.');
+        if (!alive) return;
+        if (synced) {
+          const parsed = parseLrc(synced);
+          if (parsed.length > 0) setLines(parsed);
+          else if (p) setPlain(p);
+          else setNotFound(true);
+        } else if (p) {
+          setPlain(p);
+        } else {
+          setNotFound(true);
+        }
       })
-      .catch(() => setPlain('Could not load lyrics.'))
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (alive) setNotFound(true);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => { alive = false; };
   }, [current?.id]);
 
-  const activeIdx = useMemo(() => {
-    let idx = -1;
-    lines.forEach((l, i) => {
-      if (position >= l.t) idx = i;
-    });
-    return idx;
-  }, [lines, position]);
+  const activeIdx = useMemo(() => activeLineIndex(lines, position), [lines, position]);
 
   useEffect(() => {
     if (activeIdx >= 0 && scrollRef.current && lines.length) {
-      const step = lineSpacing + 14;
-      scrollRef.current.scrollTo({ y: Math.max(0, (activeIdx - 3) * step), animated: true });
+      const measuredY = lineYRef.current[activeIdx];
+      const targetY =
+        typeof measuredY === 'number' && viewHRef.current > 0
+          ? Math.max(0, measuredY - viewHRef.current * 0.35)
+          : Math.max(0, (activeIdx - 3) * (lineSpacing + 14));
+      scrollRef.current.scrollTo({ y: targetY, animated: true });
     }
   }, [activeIdx, lineSpacing, lines.length]);
 
@@ -124,12 +142,12 @@ export default function Lyrics() {
 
         <View style={[s.badge, { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 }]}>
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: lines.length ? '#FFFFFF' : 'rgba(255,255,255,0.65)' }}>
-            {lines.length ? 'Synced' : 'Lyrics'}
+            {lines.length ? 'Synced' : plain ? 'Plain' : 'Lyrics'}
           </Text>
         </View>
       </View>
 
-      <View style={s.body}>
+      <View style={s.body} onLayout={(e) => { viewHRef.current = e.nativeEvent.layout.height; }}>
         {!current ? (
           <View style={s.emptyState}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: 'rgba(255,255,255,0.7)' }}>Nothing playing</Text>
@@ -142,24 +160,44 @@ export default function Lyrics() {
             <ActivityIndicator color="#FFFFFF" />
             <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.65)', marginTop: 12 * k }}>Loading lyrics…</Text>
           </View>
+        ) : notFound ? (
+          <View style={s.emptyState} testID="lyrics-not-found">
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 17 * k, color: '#FFFFFF' }}>No lyrics found</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: 'rgba(255,255,255,0.6)', marginTop: 6 * k, textAlign: 'center' }}>
+              {`No synced or plain lyrics matched "${current.title}" on LRCLIB.`}
+            </Text>
+          </View>
         ) : lines.length > 0 ? (
           <ScrollView
             ref={scrollRef}
             style={s.lyrics}
-            contentContainerStyle={{ paddingHorizontal: 24 * k, paddingTop: 18 * k, paddingBottom: 72 * k }}
+            contentContainerStyle={{ paddingHorizontal: 18 * k, paddingTop: 18 * k, paddingBottom: 72 * k }}
             showsVerticalScrollIndicator={false}
           >
             {lines.map((l, i) => {
               const isActive = i === activeIdx;
               const isPast = i < activeIdx;
               return (
-                <Pressable key={i} onPress={() => seek(l.t)} style={{ paddingVertical: 7 }}>
+                <Pressable
+                  key={i}
+                  onLayout={(e) => { lineYRef.current[i] = e.nativeEvent.layout.y; }}
+                  onPress={() => seek(l.t)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 12 * k,
+                      paddingVertical: 8 * k,
+                      borderRadius: 12 * k,
+                    },
+                    isActive && s.activeLineBox,
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
                   <Text
                     style={{
                       fontFamily: isActive ? FONT_BOLD : FONT_SEMI,
-                      fontSize: isActive ? Math.round(textSize * 1.35) : textSize,
-                      lineHeight: isActive ? Math.round(lineSpacing * 1.2) : lineSpacing,
-                      color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.36)' : 'rgba(255,255,255,0.58)',
+                      fontSize: isActive ? Math.round(textSize * 1.28) : textSize,
+                      lineHeight: isActive ? Math.round(lineSpacing * 1.18) : lineSpacing,
+                      color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.36)' : 'rgba(255,255,255,0.62)',
                     }}
                   >
                     {l.text || '•••'}
@@ -221,6 +259,7 @@ const s = StyleSheet.create({
   badge: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
   body: { flex: 1 },
   lyrics: { flex: 1 },
+  activeLineBox: { backgroundColor: 'rgba(255,255,255,0.12)' },
   emptyState: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
   footer: {
     flexDirection: 'row',

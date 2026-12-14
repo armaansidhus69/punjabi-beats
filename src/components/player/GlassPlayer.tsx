@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
 import { usePlayer } from '../../store/player';
-import { fetchLyrics } from '../../api/saavn';
+import { fetchLyricsCached } from '../../store/lyricsCache';
 import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
@@ -67,7 +67,7 @@ export function GlassPlayer() {
   useEffect(() => {
     if (!current) return;
     setLines([]);
-    fetchLyrics(current).then(({ synced }) => { if (synced) setLines(parseLrc(synced)); }).catch(() => {});
+    fetchLyricsCached(current).then(({ synced }) => { if (synced) setLines(parseLrc(synced)); }).catch(() => {});
   }, [current?.id]);
 
   if (!current) return null;
