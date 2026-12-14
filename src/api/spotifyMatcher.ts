@@ -222,6 +222,16 @@ function scoreCandidate(
   return { total, titleScore, artistScore: artist.score, durationOk };
 }
 
+function rankCandidates(track: SpotifyTrack, candidates: Song[]) {
+  return candidates
+    .map((candidate) => ({ candidate, ...scoreCandidate(track, candidate) }))
+    .sort((a, b) => b.total - a.total);
+}
+
+function isAutoMatch(best: ReturnType<typeof rankCandidates>[number] | undefined): boolean {
+  return Boolean(best && best.titleScore >= 0.85 && best.artistScore >= 0.8 && best.durationOk);
+}
+
 /** Matches a single Spotify track on title, version markers, artist credits, duration, and album. */
 export async function matchSpotifyTrack(
   track: SpotifyTrack,
@@ -232,28 +242,37 @@ export async function matchSpotifyTrack(
   const primaryArtist = track.artists[0] ?? track.artist.split(',')[0]?.trim() ?? '';
 
   let results: Song[] = [];
+  const primaryQuery = primaryArtist ? `${cleanTitle} ${primaryArtist}` : cleanTitle;
   try {
-    const query = primaryArtist ? `${cleanTitle} ${primaryArtist}` : cleanTitle;
-    results = await searchFn(query, 8);
-    if (!results.length && primaryArtist) {
-      results = await searchFn(cleanTitle, 8);
-    }
+    results = await searchFn(primaryQuery, 8);
   } catch (err) {
     if (options.throwOnError) throw err;
     return { spotify: track, status: 'not_found', candidates: [] };
   }
 
-  if (!results.length) {
+  let ranked = rankCandidates(track, results);
+
+  // If title + artist returned empty or unrelated songs, retry with cleanTitle alone.
+  if (!isAutoMatch(ranked[0]) && primaryArtist && primaryQuery !== cleanTitle) {
+    try {
+      const alt = await searchFn(cleanTitle, 8);
+      if (alt.length > 0) {
+        const seen = new Set(results.map((s) => s.id));
+        results = [...results, ...alt.filter((s) => !seen.has(s.id))];
+        ranked = rankCandidates(track, results);
+      }
+    } catch (err) {
+      if (options.throwOnError && results.length === 0) throw err;
+    }
+  }
+
+  if (!ranked.length) {
     return { spotify: track, status: 'not_found', candidates: [] };
   }
 
-  const ranked = results
-    .map((candidate) => ({ candidate, ...scoreCandidate(track, candidate) }))
-    .sort((a, b) => b.total - a.total);
-
   const best = ranked[0];
 
-  if (best.titleScore >= 0.85 && best.artistScore >= 0.8 && best.durationOk) {
+  if (isAutoMatch(best)) {
     return {
       spotify: track,
       status: 'matched',

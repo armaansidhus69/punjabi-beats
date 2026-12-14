@@ -213,6 +213,29 @@ describe('matchSpotifyTrack', () => {
     assert.equal(res.status, 'matched');
     assert.equal(res.song?.id, 'gurmukhi-1');
   });
+
+  it('retries with title-only query when title+artist returns unrelated songs', async () => {
+    const track = makeTrack({
+      title: 'Kutt Maar',
+      artist: 'Zafar',
+      artists: ['Zafar'],
+      durationSec: 185,
+    });
+    const res = await matchSpotifyTrack(track, async (q) => {
+      if (q === 'Kutt Maar Zafar') {
+        return [
+          makeSong({ id: 'wrong-1', title: 'Happy Birthday Zafar', artist: 'Erman', duration: 180 }),
+          makeSong({ id: 'wrong-2', title: 'Zafarnama', artist: 'Bhai Mehal Singh', duration: 300 }),
+        ];
+      }
+      if (q === 'Kutt Maar') {
+        return [makeSong({ id: 'kutt-1', title: 'Kutt Maar', artist: 'Zafar', duration: 185 })];
+      }
+      return [];
+    });
+    assert.equal(res.status, 'matched');
+    assert.equal(res.song?.id, 'kutt-1');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {
