@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FONT, FONT_BOLD } from '../../theme/fonts';
 import { PillBox } from './Pill';
+import { AnimatedHeart } from '../AnimatedHeart';
 import { usePlayer } from '../../store/player';
 import type { Song } from '../../api/saavn';
 
@@ -53,7 +54,7 @@ export function TrackInfo({
       </PillBox>
       <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad + 46 * scale, top: moreTop, width: 36 * scale, height: 36 * scale }} testID="player-heart">
         <Pressable onPress={() => toggleLike(song)} style={pillFill}>
-          <Text style={{ fontSize: 17 * scale, color: isLiked ? '#FF375F' : '#fff', marginTop: -2 * scale }}>{isLiked ? '♥' : '♡'}</Text>
+          <AnimatedHeart liked={isLiked} size={18 * scale} trackKey={song.id} unlikedColor="#FFFFFF" />
         </Pressable>
       </PillBox>
     </>

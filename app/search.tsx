@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { searchSongs, type Song } from '../src/api/saavn';
 import { SongListRow } from '../src/components/SongListRow';
@@ -44,7 +44,10 @@ export default function Search() {
           <Path d="M20 20l-4-4" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" />
         </Svg>
         <TextInput
-          style={{ flex: 1, fontFamily: FONT_MED, fontSize: 16 * k, color: '#FFFFFF', padding: 0 }}
+          style={[
+            { flex: 1, fontFamily: FONT_MED, fontSize: 16 * k, color: '#FFFFFF', padding: 0 },
+            Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as object) : null,
+          ]}
           value={query}
           onChangeText={setQuery}
           placeholder="Songs, artists, albums"

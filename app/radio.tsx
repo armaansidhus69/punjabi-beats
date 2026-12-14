@@ -49,8 +49,22 @@ export default function Radio() {
           <Pressable
             key={m.label}
             onPress={() => startRadio(m.query, m.label)}
-            style={({ pressed }) => [{ borderRadius: 13 * k, backgroundColor: '#1C1C1E', paddingHorizontal: 16 * k, paddingVertical: 12 * k, borderLeftWidth: 4 * k, borderLeftColor: m.color }, pressed && { opacity: 0.8 }]}
+            style={({ pressed }) => [
+              {
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 9 * k,
+                borderRadius: 13 * k,
+                backgroundColor: '#1C1C1E',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.08)',
+                paddingHorizontal: 14 * k,
+                paddingVertical: 11 * k,
+              },
+              pressed && { opacity: 0.8 },
+            ]}
           >
+            <View style={{ width: 8 * k, height: 8 * k, borderRadius: 4 * k, backgroundColor: m.color }} />
             <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF' }}>{m.label}</Text>
           </Pressable>
         ))}

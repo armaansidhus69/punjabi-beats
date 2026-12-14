@@ -41,6 +41,7 @@ export default function Layout() {
       *::-webkit-scrollbar-track { background: transparent; }
       *::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 999px; }
       *::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.30); }
+      input:focus, textarea:focus { outline: none; }
     `;
     document.head.appendChild(style);
   }, []);

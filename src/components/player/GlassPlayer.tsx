@@ -88,18 +88,22 @@ export function GlassPlayer() {
       <Background uri={current.artwork} bright={bright} />
       {/* L3 — clean artwork, 3:4, gradient-masked fog */}
       {!queueOpen && <Artwork uri={current.artwork} width={W} height={H * 0.6} />}
-      {/* dark gradient under text + controls: transparent 40% → black 30% at 60% → black 45% at bottom */}
+      {/* dark gradient under text + controls: keeps text readable even on bright covers */}
       <LinearGradient
-        colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.3)', 'rgba(0,0,0,0.45)']}
-        locations={[0.4, 0.6, 1]}
+        colors={[
+          'rgba(0,0,0,0)',
+          bright ? 'rgba(0,0,0,0.44)' : 'rgba(0,0,0,0.32)',
+          bright ? 'rgba(0,0,0,0.62)' : 'rgba(0,0,0,0.48)',
+        ]}
+        locations={[0.38, 0.58, 1]}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      {/* top gradient: black 30% → transparent over 100px, behind handle + caption */}
+      {/* top gradient: dark scrim behind handle + caption */}
       <LinearGradient
-        colors={['rgba(0,0,0,0.3)', 'rgba(0,0,0,0)']}
+        colors={[bright ? 'rgba(0,0,0,0.48)' : 'rgba(0,0,0,0.34)', 'rgba(0,0,0,0)']}
         locations={[0, 1]}
-        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 100 }}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 110 }}
         pointerEvents="none"
       />
 
@@ -136,8 +140,11 @@ export function GlassPlayer() {
           <Path d="M6 9l6 6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </Svg>
       </Pressable>
-      {/* caption y=67 */}
-      {!queueOpen && <Text style={[{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: FONT_SEMI, fontSize: 12 * S, color: 'rgba(255,255,255,0.85)' }, A(0.077, 15)]}>
+      {/* caption y=67 — constrained away from collapse chevron on narrow screens */}
+      {!queueOpen && <Text
+        numberOfLines={1}
+        style={[{ position: 'absolute', left: pad + 38 * S, right: pad + 38 * S, textAlign: 'center', fontFamily: FONT_SEMI, fontSize: 12 * S, color: 'rgba(255,255,255,0.9)' }, A(0.077, 15)]}
+      >
         Playing from {from}
       </Text>}
 

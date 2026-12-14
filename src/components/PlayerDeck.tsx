@@ -20,5 +20,5 @@ export function PlayerDeck() {
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, backgroundColor: '#000000' },
 });

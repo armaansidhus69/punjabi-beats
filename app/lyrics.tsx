@@ -13,6 +13,7 @@ import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { Background } from '../src/components/player/Background';
 import { useCoverBrightness } from '../src/components/player/useCoverBrightness';
+import { AnimatedHeart } from '../src/components/AnimatedHeart';
 
 export default function Lyrics() {
   const current = usePlayer((s) => s.current);
@@ -22,6 +23,8 @@ export default function Lyrics() {
   const seek = usePlayer((s) => s.seek);
   const playing = usePlayer((s) => s.playing);
   const setExpanded = usePlayer((s) => s.setExpanded);
+  const isLiked = usePlayer((s) => (s.current ? s.isLiked(s.current.id) : false));
+  const toggleLike = usePlayer((s) => s.toggleLike);
   const [lines, setLines] = useState<Line[]>([]);
   const [plain, setPlain] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -140,10 +143,26 @@ export default function Lyrics() {
           </View>
         )}
 
-        <View style={[s.badge, { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 }]}>
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: lines.length ? '#FFFFFF' : 'rgba(255,255,255,0.65)' }}>
-            {lines.length ? 'Synced' : plain ? 'Plain' : 'Lyrics'}
-          </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+          {current && (
+            <Pressable
+              hitSlop={10}
+              testID="lyrics-heart"
+              onPress={() => toggleLike(current)}
+              style={({ pressed }) => [
+                s.likeBtn,
+                { width: 34 * k, height: 34 * k, borderRadius: 17 * k },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <AnimatedHeart liked={isLiked} size={18 * k} trackKey={current.id} unlikedColor="#FFFFFF" />
+            </Pressable>
+          )}
+          <View style={[s.badge, { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 }]}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: lines.length ? '#FFFFFF' : 'rgba(255,255,255,0.65)' }}>
+              {lines.length ? 'Synced' : plain ? 'Plain' : 'Lyrics'}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -257,6 +276,7 @@ const s = StyleSheet.create({
   backBtn: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   trackRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
   badge: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  likeBtn: { backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1 },
   lyrics: { flex: 1 },
   activeLineBox: { backgroundColor: 'rgba(255,255,255,0.12)' },

@@ -1,15 +1,19 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { Polygon, Rect } from 'react-native-svg';
 import { C, F, tv } from '../theme/tokens';
 import { G } from '../theme/glass';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useScale } from '../theme/layout';
+import { getEntranceConfig } from '../theme/motionConfig';
+import { useReducedMotion } from '../theme/useReducedMotion';
 import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
 import { SpecRim } from './GlassBackdrop';
+import { AnimatedHeart } from './AnimatedHeart';
 import { useCoverTint } from './player/useCoverTint';
 
 /** Floating mini player bar — aligned with NavDock, frosted glass capsule. */
@@ -25,13 +29,47 @@ export function MiniPlayer() {
   const skin = useSkin();
   const coverTint = useCoverTint(current?.artwork);
   const k = useScale();
+  const reducedMotion = useReducedMotion();
+  const fade = useRef(new Animated.Value(0)).current;
+  const slideY = useRef(new Animated.Value(10)).current;
+  const hasCurrent = Boolean(current);
+
+  useEffect(() => {
+    if (!hasCurrent) return;
+    const cfg = getEntranceConfig(reducedMotion);
+    if (cfg.durationMs === 0) {
+      fade.setValue(1);
+      slideY.setValue(0);
+      return;
+    }
+    fade.setValue(0);
+    slideY.setValue(cfg.translateY);
+    Animated.parallel([
+      Animated.timing(fade, {
+        toValue: 1,
+        duration: cfg.durationMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.timing(slideY, {
+        toValue: 0,
+        duration: cfg.durationMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+    ]).start();
+  }, [hasCurrent, reducedMotion, fade, slideY]);
 
   if (!current) return null;
 
   const pct = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
 
   return (
-    <View style={[s.wrap, { bottom: (25 + 67 + 10) * k }]} pointerEvents="box-none" testID="mini-player">
+    <Animated.View
+      style={[s.wrap, { bottom: (25 + 67 + 10) * k, opacity: fade, transform: [{ translateY: slideY }] }]}
+      pointerEvents="box-none"
+      testID="mini-player"
+    >
       <Pressable
         style={[
           skin.isGlass ? g.bar : s.bar,
@@ -73,15 +111,7 @@ export function MiniPlayer() {
           style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]}
           testID="mini-player-heart"
         >
-          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
-            <Path
-              d="M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2z"
-              fill={isLiked ? '#FF375F' : 'none'}
-              stroke={isLiked ? '#FF375F' : 'rgba(255,255,255,0.65)'}
-              strokeWidth={1.9}
-              strokeLinejoin="round"
-            />
-          </Svg>
+          <AnimatedHeart liked={isLiked} size={18 * k} trackKey={current.id} />
         </Pressable>
         <Pressable
           hitSlop={10}
@@ -107,7 +137,7 @@ export function MiniPlayer() {
           />
         </View>
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 

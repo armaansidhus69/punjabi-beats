@@ -1,4 +1,5 @@
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { usePlayer } from '../store/player';
@@ -6,6 +7,8 @@ import { useLibrary } from '../store/library';
 import { searchSongs } from '../api/saavn';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
+import { getEntranceConfig } from '../theme/motionConfig';
+import { useReducedMotion } from '../theme/useReducedMotion';
 
 type IconName = 'next' | 'queue' | 'radio' | 'heart' | 'playlist' | 'info';
 
@@ -56,6 +59,35 @@ export function OptionsSheet({
   const liked = usePlayer((s) => (song ? s.isLiked(song.id) : false));
   const playlists = useLibrary((s) => s.playlists);
   const addToPlaylist = useLibrary((s) => s.addToPlaylist);
+  const reducedMotion = useReducedMotion();
+  const fade = useRef(new Animated.Value(0)).current;
+  const scaleAnim = useRef(new Animated.Value(0.96)).current;
+
+  useEffect(() => {
+    if (!song) return;
+    const cfg = getEntranceConfig(reducedMotion);
+    if (cfg.durationMs === 0) {
+      fade.setValue(1);
+      scaleAnim.setValue(1);
+      return;
+    }
+    fade.setValue(0);
+    scaleAnim.setValue(cfg.initialScale);
+    Animated.parallel([
+      Animated.timing(fade, {
+        toValue: 1,
+        duration: cfg.durationMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+      Animated.timing(scaleAnim, {
+        toValue: 1,
+        duration: cfg.durationMs,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+    ]).start();
+  }, [song?.id, reducedMotion, fade, scaleAnim]);
 
   if (!song) return null;
 
@@ -104,14 +136,14 @@ export function OptionsSheet({
     </Pressable>
   );
 
-  const top = 49 * k;
+  const top = 86 * k;
   const bottom = 31 * k;
 
   const content = (
-    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+    <View style={[StyleSheet.absoluteFill, { zIndex: 50, elevation: 20 }]} pointerEvents="box-none">
       {/* tap outside closes — transparent, no dark overlay */}
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-      <View
+      <Animated.View
         style={[
           s.panel,
           {
@@ -120,6 +152,8 @@ export function OptionsSheet({
             width: 278 * k,
             maxHeight: frameH - top - bottom,
             borderRadius: 36 * k,
+            opacity: fade,
+            transform: [{ scale: scaleAnim }],
           },
         ]}
       >
@@ -130,7 +164,7 @@ export function OptionsSheet({
           <View style={[s.divider, { marginHorizontal: 26 * k }]} />
           {group2.map((r, i) => renderRow(r, i + group1.length))}
         </ScrollView>
-      </View>
+      </Animated.View>
     </View>
   );
 
