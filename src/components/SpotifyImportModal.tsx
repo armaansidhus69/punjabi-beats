@@ -89,6 +89,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const [retryingIdx, setRetryingIdx] = useState<number | null>(null);
   const [languagePref, setLanguagePref] = useState<(typeof LANGUAGE_OPTIONS)[number]>('No Preference');
   const [showDetails, setShowDetails] = useState(false);
+  const [skipLibraryDups, setSkipLibraryDups] = useState(false);
 
   const isVisible = visible ?? storeModalOpen;
   const dismissModal = onClose ?? closeModal;
@@ -154,11 +155,21 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
       return;
     }
 
+    const finalName = playlistName.trim() || 'Spotify Import';
+    if (!skipLibraryDups) {
+      const toSave = getSongsToSave();
+      if (!toSave.length) return;
+      createPlaylist(finalName, toSave);
+      onSaved?.(finalName, toSave.length);
+      clearSession();
+      dismissModal();
+      return;
+    }
+
     const lib = useLibrary.getState();
     const existingSongs = [...lib.likes, ...lib.playlists.flatMap((p) => p.songs)];
     const librarySet = buildLibraryTrackKeySet(existingSongs);
     const { toSave, skippedCount } = applyLibraryDedupeOnSave(librarySet);
-    const finalName = playlistName.trim() || 'Spotify Import';
 
     if (toSave.length > 0) {
       createPlaylist(finalName, toSave);
@@ -766,6 +777,31 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
               />
 
               <View style={[s.footer, { paddingHorizontal: 20 * k, paddingVertical: 14 * k, gap: 8 * k }]}>
+                {!savedSummary && songsToSave.length > 0 && (
+                  <Pressable
+                    testID="spotify-skip-library-dups"
+                    onPress={() => setSkipLibraryDups((v) => !v)}
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 * k }}
+                  >
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93' }}>
+                      Skip songs already in other playlists
+                    </Text>
+                    <View
+                      style={{
+                        width: 18 * k,
+                        height: 18 * k,
+                        borderRadius: 5 * k,
+                        borderWidth: 1,
+                        borderColor: skipLibraryDups ? '#FFFFFF' : 'rgba(255,255,255,0.28)',
+                        backgroundColor: skipLibraryDups ? '#FFFFFF' : 'transparent',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {skipLibraryDups && <Text style={{ fontFamily: FONT_BOLD, fontSize: 11 * k, color: '#111111' }}>✓</Text>}
+                    </View>
+                  </Pressable>
+                )}
                 {!savedSummary && playlistDuplicatesCount > 0 && (
                   <Text
                     testID="spotify-duplicate-count"
