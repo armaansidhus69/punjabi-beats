@@ -5,6 +5,7 @@ import {
   innerTubeFallbackStream,
   normalizeInnerTubeBase,
   searchInnerTubeSongs,
+  searchParallelEngines,
 } from '../innertubex.ts';
 
 describe('innertubex client', () => {
@@ -83,5 +84,27 @@ describe('innertubex client', () => {
       throw new Error('offline');
     });
     assert.equal(fail, null);
+  });
+
+  it('runs primary and secondary search engines in parallel and merges results', async () => {
+    const events: string[] = [];
+    const results = await searchParallelEngines(
+      async () => {
+        events.push('primary:start');
+        await new Promise((r) => setTimeout(r, 15));
+        events.push('primary:end');
+        return [{ id: 's1', title: '295', artist: 'Sidhu', album: '', duration: 270, artwork: '', streamUrl: 'u1' }];
+      },
+      async () => {
+        events.push('secondary:start');
+        await new Promise((r) => setTimeout(r, 15));
+        events.push('secondary:end');
+        return [{ id: 'yt:abc', title: '295', artist: 'Sidhu', album: '', duration: 270, artwork: '', streamUrl: 'u2' }];
+      },
+    );
+
+    // Both engines started before either finished (true parallel execution)
+    assert.deepEqual(events.slice(0, 2), ['primary:start', 'secondary:start']);
+    assert.deepEqual(results.map((r) => r.id), ['s1', 'yt:abc']);
   });
 });

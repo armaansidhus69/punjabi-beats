@@ -85,8 +85,8 @@ export const useCsvImport = create<CsvImportState & CsvImportActions>()(
           rows: st.rows,
           existingResults: st.results,
           searchFn: searchSongsWithFallback,
-          batchSize: 5,
-          batchDelayMs: 150,
+          batchSize: 10,
+          batchDelayMs: 40,
           shouldPause: () => pauseRequested || activeRunId !== runId,
           onBatch: (results) => {
             if (activeRunId !== runId) return;

@@ -112,3 +112,35 @@ export async function innerTubeFallbackStream(
     return null;
   }
 }
+
+/**
+ * Queries primary (JioSaavn) and optional secondary (InnerTubeX) engines in parallel,
+ * merging unique songs (primary results first) and failing only if all active engines fail.
+ */
+export async function searchParallelEngines(
+  primaryFn: () => Promise<Song[]>,
+  secondaryFn?: (() => Promise<Song[]>) | null,
+): Promise<Song[]> {
+  if (!secondaryFn) return primaryFn();
+
+  const [primaryRes, secondaryRes] = await Promise.allSettled([primaryFn(), secondaryFn()]);
+  const out: Song[] = [];
+  const seen = new Set<string>();
+
+  for (const res of [primaryRes, secondaryRes]) {
+    if (res.status === 'fulfilled') {
+      for (const s of res.value) {
+        if (!seen.has(s.id)) {
+          seen.add(s.id);
+          out.push(s);
+        }
+      }
+    }
+  }
+
+  if (out.length > 0 || primaryRes.status === 'fulfilled' || secondaryRes.status === 'fulfilled') {
+    return out;
+  }
+
+  throw primaryRes.reason;
+}
