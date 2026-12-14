@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { buildLibraryTrackKeySet } from '../api/libraryDedupe';
 import type { IndexedMatchResult } from '../api/resumableMatcher';
@@ -115,7 +116,10 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
           : buckets.alreadyInLibrary;
 
   const handleClose = () => {
-    // Modal closing keeps active/paused progress persisted so interrupted runs can resume.
+    if (savedSummary) {
+      clearSession();
+    }
+    // Otherwise keep active/paused progress persisted so interrupted runs can resume.
     onClose();
   };
 
@@ -186,6 +190,12 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
       <View style={[s.backdrop, showCompactDialog ? s.backdropCentered : s.backdropSheet]}>
         {showCompactDialog ? (
           <View style={[s.dialogCard, { maxWidth: 348 * k, borderRadius: 28 * k }]}>
+            <LinearGradient
+              pointerEvents="none"
+              colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.01)', 'rgba(255,255,255,0.08)', 'rgba(255,255,255,0.02)']}
+              locations={[0, 0.35, 0.72, 1]}
+              style={StyleSheet.absoluteFill}
+            />
             <View style={{ paddingHorizontal: 22 * k, paddingTop: 24 * k, paddingBottom: 18 * k, gap: 14 * k }}>
               <View style={{ gap: 8 * k, alignItems: 'center' }}>
                 <Text style={{ fontFamily: FONT_BOLD, fontSize: 18.5 * k, color: '#FFFFFF', textAlign: 'center' }}>

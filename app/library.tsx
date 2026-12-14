@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image } from 'expo-image';
+import Svg, { Circle, Path } from 'react-native-svg';
 import type { Song } from '../src/api/saavn';
 import { useLibrary } from '../src/store/library';
 import { usePlayer } from '../src/store/player';
@@ -31,6 +32,7 @@ export default function Library() {
   const deletePlaylist = useLibrary((s) => s.deletePlaylist);
   const playSong = usePlayer((s) => s.playSong);
   const k = useScale();
+  const { width } = useWindowDimensions();
   const bottomPad = useBottomInsetPadding();
 
   const [importOpen, setImportOpen] = useState(false);
@@ -52,6 +54,9 @@ export default function Library() {
   const spotifySavedSummary = useSpotifyImport((s) => s.savedSummary);
 
   const detailPlaylist = detailPlaylistId ? playlists.find((p) => p.id === detailPlaylistId) ?? null : null;
+  const cols = width >= 900 ? 4 : width >= 620 ? 3 : 2;
+  const tileGap = 12 * k;
+  const tileWidth = Math.floor((Math.min(width, 960) - 40 * k - tileGap * (cols - 1)) / cols);
 
   return (
     <View style={s.scroll}>
@@ -68,28 +73,28 @@ export default function Library() {
           <>
             <View style={[s.titleRow, { marginBottom: 18 * k }]}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+              <View style={[s.headerPill, { borderRadius: 999, padding: 4 * k, gap: 4 * k }]}>
                 <Pressable
-                  testID="library-import-spotify"
+                  testID="library-import-spotify-pill"
                   onPress={() => setImportOpen(true)}
                   style={({ pressed }) => [
-                    s.importBtn,
-                    { paddingHorizontal: 12 * k, height: 36 * k, borderRadius: 999 },
-                    pressed && { opacity: 0.8 },
+                    s.headerPillBtn,
+                    { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
+                    pressed && { opacity: 0.75 },
                   ]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>+ Link</Text>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>+ Spotify</Text>
                 </Pressable>
                 <Pressable
-                  testID="library-import-csv"
+                  testID="library-import-csv-pill"
                   onPress={() => setCsvOpen(true)}
                   style={({ pressed }) => [
-                    s.csvBtn,
-                    { paddingHorizontal: 12 * k, height: 36 * k, borderRadius: 999 },
-                    pressed && { opacity: 0.8 },
+                    s.headerPillBtn,
+                    { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
+                    pressed && { opacity: 0.75 },
                   ]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>+ CSV</Text>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>+ CSV</Text>
                 </Pressable>
               </View>
             </View>
@@ -124,107 +129,142 @@ export default function Library() {
               </View>
             )}
 
-            {playlists.length > 0 && (
-              <Section title={`Playlists (${playlists.length})`} k={k}>
-                <View style={{ gap: 10 * k }}>
-                  {playlists.map((p) => {
-                    const open = expandedId === p.id;
-                    const confirming = confirmDeleteId === p.id;
-                    const isLarge = p.songs.length > INLINE_PLAYLIST_LIMIT;
-                    return (
-                      <View key={p.id} style={[s.plCard, { borderRadius: 14 * k }]}>
+            <Section title={playlists.length > 0 ? `Playlists (${playlists.length})` : 'Playlists'} k={k}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tileGap }}>
+                <Pressable
+                  testID="library-import-spotify"
+                  onPress={() => setImportOpen(true)}
+                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.8 }]}
+                >
+                  <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 16 * k }]}>
+                    <Svg width={44 * k} height={44 * k} viewBox="0 0 24 24">
+                      <Circle cx={12} cy={12} r={10} fill="#FFFFFF" />
+                      <Path
+                        d="M7.6 9.9c3-.8 6.4-.6 9.1.7M8.2 12.7c2.4-.6 5.1-.5 7.4.6M8.8 15.3c1.9-.4 4-.3 5.8.5"
+                        stroke="#161618"
+                        strokeWidth={1.7}
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    </Svg>
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                    Import Spotify
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                    From a playlist link
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="library-import-csv"
+                  onPress={() => setCsvOpen(true)}
+                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.8 }]}
+                >
+                  <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 16 * k }]}>
+                    <Svg width={36 * k} height={36 * k} viewBox="0 0 24 24">
+                      <Path d="M12 5v14M5 12h14" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+                    </Svg>
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                    Import CSV
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                    Exportify spreadsheet
+                  </Text>
+                </Pressable>
+
+                {playlists.map((p) => {
+                  const cover = p.songs.find((song) => song.artwork)?.artwork;
+                  const confirming = confirmDeleteId === p.id;
+                  return (
+                    <View key={p.id} style={{ width: tileWidth }}>
+                      <View style={{ width: tileWidth, height: tileWidth }}>
                         <Pressable
                           onPress={() => {
                             setConfirmDeleteId(null);
-                            if (isLarge) setDetailPlaylistId(p.id);
-                            else setExpandedId(open ? null : p.id);
+                            setDetailPlaylistId(p.id);
                           }}
-                          style={[s.plHeader, { paddingHorizontal: 14 * k, paddingVertical: 12 * k }]}
+                          style={({ pressed }) => [
+                            s.tileSquare,
+                            { width: tileWidth, height: tileWidth, borderRadius: 16 * k },
+                            pressed && { opacity: 0.85 },
+                          ]}
                         >
-                          <View style={{ flex: 1 }}>
-                            <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>
-                              {p.name}
-                            </Text>
-                            <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 }}>
-                              {`${p.songs.length.toLocaleString()} ${p.songs.length === 1 ? 'song' : 'songs'}${isLarge ? ' · Tap to browse' : ''}`}
-                            </Text>
-                          </View>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
-                            {confirming ? (
-                              <>
-                                <Pressable
-                                  hitSlop={8}
-                                  onPress={(e) => {
-                                    e.stopPropagation();
-                                    setConfirmDeleteId(null);
-                                  }}
-                                  style={[s.plCancelBtn, { paddingHorizontal: 10 * k, height: 30 * k, borderRadius: 999 }]}
-                                >
-                                  <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#FFFFFF' }}>Cancel</Text>
-                                </Pressable>
-                                <Pressable
-                                  hitSlop={8}
-                                  testID={`confirm-delete-${p.id}`}
-                                  onPress={(e) => {
-                                    e.stopPropagation();
-                                    deletePlaylist(p.id);
-                                    setConfirmDeleteId(null);
-                                    if (open) setExpandedId(null);
-                                    if (detailPlaylistId === p.id) setDetailPlaylistId(null);
-                                  }}
-                                  style={[s.plConfirmDelBtn, { paddingHorizontal: 10 * k, height: 30 * k, borderRadius: 999 }]}
-                                >
-                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>Confirm</Text>
-                                </Pressable>
-                              </>
-                            ) : (
-                              <>
-                                {p.songs.length > 0 && (
-                                  <Pressable
-                                    hitSlop={8}
-                                    onPress={(e) => {
-                                      e.stopPropagation();
-                                      playSong(p.songs[0], p.songs, p.name);
-                                    }}
-                                    style={[s.plPlayBtn, { paddingHorizontal: 12 * k, height: 30 * k, borderRadius: 999 }]}
-                                  >
-                                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>Play</Text>
-                                  </Pressable>
-                                )}
-                                <Pressable
-                                  hitSlop={8}
-                                  testID={`delete-playlist-${p.id}`}
-                                  onPress={(e) => {
-                                    e.stopPropagation();
-                                    setConfirmDeleteId(p.id);
-                                  }}
-                                  style={[s.plDelBtn, { paddingHorizontal: 10 * k, height: 30 * k, borderRadius: 999 }]}
-                                >
-                                  <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#FF6961' }}>Delete</Text>
-                                </Pressable>
-                              </>
-                            )}
-                          </View>
+                          {cover ? (
+                            <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                          ) : (
+                            <Svg width={34 * k} height={34 * k} viewBox="0 0 24 24">
+                              <Path
+                                d="M9 18V5l12-2v13M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM21 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"
+                                stroke="#8E8E93"
+                                strokeWidth={1.8}
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                fill="none"
+                              />
+                            </Svg>
+                          )}
                         </Pressable>
-                        {open && !isLarge && (
-                          <View style={{ paddingHorizontal: 12 * k, paddingBottom: 10 * k, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' }}>
-                            {p.songs.length === 0 ? (
-                              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', paddingVertical: 10 * k }}>
-                                Empty playlist.
-                              </Text>
-                            ) : (
-                              p.songs.map((song) => (
-                                <SongListRow key={song.id} song={song} queue={p.songs} from={p.name} onOptions={setSelectedSong} />
-                              ))
-                            )}
-                          </View>
+                        {p.songs.length > 0 && (
+                          <Pressable
+                            hitSlop={8}
+                            accessibilityLabel={`Play ${p.name}`}
+                            onPress={() => playSong(p.songs[0], p.songs, p.name)}
+                            style={[s.tilePlayFab, { width: 34 * k, height: 34 * k, borderRadius: 17 * k, right: 8 * k, bottom: 8 * k }]}
+                          >
+                            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#111111' }}>▶</Text>
+                          </Pressable>
                         )}
                       </View>
-                    );
-                  })}
-                </View>
-              </Section>
-            )}
+                      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 8 * k, gap: 6 * k }}>
+                        <View style={{ flex: 1 }}>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>
+                            {p.name}
+                          </Text>
+                          <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                            {`${p.songs.length.toLocaleString()} ${p.songs.length === 1 ? 'song' : 'songs'}`}
+                          </Text>
+                        </View>
+                        {confirming ? (
+                          <View style={{ flexDirection: 'row', gap: 4 * k }}>
+                            <Pressable
+                              hitSlop={6}
+                              onPress={() => setConfirmDeleteId(null)}
+                              style={[s.plCancelBtn, { paddingHorizontal: 8 * k, height: 24 * k, borderRadius: 999 }]}
+                            >
+                              <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#FFFFFF' }}>No</Text>
+                            </Pressable>
+                            <Pressable
+                              hitSlop={6}
+                              testID={`confirm-delete-${p.id}`}
+                              onPress={() => {
+                                deletePlaylist(p.id);
+                                setConfirmDeleteId(null);
+                                if (expandedId === p.id) setExpandedId(null);
+                                if (detailPlaylistId === p.id) setDetailPlaylistId(null);
+                              }}
+                              style={[s.plConfirmDelBtn, { paddingHorizontal: 8 * k, height: 24 * k, borderRadius: 999 }]}
+                            >
+                              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#FFFFFF' }}>Del</Text>
+                            </Pressable>
+                          </View>
+                        ) : (
+                          <Pressable
+                            hitSlop={6}
+                            testID={`delete-playlist-${p.id}`}
+                            onPress={() => setConfirmDeleteId(p.id)}
+                            style={[s.plDelBtn, { paddingHorizontal: 8 * k, height: 24 * k, borderRadius: 999 }]}
+                          >
+                            <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#FF6961' }}>✕</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </Section>
 
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 20 * k, color: '#FFFFFF', marginBottom: 8 * k }}>
               {`Liked songs (${likes.length})`}
@@ -325,17 +365,25 @@ export default function Library() {
 const s = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: '#000000' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  importBtn: {
-    backgroundColor: '#1C1C1E',
+  headerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(29,185,84,0.5)',
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  headerPillBtn: { alignItems: 'center', justifyContent: 'center' },
+  tileSquare: {
+    backgroundColor: '#161618',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  csvBtn: {
-    backgroundColor: '#1C1C1E',
-    borderWidth: 1,
-    borderColor: 'rgba(10,132,255,0.5)',
+  tilePlayFab: {
+    position: 'absolute',
+    backgroundColor: 'rgba(255,255,255,0.92)',
     alignItems: 'center',
     justifyContent: 'center',
   },
