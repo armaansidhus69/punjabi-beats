@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MOODS, searchSongs } from '../src/api/saavn';
 import { usePlayer } from '../src/store/player';
-import { useScale } from '../src/theme/layout';
+import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED } from '../src/theme/fonts';
 
 /** Explore — artwork-backed mood grid: art + colour wash + label. */
@@ -13,6 +13,13 @@ export default function Explore() {
   const [loading, setLoading] = useState<string | null>(null);
   const playSong = usePlayer((s) => s.playSong);
   const k = useScale();
+  const bottomPad = useBottomInsetPadding();
+  const { width } = useWindowDimensions();
+
+  const pad = 20 * k;
+  const gap = 13 * k;
+  const cols = width >= 900 ? 4 : width >= 620 ? 3 : 2;
+  const tileSize = Math.floor((width - pad * 2 - gap * (cols - 1)) / cols);
 
   useEffect(() => {
     let alive = true;
@@ -39,15 +46,15 @@ export default function Explore() {
   };
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: 224 * k }} showsVerticalScrollIndicator={false}>
+    <ScrollView style={s.scroll} contentContainerStyle={{ padding: pad, paddingTop: 16 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 18 * k }}>Explore</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 13 * k }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
         {MOODS.map((m) => (
           <Pressable
             key={m.label}
             onPress={() => start(m)}
             style={({ pressed }) => [
-              { width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E', padding: 12 * k, justifyContent: 'space-between' },
+              { width: tileSize, height: tileSize, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E', padding: 12 * k, justifyContent: 'space-between' },
               pressed && { opacity: 0.85 },
             ]}
           >

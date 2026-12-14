@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import { fetchHome, searchSongs, type SearchSection, type Song } from '../src/api/saavn';
 import { OptionsSheet } from '../src/components/OptionsSheet';
 import { usePlayer } from '../src/store/player';
-import { useScale } from '../src/theme/layout';
+import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
 const RELAX_QUERIES = ['punjabi lofi chill', 'soft punjabi songs', 'acoustic punjabi'];
@@ -94,6 +94,36 @@ function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[];
     >
       <View style={{ width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E' }}>
         {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
+        <Pressable
+          hitSlop={8}
+          accessibilityLabel={`Options for ${song.title}`}
+          onPress={(e) => {
+            e.stopPropagation();
+            onOptions(song);
+          }}
+          style={({ pressed }) => [
+            {
+              position: 'absolute',
+              top: 8 * k,
+              right: 8 * k,
+              width: 28 * k,
+              height: 28 * k,
+              borderRadius: 14 * k,
+              backgroundColor: 'rgba(0,0,0,0.55)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.18)',
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            pressed && { opacity: 0.7 },
+          ]}
+        >
+          <Svg width={14 * k} height={14 * k} viewBox="0 0 24 24">
+            <Circle cx="5" cy="12" r="2" fill="#FFFFFF" />
+            <Circle cx="12" cy="12" r="2" fill="#FFFFFF" />
+            <Circle cx="19" cy="12" r="2" fill="#FFFFFF" />
+          </Svg>
+        </Pressable>
       </View>
       <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF', marginTop: 8 * k }}>{song.title}</Text>
       <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
@@ -120,6 +150,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Song | null>(null);
   const k = useScale();
+  const bottomPad = useBottomInsetPadding();
 
   const load = () => {
     setLoading(true);
@@ -144,7 +175,7 @@ export default function Home() {
   return (
     <ScrollView
       style={s.scroll}
-      contentContainerStyle={{ paddingBottom: 224 * k, paddingTop: 12 * k }}
+      contentContainerStyle={{ paddingBottom: bottomPad, paddingTop: 12 * k }}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor="#FFFFFF" />}
     >
@@ -178,7 +209,15 @@ export default function Home() {
       {loading && sections.length === 0 ? (
         <ActivityIndicator color="#FFFFFF" style={{ marginTop: 40 }} />
       ) : sections.length === 0 ? (
-        <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', paddingHorizontal: 20 * k }}>Couldn't load music. Pull down to retry.</Text>
+        <View style={{ paddingHorizontal: 20 * k, gap: 10 * k, alignItems: 'flex-start' }}>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>Couldn't load music. Check your connection and retry.</Text>
+          <Pressable
+            onPress={load}
+            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 16 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Retry</Text>
+          </Pressable>
+        </View>
       ) : (
         sections.map((sec) => <Row key={sec.label} label={prettyLabel(sec.label)} songs={sec.songs} k={k} onOptions={setSelected} />)
       )}

@@ -1,13 +1,24 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import Svg, { Circle } from 'react-native-svg';
 import type { Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
 import { useScale } from '../theme/layout';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { AnimatedHeart } from './AnimatedHeart';
 
-/** Plain list row: artwork, title and artist, with the current track highlighted. */
-export function SongListRow({ song, queue, from }: { song: Song; queue: Song[]; from: string }) {
+/** Plain list row: artwork, title, artist, heart, and optional options trigger. */
+export function SongListRow({
+  song,
+  queue,
+  from,
+  onOptions,
+}: {
+  song: Song;
+  queue: Song[];
+  from: string;
+  onOptions?: (song: Song) => void;
+}) {
   const playSong = usePlayer((s) => s.playSong);
   const current = usePlayer((s) => s.current);
   const isLiked = usePlayer((s) => s.isLiked(song.id));
@@ -17,6 +28,7 @@ export function SongListRow({ song, queue, from }: { song: Song; queue: Song[]; 
   return (
     <Pressable
       onPress={() => playSong(song, queue, from)}
+      onLongPress={onOptions ? () => onOptions(song) : undefined}
       style={({ pressed }) => [s.row, { gap: 12 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
     >
       <View style={{ width: 52 * k, height: 52 * k, borderRadius: 8 * k, overflow: 'hidden', backgroundColor: '#1C1C1E' }}>
@@ -30,10 +42,25 @@ export function SongListRow({ song, queue, from }: { song: Song; queue: Song[]; 
         hitSlop={12}
         testID={`heart-${song.id}`}
         onPress={(e) => { e.stopPropagation(); toggleLike(song); }}
-        style={{ paddingHorizontal: 8 * k, paddingVertical: 10 * k }}
+        style={{ paddingHorizontal: 6 * k, paddingVertical: 10 * k }}
       >
         <AnimatedHeart liked={isLiked} size={19 * k} trackKey={song.id} unlikedColor="#8E8E93" />
       </Pressable>
+      {onOptions && (
+        <Pressable
+          hitSlop={10}
+          accessibilityLabel="Song options"
+          testID={`options-${song.id}`}
+          onPress={(e) => { e.stopPropagation(); onOptions(song); }}
+          style={({ pressed }) => [{ paddingHorizontal: 6 * k, paddingVertical: 10 * k }, pressed && { opacity: 0.6 }]}
+        >
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Circle cx="5" cy="12" r="1.8" fill="#8E8E93" />
+            <Circle cx="12" cy="12" r="1.8" fill="#8E8E93" />
+            <Circle cx="19" cy="12" r="1.8" fill="#8E8E93" />
+          </Svg>
+        </Pressable>
+      )}
     </Pressable>
   );
 }
