@@ -71,14 +71,14 @@ export function BackgroundImportBar() {
           ]}
         >
           {fetchingLink || status === 'running' ? (
-            <ActivityIndicator size="small" color="#30D158" />
+            <ActivityIndicator size="small" color="#FFFFFF" />
           ) : (
             <View
               style={{
                 width: 8 * k,
                 height: 8 * k,
                 borderRadius: 4 * k,
-                backgroundColor: status === 'completed' ? '#30D158' : '#FFD60A',
+                backgroundColor: status === 'completed' ? '#FFFFFF' : '#FFD60A',
               }}
             />
           )}
@@ -99,31 +99,31 @@ export function BackgroundImportBar() {
             onPress={pause}
             style={[s.actionPill, { paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
           >
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#FFD60A' }}>Pause</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#FFFFFF' }}>Pause</Text>
           </Pressable>
         )}
         {!fetchingLink && status === 'paused' && (
           <Pressable
             hitSlop={8}
             onPress={() => void runMatching()}
-            style={[s.actionPill, { paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
+            style={[s.actionPill, { paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999, backgroundColor: '#FFFFFF' }]}
           >
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#0A84FF' }}>Resume</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#111111' }}>Resume</Text>
           </Pressable>
         )}
         {status === 'completed' && (
           <Pressable
             hitSlop={8}
             onPress={openModal}
-            style={[s.actionPill, { paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999, backgroundColor: 'rgba(48,209,88,0.2)' }]}
+            style={[s.actionPill, { paddingHorizontal: 12 * k, height: 26 * k, borderRadius: 999, backgroundColor: '#FFFFFF' }]}
           >
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#30D158' }}>Open</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#111111' }}>Open</Text>
           </Pressable>
         )}
 
         {!fetchingLink && totalCount > 0 && (
           <View style={s.progressTrack}>
-            <View style={[s.progressFill, { width: `${pct}%`, backgroundColor: status === 'completed' ? '#30D158' : '#0A84FF' }]} />
+            <View style={[s.progressFill, { width: `${pct}%`, backgroundColor: '#FFFFFF' }]} />
           </View>
         )}
       </View>

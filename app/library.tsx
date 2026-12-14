@@ -47,11 +47,6 @@ export default function Library() {
   const csvDone = csvResults.filter(Boolean).length;
 
   const openSpotifyModal = useSpotifyImport((s) => s.openModal);
-  const spotifyTracks = useSpotifyImport((s) => s.tracks);
-  const spotifyFetching = useSpotifyImport((s) => s.fetchingLink);
-  const spotifyNext = useSpotifyImport((s) => s.nextIndex);
-  const spotifyStatus = useSpotifyImport((s) => s.status);
-  const spotifySavedSummary = useSpotifyImport((s) => s.savedSummary);
 
   const detailPlaylist = detailPlaylistId ? playlists.find((p) => p.id === detailPlaylistId) ?? null : null;
   const cols = width >= 900 ? 4 : width >= 620 ? 3 : 2;
@@ -98,22 +93,6 @@ export default function Library() {
                 </Pressable>
               </View>
             </View>
-
-            {(spotifyFetching || (spotifyTracks.length > 0 && spotifyStatus !== 'idle' && !spotifySavedSummary)) && (
-              <Pressable
-                testID="library-resume-spotify"
-                onPress={openSpotifyModal}
-                style={[s.spotifyResumeBanner, { borderRadius: 12 * k, padding: 12 * k, marginBottom: 12 * k }]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#30D158' }}>
-                  {spotifyFetching
-                    ? 'Reading Spotify playlist in background · Tap to open'
-                    : spotifyStatus === 'running'
-                      ? `Importing Spotify in background: ${spotifyNext.toLocaleString()} / ${spotifyTracks.length.toLocaleString()} songs · Tap to open`
-                      : `Spotify import ${spotifyStatus === 'completed' ? 'ready to save' : 'paused'}: ${spotifyNext.toLocaleString()} / ${spotifyTracks.length.toLocaleString()} songs · Tap to open`}
-                </Text>
-              </Pressable>
-            )}
 
             {csvRows.length > 0 && csvStatus !== 'idle' && (
               <Pressable

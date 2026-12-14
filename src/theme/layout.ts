@@ -1,5 +1,6 @@
 import { useWindowDimensions } from 'react-native';
 import { usePlayer } from '../store/player';
+import { useSpotifyImport } from '../store/spotifyImport';
 
 /** Sizes are designed for a 393px wide screen; scale with width, clamped for tablets/desktop. */
 export function useScale(): number {
@@ -7,9 +8,12 @@ export function useScale(): number {
   return Math.min(1.2, Math.max(0.85, width / 393));
 }
 
-/** Bottom scroll clearance above NavDock (and MiniPlayer when a track is loaded). */
+/** Bottom scroll clearance above NavDock (and MiniPlayer / BackgroundImportBar when visible). */
 export function useBottomInsetPadding(): number {
   const k = useScale();
   const hasCurrent = usePlayer((s) => Boolean(s.current));
-  return (hasCurrent ? 196 : 116) * k;
+  const hasBgBar = useSpotifyImport(
+    (st) => !st.modalOpen && (st.fetchingLink || (st.tracks.length > 0 && st.status !== 'idle' && !st.savedSummary)),
+  );
+  return ((hasCurrent ? 196 : 116) + (hasBgBar ? 56 : 0)) * k;
 }
