@@ -518,6 +518,31 @@ describe('matchSpotifyTrack', () => {
     assert.equal(dholBoth.status, 'matched');
     assert.equal(dholBoth.song?.id, 'yt:dhol-ok');
   });
+
+  it('matches full-name artist credits across honorific/group affixes without auto-matching single surnames', async () => {
+    const track = makeTrack({
+      title: 'Singhan Naal Vair',
+      artist: 'Kam Lohgarh, Mehal Singh Chandigarh Jatha',
+      artists: ['Kam Lohgarh', 'Mehal Singh Chandigarh Jatha'],
+      durationSec: 178,
+    });
+    const exactSinger = makeSong({
+      id: 'yt:mehal-1',
+      title: 'Singhan Naal Vair',
+      artist: 'Bhai Mehal Singh Ji',
+      duration: 178,
+    });
+    const res = await matchSpotifyTrack(track, async () => [exactSinger]);
+    assert.equal(res.status, 'matched');
+    assert.equal(res.song?.id, 'yt:mehal-1');
+
+    // Guard: sharing only a single surname token (e.g. "Gill") must NOT auto-match
+    const surnameOnly = await matchSpotifyTrack(
+      makeTrack({ title: 'Toyya Patt', artist: 'V21 Gill', artists: ['V21 Gill'], durationSec: 137 }),
+      async () => [makeSong({ id: 'yt:viraj', title: 'Toyya Patt', artist: 'Viraj Gill', duration: 137 })],
+    );
+    assert.equal(surnameOnly.status, 'needs_review');
+  });
 });
 
 describe('matchSpotifyPlaylist', () => {

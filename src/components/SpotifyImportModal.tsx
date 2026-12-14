@@ -52,6 +52,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const restartMatching = useSpotifyImport((s) => s.restartMatching);
   const runMatching = useSpotifyImport((s) => s.runMatching);
   const pause = useSpotifyImport((s) => s.pause);
+  const retryTrack = useSpotifyImport((s) => s.retryTrack);
   const setPlaylistName = useSpotifyImport((s) => s.setPlaylistName);
   const toggleMatched = useSpotifyImport((s) => s.toggleMatched);
   const replaceMatchedSong = useSpotifyImport((s) => s.replaceMatchedSong);
@@ -67,6 +68,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
   const [loadingLink, setLoadingLink] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [tab, setTab] = useState<FilterTab>('matched');
+  const [retryingIdx, setRetryingIdx] = useState<number | null>(null);
 
   const hasSession = tracks.length > 0 && status !== 'idle';
   const totalCount = total || tracks.length;
@@ -284,6 +286,18 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                         {`${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%)`}
                       </Text>
                     </View>
+                    {buckets.matched.length > 0 && (
+                      <Pressable
+                        testID="spotify-play-matched-btn"
+                        onPress={() => {
+                          const queue = buckets.matched.map((m) => m.result.song).filter((x): x is NonNullable<typeof x> => Boolean(x));
+                          if (queue.length) playSong(queue[0], queue, playlistName.trim() || 'Spotify Import');
+                        }}
+                        style={[s.smallActionBtn, { backgroundColor: 'rgba(48,209,88,0.18)', borderWidth: 1, borderColor: 'rgba(48,209,88,0.45)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 }]}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#30D158' }}>▶ Play</Text>
+                      </Pressable>
+                    )}
                     {status === 'running' ? (
                       <Pressable
                         testID="spotify-pause-btn"
@@ -506,15 +520,32 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
 
                   if (tab === 'needs_review') {
                     const picked = pickedReview[item.index];
+                    const isRetrying = retryingIdx === item.index;
                     return (
                       <View style={[s.reviewCard, { borderRadius: 12 * k, padding: 12 * k, gap: 8 * k }]}>
-                        <View>
-                          <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
-                            {`${rowNum} · ${item.result.spotify.title}`}
-                          </Text>
-                          <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
-                            {`Spotify: ${item.result.spotify.artist || 'Unknown artist'}`}
-                          </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+                          <View style={{ flex: 1 }}>
+                            <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>
+                              {`${rowNum} · ${item.result.spotify.title}`}
+                            </Text>
+                            <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                              {`Spotify: ${item.result.spotify.artist || 'Unknown artist'}`}
+                            </Text>
+                          </View>
+                          {!savedSummary && (
+                            <Pressable
+                              disabled={isRetrying}
+                              onPress={() => {
+                                setRetryingIdx(item.index);
+                                void retryTrack(item.index).finally(() => setRetryingIdx((cur) => (cur === item.index ? null : cur)));
+                              }}
+                              style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
+                            >
+                              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#0A84FF' }}>
+                                {isRetrying ? '…' : 'Retry'}
+                              </Text>
+                            </Pressable>
+                          )}
                         </View>
                         <View style={{ gap: 6 * k }}>
                           {item.result.candidates.map((cand) => {
@@ -575,6 +606,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                     );
                   }
 
+                  const isRetrying = retryingIdx === item.index;
                   return (
                     <View style={[s.rowCard, { borderRadius: 12 * k, paddingHorizontal: 14 * k, paddingVertical: 10 * k }]}>
                       <View style={{ flex: 1 }}>
@@ -585,6 +617,20 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                           {item.result.spotify.artist || 'Unknown artist'}
                         </Text>
                       </View>
+                      {!savedSummary && (
+                        <Pressable
+                          disabled={isRetrying}
+                          onPress={() => {
+                            setRetryingIdx(item.index);
+                            void retryTrack(item.index).finally(() => setRetryingIdx((cur) => (cur === item.index ? null : cur)));
+                          }}
+                          style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 10 * k, height: 26 * k, borderRadius: 999 }]}
+                        >
+                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: '#0A84FF' }}>
+                            {isRetrying ? '…' : 'Retry'}
+                          </Text>
+                        </Pressable>
+                      )}
                     </View>
                   );
                 }}

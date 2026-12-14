@@ -12,6 +12,7 @@ import {
 import { searchSongsWithFallback } from '../api/engineFallback';
 import type { Song } from '../api/saavn';
 import type { SpotifyResourceKind, SpotifyTrack } from '../api/spotify';
+import { matchSpotifyTrack } from '../api/spotifyMatcher';
 import {
   buildSpotifyImportBuckets,
   computeCheckpointNextIndex,
@@ -54,6 +55,7 @@ interface SpotifyImportActions {
   restartMatching: () => Promise<void>;
   runMatching: () => Promise<void>;
   pause: () => void;
+  retryTrack: (index: number) => Promise<void>;
   setPlaylistName: (name: string) => void;
   toggleMatched: (index: number) => void;
   replaceMatchedSong: (index: number, song: Song) => void;
@@ -148,8 +150,8 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
           rows,
           existingResults: st.results,
           searchFn: searchSongsWithFallback,
-          batchSize: 10,
-          batchDelayMs: 40,
+          batchSize: 6,
+          batchDelayMs: 60,
           shouldPause: () => pauseRequested || activeRunId !== runId,
           onBatch: (results) => {
             if (activeRunId !== runId) return;
@@ -174,6 +176,29 @@ export const useSpotifyImport = create<SpotifyImportState & SpotifyImportActions
       },
 
       setPlaylistName: (playlistName) => set({ playlistName }),
+
+      retryTrack: async (index) => {
+        const track = get().tracks[index];
+        if (!track) return;
+        const fresh = await matchSpotifyTrack(track, searchSongsWithFallback);
+        set((st) => {
+          const results = [...st.results];
+          results[index] = { index, result: fresh };
+          const nextExcluded = { ...st.excludedMatched };
+          const nextPicked = { ...st.pickedReview };
+          if (fresh.status === 'matched') {
+            delete nextExcluded[index];
+            delete nextPicked[index];
+          }
+          return {
+            results,
+            excludedMatched: nextExcluded,
+            pickedReview: nextPicked,
+            nextIndex: computeCheckpointNextIndex(results),
+            buckets: buildSpotifyImportBuckets(results, new Set(st.libraryDuplicateIndices)),
+          };
+        });
+      },
 
       toggleMatched: (index) =>
         set((st) => ({

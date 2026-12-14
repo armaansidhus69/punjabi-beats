@@ -2,7 +2,7 @@ import { searchSongs, type Song } from './saavn.ts';
 
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
 const HEALTH_TIMEOUT_MS = 2500;
-const SEARCH_TIMEOUT_MS = 5000;
+const SEARCH_TIMEOUT_MS = 12000;
 
 interface MediaItemDto {
   id: string;

@@ -246,6 +246,23 @@ function splitArtists(raw: string): string[] {
     .filter(Boolean);
 }
 
+const ARTIST_AFFIX_RE = /\b(?:bhai|ji|ustad|sant|pandit|jatha|records?|productions?|entertainment|music|official)\b/gi;
+
+function stripArtistAffixes(artistNorm: string): string {
+  return artistNorm.replace(ARTIST_AFFIX_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function sharedFullNameTokens(a: string, b: string): number {
+  const ta = tokenize(stripArtistAffixes(a)).filter((t) => t.length >= 2);
+  const tb = new Set(tokenize(stripArtistAffixes(b)).filter((t) => t.length >= 2));
+  if (ta.length < 2 || tb.size < 2) return 0;
+  let shared = 0;
+  for (const t of ta) {
+    if (tb.has(t)) shared++;
+  }
+  return shared;
+}
+
 function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candidateArtistRaw: string): { score: number; bonus: number } {
   const sList = (spotifyArtists.length ? spotifyArtists : splitArtists(spotifyArtistRaw))
     .map((a) => normalizeText(a))
@@ -261,6 +278,19 @@ function scoreArtist(spotifyArtists: string[], spotifyArtistRaw: string, candida
   if (sList.some((s) => cList.includes(s))) return { score: 0.85, bonus: 10 };
   if (sList.some((s) => cList.some((c) => compactText(c) === compactText(s) || squeezeRepeats(c) === squeezeRepeats(s)))) {
     return { score: 0.82, bonus: 8 };
+  }
+
+  // Match full-name artist credits even when honorifics/group words or city affixes are attached (e.g. "Bhai Mehal Singh Ji" vs "Mehal Singh Chandigarh Jatha").
+  if (
+    sList.some((s) => {
+      const sCore = stripArtistAffixes(s);
+      return cList.some((c) => {
+        const cCore = stripArtistAffixes(c);
+        return (sCore.length >= 4 && sCore === cCore) || sharedFullNameTokens(s, c) >= 2;
+      });
+    })
+  ) {
+    return { score: 0.85, bonus: 12 };
   }
 
   const cJoined = normalizeText(candidateArtistRaw);
