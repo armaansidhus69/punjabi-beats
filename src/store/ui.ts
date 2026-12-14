@@ -32,7 +32,7 @@ export const useUi = create<UiState>()(
       lyricsTextSize: LYRICS_TEXT_SIZE.default,
       lyricsLineSpacing: LYRICS_LINE_SPACING.default,
       haptics: true,
-      innerTubeEnabled: false,
+      innerTubeEnabled: true,
       innerTubeUrl: DEFAULT_INNERTUBEX_URL,
       setLyricsTextSize: (n) => set({ lyricsTextSize: Math.min(LYRICS_TEXT_SIZE.max, Math.max(LYRICS_TEXT_SIZE.min, n)) }),
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
@@ -42,16 +42,16 @@ export const useUi = create<UiState>()(
     }),
     {
       name: 'pb-ui',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => AsyncStorage),
-      migrate: (persisted: unknown) => {
+      migrate: (persisted: unknown, fromVersion: number) => {
         const prev = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<UiState>;
         return {
           mode: 'glass' as const,
           lyricsTextSize: prev.lyricsTextSize ?? LYRICS_TEXT_SIZE.default,
           lyricsLineSpacing: prev.lyricsLineSpacing ?? LYRICS_LINE_SPACING.default,
           haptics: prev.haptics ?? true,
-          innerTubeEnabled: prev.innerTubeEnabled ?? false,
+          innerTubeEnabled: fromVersion < 3 ? true : (prev.innerTubeEnabled ?? true),
           innerTubeUrl: prev.innerTubeUrl || DEFAULT_INNERTUBEX_URL,
         };
       },
