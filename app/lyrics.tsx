@@ -7,8 +7,8 @@ import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 import { fmtTime } from '../src/theme/tokens';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 import { useScale } from '../src/theme/layout';
-import { fetchLyricsCached } from '../src/store/lyricsCache';
-import { activeLineIndex, parseLrc, type Line } from '../src/api/lrc';
+import { fetchLyricsCached, formatOffsetMs, useLyricsOffsets } from '../src/store/lyricsCache';
+import { activeLineIndex, parseLrc, seekTimeForLine, type Line } from '../src/api/lrc';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { Background } from '../src/components/player/Background';
@@ -34,6 +34,7 @@ export default function Lyrics() {
   const viewHRef = useRef(0);
   const textSize = useUi((s) => s.lyricsTextSize);
   const lineSpacing = useUi((s) => s.lyricsLineSpacing);
+  const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
   const bright = useCoverBrightness(current?.artwork);
   const k = useScale();
 
@@ -68,7 +69,7 @@ export default function Lyrics() {
     return () => { alive = false; };
   }, [current?.id]);
 
-  const activeIdx = useMemo(() => activeLineIndex(lines, position), [lines, position]);
+  const activeIdx = useMemo(() => activeLineIndex(lines, position, offsetMs), [lines, position, offsetMs]);
 
   useEffect(() => {
     if (activeIdx >= 0 && scrollRef.current && lines.length) {
@@ -160,7 +161,7 @@ export default function Lyrics() {
           )}
           <View style={[s.badge, { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 }]}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: lines.length ? '#FFFFFF' : 'rgba(255,255,255,0.65)' }}>
-              {lines.length ? 'Synced' : plain ? 'Plain' : 'Lyrics'}
+              {lines.length ? (offsetMs !== 0 ? `Synced · ${formatOffsetMs(offsetMs)}` : 'Synced') : plain ? 'Plain' : 'Lyrics'}
             </Text>
           </View>
         </View>
@@ -199,8 +200,9 @@ export default function Lyrics() {
               return (
                 <Pressable
                   key={i}
+                  testID={isActive ? 'lyrics-line-active' : `lyrics-line-${i}`}
                   onLayout={(e) => { lineYRef.current[i] = e.nativeEvent.layout.y; }}
-                  onPress={() => seek(l.t)}
+                  onPress={() => seek(seekTimeForLine(l.t, offsetMs))}
                   style={({ pressed }) => [
                     {
                       paddingHorizontal: 12 * k,

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeLineIndex, parseLrc } from '../lrc.ts';
+import { activeLineIndex, parseLrc, seekTimeForLine } from '../lrc.ts';
 
 describe('parseLrc', () => {
   it('parses 2-digit centiseconds and 3-digit milliseconds accurately', () => {
@@ -29,5 +29,19 @@ describe('parseLrc', () => {
     assert.equal(activeLineIndex(lines, 5), 0);
     assert.equal(activeLineIndex(lines, 15), 1);
     assert.equal(activeLineIndex(lines, 25), 2);
+  });
+
+  it('shifts active line highlight and tap-to-seek time with offsetMs', () => {
+    const lines = parseLrc('[00:05.00] One\n[00:10.00] Two\n[00:15.00] Three');
+    // At position 9.8s, normally line 0 ("One") is active; +300 ms shifts highlight to line 1 ("Two")
+    assert.equal(activeLineIndex(lines, 9.8, 0), 0);
+    assert.equal(activeLineIndex(lines, 9.8, 300), 1);
+    // At position 10.1s, -300 ms delays highlight back to line 0 ("One")
+    assert.equal(activeLineIndex(lines, 10.1, 0), 1);
+    assert.equal(activeLineIndex(lines, 10.1, -300), 0);
+    // Tap-to-seek aligns with the shifted highlight
+    const seekPos = seekTimeForLine(lines[1].t, 300);
+    assert.ok(Math.abs(seekPos - 9.7) < 0.001);
+    assert.equal(activeLineIndex(lines, seekPos, 300), 1);
   });
 });

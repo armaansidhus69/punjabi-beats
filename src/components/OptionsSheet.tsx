@@ -20,6 +20,7 @@ import { type Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
 import { useLibrary } from '../store/library';
 import { useUi } from '../store/ui';
+import { formatOffsetMs, useLyricsOffsets } from '../store/lyricsCache';
 import { useSleepCountdown } from './SleepTimerBadge';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { fmtTime } from '../theme/tokens';
@@ -36,6 +37,7 @@ type IconName =
   | 'artist'
   | 'info'
   | 'sleep'
+  | 'offset'
   | 'log'
   | 'heart'
   | 'playlist';
@@ -92,6 +94,14 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
         <>
           <Path {...common} d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" />
           <Path {...common} d="M15 4h4l-4 4h4" />
+        </>
+      )}
+      {name === 'offset' && (
+        <>
+          <Path {...common} d="M4 7h16M4 12h16M4 17h16" />
+          <Circle cx="9" cy="7" r="2" fill={color} />
+          <Circle cx="15" cy="12" r="2" fill={color} />
+          <Circle cx="10" cy="17" r="2" fill={color} />
         </>
       )}
       {name === 'log' && (
@@ -190,10 +200,14 @@ export function OptionsSheet({
   const setSleepTimerEndOfTrack = usePlayer((s) => s.setSleepTimerEndOfTrack);
   const cancelSleepTimer = usePlayer((s) => s.cancelSleepTimer);
   const sleepStatus = useSleepCountdown();
+  const offsetMs = useLyricsOffsets((s) => (song ? (s.offsets[song.id] ?? 0) : 0));
+  const stepOffset = useLyricsOffsets((s) => s.stepOffset);
+  const resetOffset = useLyricsOffsets((s) => s.resetOffset);
   const reducedMotion = useReducedMotion();
 
   const [showInfo, setShowInfo] = useState(false);
   const [showSleep, setShowSleep] = useState(false);
+  const [showOffset, setShowOffset] = useState(false);
 
   const fade = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
@@ -203,6 +217,7 @@ export function OptionsSheet({
     if (!song) return;
     setShowInfo(false);
     setShowSleep(false);
+    setShowOffset(false);
     dragY.setValue(0);
     const cfg = getEntranceConfig(reducedMotion);
     if (cfg.durationMs === 0) {
@@ -420,6 +435,13 @@ export function OptionsSheet({
       sub: sleepStatus.active ? `Active · ${sleepStatus.label}` : 'Off',
       action: () => setShowSleep((v) => !v),
     },
+    {
+      id: 'offset',
+      icon: 'offset',
+      label: 'Lyrics offset',
+      sub: formatOffsetMs(offsetMs),
+      action: () => setShowOffset((v) => !v),
+    },
     { id: 'log', icon: 'log', label: 'Copy log', action: handleCopyLog },
   ];
 
@@ -614,6 +636,51 @@ export function OptionsSheet({
                   style={({ pressed }) => [s.sleepPill, pressed && { opacity: 0.75 }]}
                 >
                   <Text style={[s.sleepPillText, { fontSize: 12 * k }]}>End of track</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+          {showOffset && (
+            <View
+              testID="options-offset-picker"
+              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 12 * k, borderRadius: 14 * k, gap: 8 * k }]}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={[s.infoLine, { fontSize: 12 * k }]}>Sync adjustment</Text>
+                <Pressable
+                  testID="offset-reset"
+                  onPress={() => {
+                    resetOffset(song.id);
+                    showToast('Lyrics offset reset');
+                  }}
+                  style={({ pressed }) => [s.sleepPill, { paddingVertical: 4, paddingHorizontal: 10 }, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={[s.sleepPillText, { fontSize: 11 * k }]}>Reset</Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
+                <Pressable
+                  testID="offset-minus"
+                  onPress={() => {
+                    stepOffset(song.id, -100);
+                    showToast(`Offset ${formatOffsetMs(offsetMs - 100)}`);
+                  }}
+                  style={({ pressed }) => [s.sleepPill, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>-100 ms</Text>
+                </Pressable>
+                <Text testID="offset-value" style={[s.infoLine, { fontSize: 13 * k, minWidth: 64 * k, textAlign: 'center' }]}>
+                  {formatOffsetMs(offsetMs)}
+                </Text>
+                <Pressable
+                  testID="offset-plus"
+                  onPress={() => {
+                    stepOffset(song.id, 100);
+                    showToast(`Offset ${formatOffsetMs(offsetMs + 100)}`);
+                  }}
+                  style={({ pressed }) => [s.sleepPill, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>+100 ms</Text>
                 </Pressable>
               </View>
             </View>

@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
 import { usePlayer } from '../../store/player';
-import { fetchLyricsCached } from '../../store/lyricsCache';
+import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
 import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
@@ -54,6 +54,7 @@ export function GlassPlayer() {
   const bright = useCoverBrightness(current?.artwork);
   const tint = useCoverTint(current?.artwork);
   const [lines, setLines] = useState<Line[]>([]);
+  const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -74,7 +75,7 @@ export function GlassPlayer() {
 
   if (!current) return null;
 
-  const lyricIdx = activeLineIndex(lines, position);
+  const lyricIdx = activeLineIndex(lines, position, offsetMs);
   const activeLyric = lyricIdx >= 0 ? lines[lyricIdx].text : null;
 
   /** anchor by centre: pct = fraction of player height (0–1), h = element height in base px */

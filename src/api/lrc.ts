@@ -31,10 +31,16 @@ export function parseLrc(lrc: string): Line[] {
   return out.sort((a, b) => a.t - b.t);
 }
 
-export function activeLineIndex(lines: Line[], position: number): number {
+export function activeLineIndex(lines: Line[], position: number, offsetMs = 0): number {
+  const effectivePos = position + offsetMs / 1000;
   let idx = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (position >= lines[i].t) idx = i;
+    if (effectivePos >= lines[i].t) idx = i;
   }
   return idx;
+}
+
+/** Audio seek position (seconds) corresponding to a lyric line with a per-song offset. */
+export function seekTimeForLine(lineTimeSec: number, offsetMs = 0): number {
+  return Math.max(0, lineTimeSec - offsetMs / 1000);
 }
