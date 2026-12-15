@@ -1,4 +1,4 @@
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -64,6 +64,11 @@ let playbackEpoch = 0;
 
 function ensurePlayer(uri: string): AudioPlayer {
   if (!player) {
+    setAudioModeAsync({
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionMode: 'doNotMix',
+    }).catch(() => {});
     player = createAudioPlayer({ uri });
     player.volume = usePlayer.getState().volume;
     player.addListener('playbackStatusUpdate', (s) => {
@@ -113,6 +118,18 @@ function ensurePlayer(uri: string): AudioPlayer {
 
 function load(song: Song, url: string) {
   const p = ensurePlayer(url);
+  if (Platform.OS !== 'web') {
+    try {
+      p.setActiveForLockScreen?.(true, {
+        title: song.title,
+        artist: song.artist,
+        albumTitle: song.album || undefined,
+        artworkUrl: song.artwork || undefined,
+      });
+    } catch {
+      // ignore if lockscreen metadata is unsupported on this runtime
+    }
+  }
   p.play();
 }
 

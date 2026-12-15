@@ -19,19 +19,6 @@
       },
       "predictiveBackGestureEnabled": false,
       "backgroundColor": "#050805",
-      "intentFilters": [
-        {
-          "action": [
-            "android.intent.action.MAIN"
-          ],
-          "category": [
-            "android.intent.category.LEANBACK_LAUNCHER",
-            "android.intent.category.LAUNCHER"
-          ],
-          "data": {}
-        }
-      ],
-      "screenOrientation": "landscape",
       "package": "com.armaanpreet.punjabibeatsreact"
     },
     "web": {
@@ -41,7 +28,21 @@
     "scheme": "punjabibeats",
     "backgroundColor": "#050805",
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
     ],
     "extra": {
       "router": {
