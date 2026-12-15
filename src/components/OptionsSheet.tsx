@@ -39,7 +39,6 @@ type IconName =
   | 'sleep'
   | 'offset'
   | 'log'
-  | 'heart'
   | 'playlist';
 
 /** Outline icons, 24-unit viewBox, matching the monochrome frosted-glass sheet. */
@@ -109,13 +108,6 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
           <Rect {...common} x="7" y="7" width="10" height="11" rx="5" />
           <Path {...common} d="M9 7V5a3 3 0 0 1 6 0v2M4 11h3M17 11h3M4 15h3M17 15h3M12 7v11" />
         </>
-      )}
-      {name === 'heart' && (
-        <Path
-          {...common}
-          fill={filled ? color : 'none'}
-          d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"
-        />
       )}
       {name === 'playlist' && (
         <>
@@ -191,8 +183,6 @@ export function OptionsSheet({
   const appendQueue = usePlayer((s) => s.appendQueue);
   const playSong = usePlayer((s) => s.playSong);
   const setExpanded = usePlayer((s) => s.setExpanded);
-  const toggleLike = usePlayer((s) => s.toggleLike);
-  const liked = usePlayer((s) => (song ? s.isLiked(song.id) : false));
   const playlists = useLibrary((s) => s.playlists);
   const addToPlaylist = useLibrary((s) => s.addToPlaylist);
   const showToast = useUi((s) => s.showToast);
@@ -513,24 +503,11 @@ export function OptionsSheet({
           ]}
         />
 
-        {/* Drag handle + Group 1: quick buttons & Share header */}
+        {/* Drag handle + Share header */}
         <View style={{ paddingTop: 10 * k, paddingBottom: 6 * k, paddingHorizontal: 18 * k, alignItems: 'center' }}>
           <View style={[s.handle, { width: 34 * k, height: 4 * k, marginBottom: 8 * k }]} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-            <Pressable
-              testID="options-quick-like"
-              onPress={() => {
-                const wasLiked = liked;
-                toggleLike(song);
-                showToast(wasLiked ? 'Removed from Liked' : 'Added to Liked');
-                onClose();
-              }}
-              style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
-              hitSlop={6}
-            >
-              <RowIcon name="heart" size={14 * k} color={liked ? '#FF6B81' : '#FFFFFF'} filled={liked} />
-              <Text style={[s.quickText, { fontSize: 12 * k }]}>{liked ? 'Liked' : 'Like'}</Text>
-            </Pressable>
+            <View style={{ width: playlists.length > 0 ? 78 * k : 48 * k }} />
 
             <Pressable
               testID="options-share"
