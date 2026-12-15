@@ -113,7 +113,7 @@ export function GlassPlayer() {
       {/* L4 — controls */}
       {/* drag handle y=49 */}
       <View style={[{ position: 'absolute', alignSelf: 'center', width: 42 * S, height: 5 * S, borderRadius: 3 * S, backgroundColor: 'rgba(255,255,255,0.55)' }, A(0.056, 5)]} />
-      <Pressable style={[StyleSheet.absoluteFill, { zIndex: 1 }]} onPress={() => setExpanded(false)} />
+      <Pressable testID="player-close" style={[StyleSheet.absoluteFill, { zIndex: 1 }]} onPress={() => setExpanded(false)} />
 
       {/* controls layer — above background/gradient/fade; box-none so empty space still collapses */}
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 10 }]}>

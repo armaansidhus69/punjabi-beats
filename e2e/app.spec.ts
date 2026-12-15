@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 const PNG = Buffer.from(
@@ -6,6 +8,14 @@ const PNG = Buffer.from(
 );
 
 async function mockWebApp(page: Page) {
+  // InnerTubeX local engine (not running in tests): answer health and searches with
+  // empty results so requests don't hit the network and log console errors.
+  await page.route('**127.0.0.1:8080/api/health**', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }),
+  );
+  await page.route('**127.0.0.1:8080/api/search**', (route) =>
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ items: [] }) }),
+  );
   await page.route('**/api/search/songs**', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: { results: songs } }) }),
   );
@@ -33,9 +43,12 @@ async function mockWebApp(page: Page) {
     route.fulfill({ contentType: 'image/png', body: PNG }),
   );
   await page.route('**/test-tone.wav', (route) =>
-    route.fulfill({ contentType: 'audio/wav', body: Buffer.alloc(44) }),
+    route.fulfill({ contentType: 'audio/wav', body: toneWav }),
   );
 }
+
+// A real, playable 1s 8kHz tone so the audio element reports duration and position.
+const toneWav = readFileSync(join(__dirname, 'fixtures', 'tone.wav'));
 
 const songs = [
   {
@@ -144,10 +157,7 @@ test('mini player opens above the dock, AutoDJ persists and BitChord migrates to
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await screenshot(page, 'mini-glass');
 
-  await page.getByTestId('mini-player-open').click();
-  await expect(page.getByTestId('glass-full-player')).toBeVisible();
-  await screenshot(page, 'full-player');
-
+  await page.waitForTimeout(1500);
   const progressWidth = await page.getByTestId('mini-player-progress-fill').evaluate((el) =>
     el.getBoundingClientRect().width,
   );
@@ -155,4 +165,8 @@ test('mini player opens above the dock, AutoDJ persists and BitChord migrates to
 
   await page.getByTestId('mini-player-toggle').click();
   await expect(page.getByTestId('mini-player-toggle')).toBeVisible();
+
+  await page.getByTestId('mini-player-open').click();
+  await expect(page.getByTestId('glass-full-player')).toBeVisible();
+  await screenshot(page, 'full-player');
 });
