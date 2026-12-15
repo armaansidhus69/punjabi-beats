@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { audiusFallback, type Song } from '../api/saavn';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { innerTubeFallbackStream } from '../api/innertubex';
@@ -35,6 +35,8 @@ interface PlayerState {
   repeat: RepeatMode; // off → all → one (persisted)
   preShuffle: Song[]; // queue order before shuffle was turned on
   likeVersion: number; // bumped when library likes change so isLiked selectors re-render
+  sleepTimerEndAt: number | null; // epoch ms when sleep timer triggers
+  sleepTimerEndOfTrack: boolean; // pause when current track finishes
 }
 
 interface PlayerActions {
@@ -56,11 +58,57 @@ interface PlayerActions {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   onEnded: () => void;
+  setSleepTimerMinutes: (minutes: number) => void;
+  setSleepTimerEndOfTrack: () => void;
+  cancelSleepTimer: () => void;
 }
 
 let player: AudioPlayer | null = null;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
+let sleepTimeout: ReturnType<typeof setTimeout> | null = null;
+let sleepFadeInterval: ReturnType<typeof setInterval> | null = null;
+let appStateSub: { remove: () => void } | null = null;
+
+function clearSleepHandles() {
+  if (sleepTimeout) {
+    clearTimeout(sleepTimeout);
+    sleepTimeout = null;
+  }
+  if (sleepFadeInterval) {
+    clearInterval(sleepFadeInterval);
+    sleepFadeInterval = null;
+  }
+}
+
+function triggerSleepFadeOut() {
+  clearSleepHandles();
+  const st = usePlayer.getState();
+  usePlayer.setState({ sleepTimerEndAt: null, sleepTimerEndOfTrack: false });
+  if (!player || !st.playing) {
+    usePlayer.setState({ playing: false });
+    return;
+  }
+  const restoreVol = Math.max(0, Math.min(1, st.volume));
+  const steps = 6;
+  let step = 0;
+  sleepFadeInterval = setInterval(() => {
+    step += 1;
+    if (!player) {
+      clearSleepHandles();
+      usePlayer.setState({ playing: false });
+      return;
+    }
+    const nextVol = Math.max(0, restoreVol * (1 - step / steps));
+    player.volume = nextVol;
+    if (step >= steps) {
+      clearSleepHandles();
+      player.pause();
+      player.volume = restoreVol;
+      usePlayer.setState({ playing: false });
+    }
+  }, 200);
+}
 
 function ensurePlayer(uri: string): AudioPlayer {
   if (!player) {
@@ -87,6 +135,9 @@ function ensurePlayer(uri: string): AudioPlayer {
         playing: typeof s.playing === 'boolean' ? s.playing : st.playing,
         error: typeof s.error === 'string' && s.error ? s.error : null,
       });
+      if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
+        triggerSleepFadeOut();
+      }
       if (s.didJustFinish) usePlayer.getState().onEnded();
     });
     if (Platform.OS === 'web' && progressTimer === null) {
@@ -108,6 +159,16 @@ function ensurePlayer(uri: string): AudioPlayer {
         });
       }, 500);
     }
+    if (Platform.OS !== 'web' && !appStateSub) {
+      appStateSub = AppState.addEventListener('change', (nextState) => {
+        if (nextState === 'active') {
+          const st = usePlayer.getState();
+          if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
+            triggerSleepFadeOut();
+          }
+        }
+      });
+    }
     return player;
   }
   if (uri) {
@@ -117,7 +178,12 @@ function ensurePlayer(uri: string): AudioPlayer {
 }
 
 function load(song: Song, url: string) {
+  if (sleepFadeInterval) {
+    clearInterval(sleepFadeInterval);
+    sleepFadeInterval = null;
+  }
   const p = ensurePlayer(url);
+  p.volume = usePlayer.getState().volume;
   if (Platform.OS !== 'web') {
     try {
       p.setActiveForLockScreen?.(true, {
@@ -200,6 +266,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   repeat: 'off',
   preShuffle: [],
   likeVersion: 0,
+  sleepTimerEndAt: null,
+  sleepTimerEndOfTrack: false,
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -217,6 +285,11 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   toggle: () => {
     if (!player) return;
+    if (sleepFadeInterval) {
+      clearInterval(sleepFadeInterval);
+      sleepFadeInterval = null;
+      player.volume = get().volume;
+    }
     if (get().playing) {
       player.pause();
       set({ playing: false });
@@ -227,6 +300,10 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   onEnded: () => {
+    if (get().sleepTimerEndOfTrack) {
+      set({ sleepTimerEndOfTrack: false, playing: false });
+      return;
+    }
     if (get().repeat === 'one') {
       player?.seekTo(0);
       player?.play();
@@ -386,6 +463,27 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   isLiked: (id) => useLibrary.getState().likes.some((s) => s.id === id),
+
+  setSleepTimerMinutes: (minutes) => {
+    clearSleepHandles();
+    const delayMs = Math.max(200, Math.round(minutes * 60 * 1000));
+    const endAt = Date.now() + delayMs;
+    set({ sleepTimerEndAt: endAt, sleepTimerEndOfTrack: false });
+    sleepTimeout = setTimeout(() => {
+      triggerSleepFadeOut();
+    }, delayMs);
+  },
+
+  setSleepTimerEndOfTrack: () => {
+    clearSleepHandles();
+    set({ sleepTimerEndAt: null, sleepTimerEndOfTrack: true });
+  },
+
+  cancelSleepTimer: () => {
+    clearSleepHandles();
+    if (player) player.volume = get().volume;
+    set({ sleepTimerEndAt: null, sleepTimerEndOfTrack: false });
+  },
 }), {
   name: 'pb-player',
   storage: createJSONStorage(() => AsyncStorage),

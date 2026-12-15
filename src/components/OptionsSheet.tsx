@@ -20,6 +20,7 @@ import { type Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
 import { useLibrary } from '../store/library';
 import { useUi } from '../store/ui';
+import { useSleepCountdown } from './SleepTimerBadge';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
@@ -34,6 +35,7 @@ type IconName =
   | 'album'
   | 'artist'
   | 'info'
+  | 'sleep'
   | 'log'
   | 'heart'
   | 'playlist';
@@ -84,6 +86,12 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
         <>
           <Circle {...common} cx="12" cy="12" r="9" />
           <Path {...common} d="M12 11v5M12 8v.01" />
+        </>
+      )}
+      {name === 'sleep' && (
+        <>
+          <Path {...common} d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" />
+          <Path {...common} d="M15 4h4l-4 4h4" />
         </>
       )}
       {name === 'log' && (
@@ -178,9 +186,14 @@ export function OptionsSheet({
   const playlists = useLibrary((s) => s.playlists);
   const addToPlaylist = useLibrary((s) => s.addToPlaylist);
   const showToast = useUi((s) => s.showToast);
+  const setSleepTimerMinutes = usePlayer((s) => s.setSleepTimerMinutes);
+  const setSleepTimerEndOfTrack = usePlayer((s) => s.setSleepTimerEndOfTrack);
+  const cancelSleepTimer = usePlayer((s) => s.cancelSleepTimer);
+  const sleepStatus = useSleepCountdown();
   const reducedMotion = useReducedMotion();
 
   const [showInfo, setShowInfo] = useState(false);
+  const [showSleep, setShowSleep] = useState(false);
 
   const fade = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
@@ -189,6 +202,7 @@ export function OptionsSheet({
   useEffect(() => {
     if (!song) return;
     setShowInfo(false);
+    setShowSleep(false);
     dragY.setValue(0);
     const cfg = getEntranceConfig(reducedMotion);
     if (cfg.durationMs === 0) {
@@ -398,7 +412,16 @@ export function OptionsSheet({
     },
   ];
 
-  const groupTools: RowItem[] = [{ id: 'log', icon: 'log', label: 'Copy log', action: handleCopyLog }];
+  const groupTools: RowItem[] = [
+    {
+      id: 'sleep',
+      icon: 'sleep',
+      label: 'Sleep timer',
+      sub: sleepStatus.active ? `Active · ${sleepStatus.label}` : 'Off',
+      action: () => setShowSleep((v) => !v),
+    },
+    { id: 'log', icon: 'log', label: 'Copy log', action: handleCopyLog },
+  ];
 
   const renderRow = (r: RowItem) => (
     <Pressable
@@ -544,6 +567,57 @@ export function OptionsSheet({
           )}
           {renderDivider('div-tools')}
           {groupTools.map(renderRow)}
+          {showSleep && (
+            <View
+              testID="options-sleep-picker"
+              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 12 * k, borderRadius: 14 * k, gap: 8 * k }]}
+            >
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={[s.infoLine, { fontSize: 12 * k }]}>
+                  {sleepStatus.active ? `Active: ${sleepStatus.label}` : 'Pause playback after'}
+                </Text>
+                {sleepStatus.active && (
+                  <Pressable
+                    testID="sleep-cancel"
+                    onPress={() => {
+                      cancelSleepTimer();
+                      showToast('Sleep timer cancelled');
+                    }}
+                    style={({ pressed }) => [s.sleepCancelPill, pressed && { opacity: 0.7 }]}
+                  >
+                    <Text style={[s.sleepCancelText, { fontSize: 11 * k }]}>Cancel</Text>
+                  </Pressable>
+                )}
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 * k }}>
+                {[15, 30, 45, 60].map((mins) => (
+                  <Pressable
+                    key={mins}
+                    testID={`sleep-preset-${mins}`}
+                    onPress={() => {
+                      setSleepTimerMinutes(mins);
+                      showToast(`Sleep timer: ${mins} min`);
+                      onClose();
+                    }}
+                    style={({ pressed }) => [s.sleepPill, pressed && { opacity: 0.75 }]}
+                  >
+                    <Text style={[s.sleepPillText, { fontSize: 12 * k }]}>{mins}m</Text>
+                  </Pressable>
+                ))}
+                <Pressable
+                  testID="sleep-preset-eot"
+                  onPress={() => {
+                    setSleepTimerEndOfTrack();
+                    showToast('Sleep timer: End of track');
+                    onClose();
+                  }}
+                  style={({ pressed }) => [s.sleepPill, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={[s.sleepPillText, { fontSize: 12 * k }]}>End of track</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </ScrollView>
       </Animated.View>
     </View>
@@ -648,6 +722,30 @@ const s = StyleSheet.create({
   infoLine: {
     fontFamily: FONT_MED,
     color: 'rgba(255,244,234,0.86)',
+  },
+  sleepPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  sleepPillText: {
+    fontFamily: FONT_SEMI,
+    color: '#FFF4EA',
+  },
+  sleepCancelPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,105,97,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,105,97,0.4)',
+  },
+  sleepCancelText: {
+    fontFamily: FONT_SEMI,
+    color: '#FF6961',
   },
   divider: {
     height: StyleSheet.hairlineWidth,

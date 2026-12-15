@@ -19,6 +19,7 @@ import { VolumeBar } from './VolumeBar';
 import { BottomActions } from './BottomActions';
 import { QueueView } from './QueueView';
 import { OptionsSheet } from '../OptionsSheet';
+import { SleepTimerBadge } from '../SleepTimerBadge';
 import { ToastHost } from '../ToastHost';
 import { AudioOutputSheet } from '../AudioOutputSheet';
 
@@ -239,9 +240,12 @@ export function GlassPlayer() {
           </View>
 
           {/* device name y=821 */}
-          <Text style={[{ position: 'absolute', left: 0, right: 0, textAlign: 'center', fontFamily: FONT_MED, fontSize: 12 * S, color: 'rgba(255,255,255,0.5)' }, A(0.94, 15)]}>
-            This device
-          </Text>
+          <View style={[{ position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 4 * S }, A(0.92, 36)]}>
+            <SleepTimerBadge scale={S} />
+            <Text style={{ textAlign: 'center', fontFamily: FONT_MED, fontSize: 12 * S, color: 'rgba(255,255,255,0.5)' }}>
+              This device
+            </Text>
+          </View>
         </>
       )}
 

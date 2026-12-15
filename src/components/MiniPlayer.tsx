@@ -14,6 +14,7 @@ import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
 import { SpecRim } from './GlassBackdrop';
 import { AnimatedHeart } from './AnimatedHeart';
+import { SleepTimerBadge } from './SleepTimerBadge';
 import { useCoverTint } from './player/useCoverTint';
 
 /** Floating mini player bar — aligned with NavDock, frosted glass capsule. */
@@ -105,6 +106,7 @@ export function MiniPlayer() {
             {current.artist}
           </Text>
         </View>
+        <SleepTimerBadge scale={k} />
         <Pressable
           hitSlop={10}
           onPress={(event) => { event.stopPropagation(); toggleLike(current); }}
