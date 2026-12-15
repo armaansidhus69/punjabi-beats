@@ -461,7 +461,7 @@ export function OptionsSheet({
         pressed && s.rowPressed,
       ]}
     >
-      <RowIcon name={r.icon} size={20 * k} color="#FFF4EA" />
+      <RowIcon name={r.icon} size={20 * k} color="#FFFFFF" />
       <View style={{ flex: 1, justifyContent: 'center', minWidth: 0 }}>
         <Text numberOfLines={1} style={[s.label, { fontSize: 15.5 * k }]}>
           {r.label}
@@ -509,7 +509,7 @@ export function OptionsSheet({
         <View
           style={[
             StyleSheet.absoluteFill,
-            { backgroundColor: tint ? panelFill(tint) : withAlpha('rgb(42,30,24)', PANEL_ALPHA) },
+            { backgroundColor: tint ? panelFill(tint) : 'rgba(18,18,22,0.88)' },
           ]}
         />
 
@@ -528,7 +528,7 @@ export function OptionsSheet({
               style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
               hitSlop={6}
             >
-              <RowIcon name="heart" size={14 * k} color={liked ? '#FF6B81' : '#FFF4EA'} filled={liked} />
+              <RowIcon name="heart" size={14 * k} color={liked ? '#FF6B81' : '#FFFFFF'} filled={liked} />
               <Text style={[s.quickText, { fontSize: 12 * k }]}>{liked ? 'Liked' : 'Like'}</Text>
             </Pressable>
 
@@ -552,7 +552,7 @@ export function OptionsSheet({
                 style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
                 hitSlop={6}
               >
-                <RowIcon name="playlist" size={14 * k} color="#FFF4EA" />
+                <RowIcon name="playlist" size={14 * k} color="#FFFFFF" />
                 <Text numberOfLines={1} style={[s.quickText, { fontSize: 12 * k, maxWidth: 68 * k }]}>
                   +{playlists[0].name}
                 </Text>
@@ -700,7 +700,7 @@ function withAlpha(rgb: string, a: number) {
 
 const PANEL_ALPHA = 0.72;
 const MAX_ALPHA = 0.78;
-const TEXT_RGB = [255, 244, 234];
+const TEXT_RGB = [255, 255, 255];
 const MIN_CONTRAST = 4.5;
 
 function relLum([r, g, b]: number[]) {
@@ -718,7 +718,7 @@ function relLum([r, g, b]: number[]) {
  */
 function panelFill(rgb: string): string {
   const c = rgb.match(/\d+/g)?.map(Number);
-  if (!c || c.length !== 3) return withAlpha('rgb(42,30,24)', PANEL_ALPHA);
+  if (!c || c.length !== 3) return 'rgba(18,18,22,0.88)';
   const textL = relLum(TEXT_RGB);
   const passes = (rgbC: number[], a: number) => {
     const panelL = relLum(rgbC.map((v) => a * v + (1 - a) * 255));
@@ -754,7 +754,7 @@ const s = StyleSheet.create({
   },
   quickText: {
     fontFamily: FONT_MED,
-    color: '#FFF4EA',
+    color: '#FFFFFF',
   },
   shareHead: {
     paddingHorizontal: 10,
@@ -762,7 +762,7 @@ const s = StyleSheet.create({
   },
   shareText: {
     fontFamily: FONT_SEMI,
-    color: 'rgba(255,244,234,0.85)',
+    color: 'rgba(255,255,255,0.85)',
   },
   row: {
     flexDirection: 'row',
@@ -773,11 +773,11 @@ const s = StyleSheet.create({
   },
   label: {
     fontFamily: FONT_MED,
-    color: '#FFF4EA',
+    color: '#FFFFFF',
   },
   sub: {
     fontFamily: FONT_MED,
-    color: 'rgba(255,244,234,0.58)',
+    color: '#8E8E93',
     marginTop: 1,
   },
   infoBox: {
@@ -788,7 +788,7 @@ const s = StyleSheet.create({
   },
   infoLine: {
     fontFamily: FONT_MED,
-    color: 'rgba(255,244,234,0.86)',
+    color: 'rgba(255,255,255,0.86)',
   },
   sleepPill: {
     paddingHorizontal: 11,
@@ -800,7 +800,7 @@ const s = StyleSheet.create({
   },
   sleepPillText: {
     fontFamily: FONT_SEMI,
-    color: '#FFF4EA',
+    color: '#FFFFFF',
   },
   sleepCancelPill: {
     paddingHorizontal: 10,

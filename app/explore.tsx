@@ -55,7 +55,7 @@ export default function Explore() {
             key={m.label}
             onPress={() => start(m)}
             style={({ pressed }) => [
-              { width: tileSize, height: tileSize, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E', padding: 12 * k, justifyContent: 'space-between' },
+              { width: tileSize, height: tileSize, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)', padding: 12 * k, justifyContent: 'space-between' },
               pressed && { opacity: 0.85 },
             ]}
           >

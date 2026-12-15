@@ -50,7 +50,7 @@ function MoodCard({ k }: { k: number }) {
           height: 196 * k,
           borderRadius: 16 * k,
           overflow: 'hidden',
-          backgroundColor: '#1C1C1E',
+          backgroundColor: 'rgba(255,255,255,0.05)',
           justifyContent: 'flex-end',
           padding: 18 * k,
           borderWidth: 1,
@@ -92,7 +92,7 @@ function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[];
       delayLongPress={280}
       style={({ pressed }) => [{ width: 163 * k }, pressed && { opacity: 0.8 }]}
     >
-      <View style={{ width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: '#1C1C1E' }}>
+      <View style={{ width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
         {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
         <Pressable
           hitSlop={8}
@@ -187,7 +187,7 @@ export default function Home() {
         <Pressable
           onPress={() => router.push('/settings')}
           accessibilityLabel="Settings"
-          style={({ pressed }) => [{ width: 40 * k, height: 40 * k, borderRadius: 20 * k, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
+          style={({ pressed }) => [{ width: 40 * k, height: 40 * k, borderRadius: 20 * k, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
         >
           <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
             <Circle cx="12" cy="8" r="4" stroke="#FFFFFF" strokeWidth={1.8} fill="none" />
@@ -213,7 +213,7 @@ export default function Home() {
           <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>Couldn't load music. Check your connection and retry.</Text>
           <Pressable
             onPress={load}
-            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 16 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 16 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
           >
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Retry</Text>
           </Pressable>

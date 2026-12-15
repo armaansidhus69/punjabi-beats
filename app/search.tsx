@@ -131,7 +131,7 @@ export default function Search() {
           <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FF6961' }}>{error}</Text>
           <Pressable
             onPress={() => run(query)}
-            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 16 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 16 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
           >
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Retry</Text>
           </Pressable>

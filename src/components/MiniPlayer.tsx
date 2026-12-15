@@ -96,7 +96,7 @@ export function MiniPlayer() {
         {current.artwork ? (
           <Image source={{ uri: current.artwork }} style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k }]} contentFit="cover" />
         ) : (
-          <View style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k, backgroundColor: '#1C1C1E' }]} />
+          <View style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k, backgroundColor: 'rgba(255,255,255,0.06)' }]} />
         )}
         <View style={s.meta}>
           <Text numberOfLines={1} style={[skin.isGlass ? [g.title, { fontSize: 13.5 * k }] : s.title]}>

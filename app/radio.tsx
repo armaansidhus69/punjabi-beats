@@ -79,7 +79,7 @@ export default function Radio() {
                   alignItems: 'center',
                   gap: 9 * k,
                   borderRadius: 13 * k,
-                  backgroundColor: '#1C1C1E',
+                  backgroundColor: 'rgba(255,255,255,0.06)',
                   borderWidth: 1,
                   borderColor: 'rgba(255,255,255,0.08)',
                   paddingHorizontal: 14 * k,

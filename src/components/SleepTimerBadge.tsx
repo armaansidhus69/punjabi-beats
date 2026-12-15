@@ -50,6 +50,6 @@ const s = StyleSheet.create({
   },
   text: {
     fontFamily: FONT_SEMI,
-    color: '#FFF4EA',
+    color: '#FFFFFF',
   },
 });
