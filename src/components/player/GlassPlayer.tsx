@@ -11,7 +11,6 @@ import { Background } from './Background';
 import { Artwork } from './Artwork';
 import { useCoverBrightness } from './useCoverBrightness';
 import { useCoverTint } from './useCoverTint';
-import { PillBox } from './Pill';
 import { TrackInfo } from './TrackInfo';
 import { ProgressBar, ProgressTimes } from './ProgressBar';
 import { Controls } from './Controls';
@@ -186,13 +185,6 @@ export function GlassPlayer() {
         />
       ) : (
         <>
-          {/* Best Part pill y=389 */}
-          <PillBox radius={18 * S} style={[{ position: 'absolute', left: W / 2 - (113 / 2) * S, width: 113 * S, height: 36 * S }, A(0.445, 36)]}>
-            <Pressable onPress={() => seek(duration * 0.32)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-              <Text style={{ fontFamily: FONT_MED, fontSize: 15 * S, color: '#fff' }}>♫ Best Part</Text>
-            </Pressable>
-          </PillBox>
-
           {/* title 49% / artist 52% / ⋯ centred between */}
           <TrackInfo
             title={current.title}
