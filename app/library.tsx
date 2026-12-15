@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
+import { BlurView } from 'expo-blur';
 import Svg, { Circle, Path } from 'react-native-svg';
 import type { Song } from '../src/api/saavn';
 import { useLibrary } from '../src/store/library';
@@ -100,7 +101,7 @@ export default function Library() {
                 onPress={() => setCsvOpen(true)}
                 style={[s.resumeBanner, { borderRadius: 12 * k, padding: 12 * k, marginBottom: 14 * k }]}
               >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#0A84FF' }}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>
                   {`CSV import ${csvStatus === 'completed' ? 'ready to save' : 'paused'}: ${csvDone} / ${csvRows.length} songs · Tap to open`}
                 </Text>
               </Pressable>
@@ -108,7 +109,7 @@ export default function Library() {
 
             {notice && (
               <View style={[s.notice, { borderRadius: 12 * k, padding: 12 * k, marginBottom: 18 * k }]}>
-                <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#30D158' }}>{notice}</Text>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFFFFF' }}>{notice}</Text>
               </View>
             )}
 
@@ -275,9 +276,10 @@ export default function Library() {
         }
       />
 
-      <Modal visible={Boolean(detailPlaylist)} animationType="slide" transparent onRequestClose={() => setDetailPlaylistId(null)}>
+      <Modal visible={Boolean(detailPlaylist)} animationType="fade" transparent onRequestClose={() => setDetailPlaylistId(null)}>
         <View style={s.modalBackdrop}>
-          <View style={[s.modalSheet, { borderTopLeftRadius: 24 * k, borderTopRightRadius: 24 * k }]}>
+          <View style={[s.modalSheet, { borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k, overflow: 'hidden' }]}>
+            <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
             <View style={[s.modalHeader, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
               <View style={{ flex: 1, marginRight: 10 * k }}>
                 <Text numberOfLines={1} style={{ fontFamily: FONT_BOLD, fontSize: 19 * k, color: '#FFFFFF' }}>
@@ -369,17 +371,17 @@ const s = StyleSheet.create({
     borderColor: 'rgba(48,209,88,0.35)',
   },
   resumeBanner: {
-    backgroundColor: 'rgba(10,132,255,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(10,132,255,0.35)',
+    borderColor: 'rgba(255,255,255,0.14)',
   },
   notice: {
-    backgroundColor: 'rgba(48,209,88,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(48,209,88,0.35)',
+    borderColor: 'rgba(255,255,255,0.14)',
   },
   plCard: {
-    backgroundColor: '#1C1C1E',
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     overflow: 'hidden',
@@ -387,7 +389,7 @@ const s = StyleSheet.create({
   plHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   plPlayBtn: { backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   plDelBtn: { backgroundColor: 'rgba(255,69,58,0.14)', alignItems: 'center', justifyContent: 'center' },
-  plCancelBtn: { backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' },
+  plCancelBtn: { backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
   plConfirmDelBtn: { backgroundColor: '#FF453A', alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end' },
   modalSheet: { width: '100%', maxWidth: 520, alignSelf: 'center', height: '88%', backgroundColor: 'rgba(18,18,22,0.96)', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
@@ -397,5 +399,5 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.10)',
   },
-  modalCloseBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' },
+  modalCloseBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
 });

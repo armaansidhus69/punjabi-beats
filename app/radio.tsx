@@ -41,7 +41,7 @@ export default function Radio() {
     <ScrollView style={s.scroll} contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 18 * k }}>Radio</Text>
 
-      <View style={{ borderRadius: 13 * k, backgroundColor: '#1C1C1E', padding: 18 * k, marginBottom: 26 * k }}>
+      <View style={{ borderRadius: 16 * k, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', padding: 18 * k, marginBottom: 26 * k }}>
         <Text style={{ fontFamily: FONT_SEMI, fontSize: 19 * k, color: '#FFFFFF' }}>AutoPlay</Text>
         <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 4 * k }}>Endless queue of similar music, picked to play next.</Text>
         <Pressable

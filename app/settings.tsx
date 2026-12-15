@@ -209,7 +209,7 @@ export default function Settings() {
             </Pressable>
           </View>
           {ytStatus !== 'idle' && ytStatus !== 'checking' && (
-            <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: ytStatus === 'ok' ? '#30D158' : '#FF6961' }}>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: ytStatus === 'ok' ? '#FFFFFF' : '#FF6961' }}>
               {ytStatus === 'ok' ? 'Connected to InnerTubeX server.' : 'Could not reach InnerTubeX server at this URL.'}
             </Text>
           )}
@@ -284,13 +284,13 @@ const s = StyleSheet.create({
   backBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1C1C1E',
+    backgroundColor: 'rgba(255,255,255,0.06)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.10)',
   },
   sectionTitle: { fontFamily: FONT_SEMI, color: '#FFFFFF' },
   card: {
-    backgroundColor: '#1C1C1E',
+    backgroundColor: 'rgba(255,255,255,0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     overflow: 'hidden',
@@ -298,13 +298,13 @@ const s = StyleSheet.create({
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.08)', marginLeft: 16 },
   row: { flexDirection: 'row', alignItems: 'center' },
   rowCopy: { flex: 1 },
-  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: '#3A3A3C', padding: 3, justifyContent: 'center' },
-  switchOn: { backgroundColor: '#30D158' },
+  switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.16)', padding: 3, justifyContent: 'center' },
+  switchOn: { backgroundColor: '#FFFFFF' },
   switchThumb: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF' },
-  switchThumbOn: { alignSelf: 'flex-end' },
+  switchThumbOn: { alignSelf: 'flex-end', backgroundColor: '#111111' },
   stepperRow: { flexDirection: 'row' },
-  stepBtn: { backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' },
-  urlInput: { backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', color: '#FFFFFF', fontFamily: FONT_MED },
+  stepBtn: { backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  urlInput: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', color: '#FFFFFF', fontFamily: FONT_MED },
   clearBtn: { backgroundColor: 'rgba(255,69,58,0.16)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)', alignItems: 'center', justifyContent: 'center' },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });

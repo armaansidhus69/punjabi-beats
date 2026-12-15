@@ -558,7 +558,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                           onPress={clearReviewPicks}
                           style={({ pressed }) => [
                             s.smallActionBtn,
-                            { backgroundColor: '#2C2C2E', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 },
+                            { backgroundColor: 'rgba(255,255,255,0.08)', paddingHorizontal: 10 * k, height: 28 * k, borderRadius: 999 },
                             pressed && { opacity: 0.75 },
                           ]}
                         >
@@ -596,7 +596,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                               }}
                               style={[s.playMiniBtn, { width: 28 * k, height: 28 * k, borderRadius: 14 * k }, isPlayingRow && s.playMiniBtnActive]}
                             >
-                              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: isPlayingRow ? '#30D158' : '#FFFFFF' }}>
+                              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: isPlayingRow ? '#111111' : '#FFFFFF' }}>
                                 {isPlayingRow ? '♪' : '▶'}
                               </Text>
                             </Pressable>
@@ -644,7 +644,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                                   <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#FFFFFF' }}>
                                     {`${cand.title} — ${cand.artist}`}
                                   </Text>
-                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: active ? '#30D158' : '#0A84FF' }}>
+                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: active ? '#FFFFFF' : '#8E8E93' }}>
                                     {active ? '✓ Active' : 'Use'}
                                   </Text>
                                 </Pressable>
@@ -696,7 +696,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                                   onPress={() => playSong(cand, [cand], item.result.spotify.title)}
                                   style={[s.playMiniBtn, { width: 30 * k, height: 30 * k, borderRadius: 15 * k }, isPlayingCand && s.playMiniBtnActive]}
                                 >
-                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: isPlayingCand ? '#30D158' : '#FFFFFF' }}>
+                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: isPlayingCand ? '#111111' : '#FFFFFF' }}>
                                     {isPlayingCand ? '♪' : '▶'}
                                   </Text>
                                 </Pressable>

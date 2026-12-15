@@ -70,7 +70,7 @@ export default function Search() {
     >
       <Text style={{ fontFamily: FONT_SEMI, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 16 * k }}>Search</Text>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, height: 44 * k, borderRadius: 999, backgroundColor: '#1C1C1E', paddingHorizontal: 14 * k }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, height: 44 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 14 * k }}>
         <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
           <Circle cx="11" cy="11" r="7" stroke="#8E8E93" strokeWidth={2} fill="none" />
           <Path d="M20 20l-4-4" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" />
@@ -95,7 +95,7 @@ export default function Search() {
             accessibilityLabel="Clear search"
             onPress={clearQuery}
             style={({ pressed }) => [
-              { width: 22 * k, height: 22 * k, borderRadius: 11 * k, backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' },
+              { width: 22 * k, height: 22 * k, borderRadius: 11 * k, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
               pressed && { opacity: 0.7 },
             ]}
           >
@@ -111,7 +111,7 @@ export default function Search() {
           <Pressable
             key={c}
             onPress={() => setQuery(c)}
-            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: '#1C1C1E', paddingHorizontal: 14 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
+            style={({ pressed }) => [{ borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 14 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
           >
             <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFFFFF' }}>{c}</Text>
           </Pressable>

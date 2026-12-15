@@ -31,12 +31,14 @@ export function SongListRow({
       onLongPress={onOptions ? () => onOptions(song) : undefined}
       style={({ pressed }) => [s.row, { gap: 12 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
     >
-      <View style={{ width: 52 * k, height: 52 * k, borderRadius: 8 * k, overflow: 'hidden', backgroundColor: '#1C1C1E' }}>
+      <View style={{ width: 52 * k, height: 52 * k, borderRadius: 8 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
         {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
       </View>
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: isCurrent ? '#0A84FF' : '#FFFFFF' }}>{song.title}</Text>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+          {isCurrent ? `♪  ${song.title}` : song.title}
+        </Text>
+        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,255,255,0.72)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
       </View>
       <Pressable
         hitSlop={12}
