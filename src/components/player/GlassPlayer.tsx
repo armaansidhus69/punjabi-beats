@@ -40,6 +40,7 @@ export function GlassPlayer() {
   const prev = usePlayer((s) => s.prev);
   const seek = usePlayer((s) => s.seek);
   const setExpanded = usePlayer((s) => s.setExpanded);
+  const outputDeviceName = usePlayer((s) => s.outputDeviceName);
   const queue = usePlayer((s) => s.queue);
   const queueIndex = usePlayer((s) => s.index);
   const jumpTo = usePlayer((s) => s.jumpTo);
@@ -243,9 +244,11 @@ export function GlassPlayer() {
           {/* device name y=821 */}
           <View style={[{ position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 4 * S }, A(0.92, 36)]}>
             <SleepTimerBadge scale={S} />
-            <Text style={{ textAlign: 'center', fontFamily: FONT_MED, fontSize: 12 * S, color: 'rgba(255,255,255,0.5)' }}>
-              This device
-            </Text>
+            <Pressable testID="player-this-device" onPress={() => setAudioOpen(true)} hitSlop={8}>
+              <Text numberOfLines={1} style={{ textAlign: 'center', fontFamily: FONT_MED, fontSize: 12 * S, color: 'rgba(255,255,255,0.58)', maxWidth: W - 48 }}>
+                {outputDeviceName}
+              </Text>
+            </Pressable>
           </View>
         </>
       )}

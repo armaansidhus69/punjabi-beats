@@ -37,6 +37,8 @@ interface PlayerState {
   likeVersion: number; // bumped when library likes change so isLiked selectors re-render
   sleepTimerEndAt: number | null; // epoch ms when sleep timer triggers
   sleepTimerEndOfTrack: boolean; // pause when current track finishes
+  outputDeviceId: string; // 'default' or Web audiooutput deviceId
+  outputDeviceName: string; // displayed output label
 }
 
 interface PlayerActions {
@@ -61,6 +63,7 @@ interface PlayerActions {
   setSleepTimerMinutes: (minutes: number) => void;
   setSleepTimerEndOfTrack: () => void;
   cancelSleepTimer: () => void;
+  setOutputDevice: (id: string, name: string) => Promise<boolean>;
 }
 
 let player: AudioPlayer | null = null;
@@ -268,6 +271,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   likeVersion: 0,
   sleepTimerEndAt: null,
   sleepTimerEndOfTrack: false,
+  outputDeviceId: 'default',
+  outputDeviceName: 'This device',
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -483,6 +488,24 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     clearSleepHandles();
     if (player) player.volume = get().volume;
     set({ sleepTimerEndAt: null, sleepTimerEndOfTrack: false });
+  },
+
+  setOutputDevice: async (id, name) => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const audios = Array.from(document.querySelectorAll('audio'));
+      for (const el of audios) {
+        const mediaEl = el as HTMLAudioElement & { setSinkId?: (sinkId: string) => Promise<void> };
+        if (typeof mediaEl.setSinkId === 'function') {
+          try {
+            await mediaEl.setSinkId(id);
+          } catch {
+            return false;
+          }
+        }
+      }
+    }
+    set({ outputDeviceId: id, outputDeviceName: name || 'This device' });
+    return true;
   },
 }), {
   name: 'pb-player',
