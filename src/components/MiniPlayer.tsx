@@ -18,7 +18,7 @@ import { SleepTimerBadge } from './SleepTimerBadge';
 import { useCoverTint } from './player/useCoverTint';
 
 /** Floating mini player bar — aligned with NavDock, frosted glass capsule. */
-export function MiniPlayer() {
+export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const current = usePlayer((s) => s.current);
   const playing = usePlayer((s) => s.playing);
   const position = usePlayer((s) => s.position);
@@ -67,7 +67,7 @@ export function MiniPlayer() {
 
   return (
     <Animated.View
-      style={[s.wrap, { bottom: (25 + 67 + 10) * k, opacity: fade, transform: [{ translateY: slideY }] }]}
+      style={[s.wrap, { bottom: (aboveDock ? 25 + 67 + 10 : 25) * k, opacity: fade, transform: [{ translateY: slideY }] }]}
       pointerEvents="box-none"
       testID="mini-player"
     >

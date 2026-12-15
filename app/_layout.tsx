@@ -22,7 +22,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
     <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: G.bg }]}>
       <View style={s.screen}>{children}</View>
       {showChrome && <BackgroundImportBar />}
-      {showChrome && <MiniPlayer />}
+      <MiniPlayer aboveDock={showChrome} />
       {showChrome && <NavDock />}
       <SpotifyImportModal />
       <PlayerDeck />

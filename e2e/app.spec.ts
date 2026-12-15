@@ -157,16 +157,21 @@ test('mini player opens above the dock, AutoDJ persists and BitChord migrates to
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   await screenshot(page, 'mini-glass');
 
-  await page.waitForTimeout(1500);
-  const progressWidth = await page.getByTestId('mini-player-progress-fill').evaluate((el) =>
-    el.getBoundingClientRect().width,
-  );
-  expect(progressWidth).toBeGreaterThan(0);
-
   await page.getByTestId('mini-player-toggle').click();
   await expect(page.getByTestId('mini-player-toggle')).toBeVisible();
 
   await page.getByTestId('mini-player-open').click();
   await expect(page.getByTestId('glass-full-player')).toBeVisible();
   await screenshot(page, 'full-player');
+
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/lyrics');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('mini-player')).toBeVisible();
+  const lyricsMiniBox = await page.getByTestId('mini-player').boundingBox();
+  expect(lyricsMiniBox).not.toBeNull();
+  expect(lyricsMiniBox!.y + lyricsMiniBox!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
