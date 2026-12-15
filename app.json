@@ -42,6 +42,17 @@
     "backgroundColor": "#050805",
     "plugins": [
       "expo-router"
-    ]
+    ],
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "5a21bb9f-48ef-4572-8731-5797a0b81d3f"
+      }
+    },
+    "owner": "armaanpreet"
   }
 }
