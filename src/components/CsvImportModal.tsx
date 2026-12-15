@@ -11,11 +11,14 @@ import {
   View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { parseExportifyCsv } from '../api/csv';
 import type { IndexedMatchResult } from '../api/resumableMatcher';
 import { useCsvImport } from '../store/csvImport';
 import { useLibrary } from '../store/library';
+import { UI } from '../theme/glass';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useScale } from '../theme/layout';
 
@@ -133,11 +136,24 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
   const pct = rows.length > 0 ? Math.round((stats.done / rows.length) * 100) : 0;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={handleClose}>
       <View style={s.backdrop}>
-        <View style={[s.sheet, hasSession ? { height: '90%' } : { maxHeight: '88%' }, { borderTopLeftRadius: 24 * k, borderTopRightRadius: 24 * k }]}>
+        <View
+          style={[
+            s.sheet,
+            { width: '100%', maxWidth: 520, alignSelf: 'center', overflow: 'hidden' },
+            hasSession ? { height: '90%' } : { maxHeight: '88%' },
+            { borderTopLeftRadius: 28 * k, borderTopRightRadius: 28 * k },
+          ]}
+        >
+          <BlurView intensity={50} tint="dark" style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(255,255,255,0.06)', 'rgba(255,255,255,0.01)', 'rgba(0,0,0,0.25)']}
+            style={StyleSheet.absoluteFill}
+          />
           <View style={[s.header, { paddingHorizontal: 20 * k, paddingTop: 18 * k, paddingBottom: 14 * k }]}>
-            <Text style={{ fontFamily: FONT_BOLD, fontSize: 20 * k, color: '#FFFFFF' }}>Import Exportify CSV</Text>
+            <Text style={{ fontFamily: FONT_BOLD, fontSize: 18.5 * k, color: '#FFFFFF' }}>Import Exportify CSV</Text>
             <Pressable hitSlop={10} onPress={handleClose} style={s.closeBtn} testID="csv-import-close">
               <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
                 <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
@@ -155,20 +171,20 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                 <Pressable
                   testID="csv-pick-file"
                   onPress={handlePickFile}
-                  style={({ pressed }) => [
+                    style={({ pressed }) => [
                     s.primaryBtn,
-                    { flex: 1, height: 46 * k, borderRadius: 12 * k },
+                    { flex: 1, height: 46 * k, borderRadius: 999 },
                     pressed && { opacity: 0.85 },
                   ]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>Choose .csv file</Text>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: UI.primaryText }}>Choose .csv file</Text>
                 </Pressable>
                 <Pressable
                   testID="csv-toggle-paste"
                   onPress={() => setPasteMode(!pasteMode)}
                   style={({ pressed }) => [
                     s.secondaryBtn,
-                    { paddingHorizontal: 14 * k, height: 46 * k, borderRadius: 12 * k },
+                    { paddingHorizontal: 14 * k, height: 46 * k, borderRadius: 999 },
                     pressed && { opacity: 0.8 },
                   ]}
                 >
@@ -198,12 +214,12 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                     onPress={() => loadCsvText(pasteText, 'Pasted Playlist.csv')}
                     style={({ pressed }) => [
                       s.primaryBtn,
-                      { height: 42 * k, borderRadius: 12 * k },
+                      { height: 44 * k, borderRadius: 999 },
                       !pasteText.trim() && { opacity: 0.45 },
                       pressed && { opacity: 0.85 },
                     ]}
                   >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>Load CSV</Text>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: UI.primaryText }}>Load CSV</Text>
                   </Pressable>
                 </View>
               )}
@@ -224,7 +240,7 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                     onChangeText={setPlaylistName}
                     placeholder="Playlist name"
                     placeholderTextColor="#636366"
-                    style={[s.input, { flex: 1, height: 40 * k, borderRadius: 10 * k, paddingHorizontal: 12 * k, fontSize: 14 * k }]}
+                    style={[s.input, { flex: 1, minWidth: 0, height: 40 * k, borderRadius: 10 * k, paddingHorizontal: 12 * k, fontSize: 14 * k }]}
                   />
                   <Pressable
                     testID="csv-clear-session"
@@ -239,11 +255,11 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                   </Pressable>
                 </View>
 
-                <View style={[s.progressCard, { borderRadius: 12 * k, padding: 12 * k, gap: 8 * k }]}>
+                <View style={[s.progressCard, { borderRadius: 14 * k, padding: 12 * k, gap: 8 * k }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1 }}>
-                      {status === 'running' && <ActivityIndicator color="#0A84FF" size="small" />}
-                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF', flex: 1 }} testID="csv-progress-text">
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1, minWidth: 0 }}>
+                      {status === 'running' && <ActivityIndicator color="#FFFFFF" size="small" />}
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF', flex: 1, minWidth: 0 }} testID="csv-progress-text">
                         {`${stats.done} / ${rows.length} (${pct}%) · ${fileName || 'CSV'}`}
                       </Text>
                     </View>
@@ -251,17 +267,17 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                       <Pressable
                         testID="csv-pause-btn"
                         onPress={pause}
-                        style={[s.smallActionBtn, { backgroundColor: '#2C2C2E', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
+                        style={[s.smallActionBtn, { backgroundColor: UI.pillBg, paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
                       >
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFD60A' }}>Pause</Text>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: '#FFFFFF' }}>Pause</Text>
                       </Pressable>
                     ) : stats.done < rows.length ? (
                       <Pressable
                         testID="csv-resume-btn"
                         onPress={() => void runMatching()}
-                        style={[s.smallActionBtn, { backgroundColor: '#0A84FF', paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
+                        style={[s.smallActionBtn, { backgroundColor: UI.primaryBg, paddingHorizontal: 12 * k, height: 28 * k, borderRadius: 999 }]}
                       >
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>Resume</Text>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: UI.primaryText }}>Resume</Text>
                       </Pressable>
                     ) : null}
                   </View>
@@ -276,30 +292,30 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                   </View>
                 )}
 
-                <View style={{ flexDirection: 'row', gap: 8 * k }}>
+                <View style={[s.segmentedBar, { borderRadius: 12 * k, padding: 3 * k, gap: 4 * k }]}>
                   <Pressable
                     testID="csv-tab-matched"
                     onPress={() => setTab('matched')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k }, tab === 'matched' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k }, tab === 'matched' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#30D158' }}>{stats.matched.length}</Text>
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: tab === 'matched' ? '#FFFFFF' : '#8E8E93' }}>Matched</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'matched' ? UI.pillActiveText : '#FFFFFF' }}>{stats.matched.length}</Text>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'matched' ? UI.pillActiveText : UI.muted }}>Matched</Text>
                   </Pressable>
                   <Pressable
                     testID="csv-tab-review"
                     onPress={() => setTab('needs_review')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k }, tab === 'needs_review' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k }, tab === 'needs_review' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FFD60A' }}>{stats.needsReview.length}</Text>
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: tab === 'needs_review' ? '#FFFFFF' : '#8E8E93' }}>Needs review</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'needs_review' ? UI.pillActiveText : '#FFFFFF' }}>{stats.needsReview.length}</Text>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'needs_review' ? UI.pillActiveText : UI.muted }}>Review</Text>
                   </Pressable>
                   <Pressable
                     testID="csv-tab-not-found"
                     onPress={() => setTab('not_found')}
-                    style={[s.tabPill, { borderRadius: 10 * k, paddingVertical: 8 * k }, tab === 'not_found' && s.tabActive]}
+                    style={[s.tabPill, { borderRadius: 9 * k, paddingVertical: 7 * k }, tab === 'not_found' && s.tabActive]}
                   >
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FF6961' }}>{stats.notFound.length}</Text>
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: tab === 'not_found' ? '#FFFFFF' : '#8E8E93' }}>Not found</Text>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 13 * k, color: tab === 'not_found' ? UI.pillActiveText : '#FFFFFF' }}>{stats.notFound.length}</Text>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 10.5 * k, color: tab === 'not_found' ? UI.pillActiveText : UI.muted }}>Not found</Text>
                   </Pressable>
                 </View>
               </View>
@@ -337,7 +353,7 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                             {item.result.song?.artist ?? item.result.spotify.artist}
                           </Text>
                         </View>
-                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: included ? '#30D158' : '#636366' }}>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: included ? '#FFFFFF' : '#636366' }}>
                           {included ? '✓ Added' : 'Skipped'}
                         </Text>
                       </Pressable>
@@ -377,9 +393,11 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                                     {cand.artist}
                                   </Text>
                                 </View>
-                                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: selected ? '#30D158' : '#0A84FF' }}>
-                                  {selected ? '✓ Selected' : 'Use'}
-                                </Text>
+                                <View style={{ backgroundColor: selected ? UI.pillActiveBg : UI.pillBg, paddingHorizontal: 10 * k, height: 24 * k, borderRadius: 999, justifyContent: 'center' }}>
+                                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: selected ? UI.pillActiveText : '#FFFFFF' }}>
+                                    {selected ? '✓ Used' : 'Use'}
+                                  </Text>
+                                </View>
                               </Pressable>
                             );
                           })}
@@ -410,12 +428,12 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
                   onPress={handleSave}
                   style={({ pressed }) => [
                     s.saveBtn,
-                    { height: 46 * k, borderRadius: 14 * k },
+                    { height: 46 * k, borderRadius: 999 },
                     !songsToSave.length && { opacity: 0.45 },
                     pressed && { opacity: 0.85 },
                   ]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: UI.primaryText }}>
                     {`Save Playlist (${songsToSave.length} ${songsToSave.length === 1 ? 'song' : 'songs'})`}
                   </Text>
                 </Pressable>
@@ -429,24 +447,25 @@ export function CsvImportModal({ visible, onClose, onSaved }: Props) {
 }
 
 const s = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: '#121214', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
-  closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#1C1C1E', alignItems: 'center', justifyContent: 'center' },
-  primaryBtn: { backgroundColor: '#0A84FF', alignItems: 'center', justifyContent: 'center' },
-  secondaryBtn: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  input: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', color: '#FFFFFF', fontFamily: FONT_MED },
+  backdrop: { flex: 1, backgroundColor: UI.backdrop, justifyContent: 'flex-end' },
+  sheet: { backgroundColor: UI.sheetBg, borderTopWidth: 1, borderColor: UI.border },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: UI.hairline },
+  closeBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: UI.pillBg, alignItems: 'center', justifyContent: 'center' },
+  primaryBtn: { backgroundColor: UI.primaryBg, alignItems: 'center', justifyContent: 'center' },
+  secondaryBtn: { backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.hairline, alignItems: 'center', justifyContent: 'center' },
+  input: { backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.hairline, color: UI.text, fontFamily: FONT_MED },
   errBox: { backgroundColor: 'rgba(255,69,58,0.14)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)' },
-  progressCard: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  progressCard: { backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.cardBorder },
   smallActionBtn: { alignItems: 'center', justifyContent: 'center' },
   progressTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' },
-  progressFill: { height: 4, backgroundColor: '#0A84FF' },
-  tabPill: { flex: 1, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center' },
-  tabActive: { borderColor: 'rgba(255,255,255,0.35)', backgroundColor: '#252528' },
-  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  reviewCard: { backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  candBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#2C2C2E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  candBtnActive: { backgroundColor: 'rgba(48,209,88,0.16)', borderColor: 'rgba(48,209,88,0.45)' },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)', backgroundColor: '#121214' },
-  saveBtn: { backgroundColor: '#30D158', alignItems: 'center', justifyContent: 'center' },
+  progressFill: { height: 4, backgroundColor: '#FFFFFF' },
+  segmentedBar: { flexDirection: 'row', backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.cardBorder },
+  tabPill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: UI.pillActiveBg },
+  rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.cardBorder },
+  reviewCard: { backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.cardBorder },
+  candBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: UI.cardBg, borderWidth: 1, borderColor: UI.cardBorder },
+  candBtnActive: { backgroundColor: 'rgba(255,255,255,0.12)', borderColor: 'rgba(255,255,255,0.35)' },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: UI.hairline, backgroundColor: UI.footerBg },
+  saveBtn: { backgroundColor: UI.primaryBg, alignItems: 'center', justifyContent: 'center' },
 });

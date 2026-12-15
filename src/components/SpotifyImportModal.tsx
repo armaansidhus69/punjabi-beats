@@ -289,7 +289,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                       {`${buckets.matched.length} matched · ${buckets.needsReview.length} review`}
                     </Text>
                     <Pressable hitSlop={8} onPress={() => setShowDetails(true)}>
-                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#0A84FF' }}>
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>
                         View list ›
                       </Text>
                     </Pressable>
@@ -338,7 +338,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                 style={{
                   fontFamily: FONT_MED,
                   fontSize: 16 * k,
-                  color: runningInBackgroundCapable ? '#0A84FF' : '#FFFFFF',
+                  color: '#FFFFFF',
                 }}
               >
                 {runningInBackgroundCapable ? 'Run in background' : 'Cancel'}
@@ -622,7 +622,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
                                   : matchedSong?.artist ?? item.result.spotify.artist}
                               </Text>
                             </View>
-                            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: included ? '#30D158' : '#636366' }}>
+                            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: included ? '#FFFFFF' : '#636366' }}>
                               {included ? '✓ Added' : 'Skipped'}
                             </Text>
                           </Pressable>

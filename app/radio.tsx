@@ -46,9 +46,9 @@ export default function Radio() {
         <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 4 * k }}>Endless queue of similar music, picked to play next.</Text>
         <Pressable
           onPress={() => setAutoplay(!autoplay)}
-          style={({ pressed }) => [{ alignSelf: 'flex-start', borderRadius: 999, backgroundColor: autoplay ? '#0A84FF' : '#3A3A3C', paddingHorizontal: 16 * k, paddingVertical: 9 * k, marginTop: 14 * k }, pressed && { opacity: 0.8 }]}
+          style={({ pressed }) => [{ alignSelf: 'flex-start', borderRadius: 999, backgroundColor: autoplay ? '#FFFFFF' : 'rgba(255,255,255,0.10)', paddingHorizontal: 16 * k, paddingVertical: 9 * k, marginTop: 14 * k }, pressed && { opacity: 0.8 }]}
         >
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>{autoplay ? 'On' : 'Off'}</Text>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: autoplay ? '#111111' : '#FFFFFF' }}>{autoplay ? 'On' : 'Off'}</Text>
         </Pressable>
       </View>
 

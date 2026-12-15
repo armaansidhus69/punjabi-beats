@@ -14,6 +14,29 @@ export const G = {
   spec: 'rgba(255,255,255,0.35)', // specular top rim
 };
 
+/**
+ * Standard Monochrome Frosted Glass UI tokens used across modals, sheets, and controls.
+ * Primary actions use crisp white capsules (#FFFFFF / #111111) over translucent dark glass.
+ */
+export const UI = {
+  backdrop: 'rgba(0,0,0,0.68)',
+  dialogBg: 'rgba(24,24,28,0.88)',
+  sheetBg: 'rgba(18,18,22,0.94)',
+  footerBg: 'rgba(14,14,18,0.96)',
+  cardBg: 'rgba(255,255,255,0.05)',
+  cardBorder: 'rgba(255,255,255,0.08)',
+  border: 'rgba(255,255,255,0.14)',
+  hairline: 'rgba(255,255,255,0.10)',
+  pillBg: 'rgba(255,255,255,0.08)',
+  pillActiveBg: '#FFFFFF',
+  pillActiveText: '#111111',
+  primaryBg: '#FFFFFF',
+  primaryText: '#111111',
+  text: '#FFFFFF',
+  muted: '#8E8E93',
+  danger: '#FF6961',
+} as const;
+
 export interface Skin {
   isGlass: boolean;
   bg: string;

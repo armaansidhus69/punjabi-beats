@@ -295,7 +295,7 @@ export default function Library() {
                   }}
                   style={[s.plPlayBtn, { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 999, marginRight: 8 * k }]}
                 >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Play all</Text>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#111111' }}>Play all</Text>
                 </Pressable>
               )}
               <Pressable hitSlop={10} onPress={() => setDetailPlaylistId(null)} style={s.modalCloseBtn}>
@@ -385,12 +385,12 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   plHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  plPlayBtn: { backgroundColor: '#0A84FF', alignItems: 'center', justifyContent: 'center' },
+  plPlayBtn: { backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   plDelBtn: { backgroundColor: 'rgba(255,69,58,0.14)', alignItems: 'center', justifyContent: 'center' },
   plCancelBtn: { backgroundColor: '#2C2C2E', alignItems: 'center', justifyContent: 'center' },
   plConfirmDelBtn: { backgroundColor: '#FF453A', alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end' },
-  modalSheet: { height: '88%', backgroundColor: '#121214', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  modalSheet: { width: '100%', maxWidth: 520, alignSelf: 'center', height: '88%', backgroundColor: 'rgba(18,18,22,0.96)', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
