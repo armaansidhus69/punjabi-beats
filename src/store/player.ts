@@ -275,9 +275,20 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   insertNext: (song) => {
-    const { queue, index } = get();
-    if (queue.some((q) => q.id === song.id)) return;
-    const q2 = [...queue.slice(0, index + 1), song, ...queue.slice(index + 1)];
+    const { queue, index, current } = get();
+    if (current?.id === song.id) return;
+    const existingIdx = queue.findIndex((q) => q.id === song.id);
+    if (existingIdx !== -1) {
+      if (existingIdx === index) return;
+      const without = queue.filter((q) => q.id !== song.id);
+      const adjustedIndex = existingIdx < index ? index - 1 : index;
+      const targetPos = Math.min(without.length, adjustedIndex + 1);
+      const q2 = [...without.slice(0, targetPos), song, ...without.slice(targetPos)];
+      set({ queue: q2, index: adjustedIndex });
+      return;
+    }
+    const targetPos = Math.min(queue.length, Math.max(0, index + 1));
+    const q2 = [...queue.slice(0, targetPos), song, ...queue.slice(targetPos)];
     set({ queue: q2 });
   },
 

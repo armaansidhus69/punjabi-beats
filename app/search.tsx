@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { type Song } from '../src/api/saavn';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
@@ -11,7 +12,8 @@ import { FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 const CHIPS = ['Diljit', 'AP Dhillon', 'Karan Aujla', 'Sidhu Moose Wala', 'Shubh', 'Guru Randhawa'];
 
 export default function Search() {
-  const [query, setQuery] = useState('');
+  const params = useLocalSearchParams<{ q?: string }>();
+  const [query, setQuery] = useState(typeof params.q === 'string' ? params.q : '');
   const [results, setResults] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState('');
@@ -46,6 +48,12 @@ export default function Search() {
         if (!ac.signal.aborted) setLoading(false);
       });
   };
+
+  useEffect(() => {
+    if (typeof params.q === 'string' && params.q.trim()) {
+      setQuery(params.q);
+    }
+  }, [params.q]);
 
   useEffect(() => {
     const t = setTimeout(() => run(query), 450);

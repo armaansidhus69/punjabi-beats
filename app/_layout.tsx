@@ -11,6 +11,7 @@ import { BackgroundImportBar } from '../src/components/BackgroundImportBar';
 import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
 import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
+import { ToastHost } from '../src/components/ToastHost';
 import { G } from '../src/theme/glass';
 
 function Chrome({ children }: { children: React.ReactNode }) {
@@ -25,6 +26,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
       {showChrome && <NavDock />}
       <SpotifyImportModal />
       <PlayerDeck />
+      <ToastHost />
     </View>
   );
 }

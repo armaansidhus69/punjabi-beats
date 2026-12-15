@@ -19,6 +19,7 @@ import { VolumeBar } from './VolumeBar';
 import { BottomActions } from './BottomActions';
 import { QueueView } from './QueueView';
 import { OptionsSheet } from '../OptionsSheet';
+import { ToastHost } from '../ToastHost';
 import { AudioOutputSheet } from '../AudioOutputSheet';
 
 /**
@@ -248,6 +249,7 @@ export function GlassPlayer() {
 
       <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={W} height={H} tint={tint} />
       <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
+      <ToastHost insidePlayer />
     </View>
   );
 }

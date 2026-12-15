@@ -8,6 +8,11 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_INNERTUBEX_URL } from '../api/innertubex';
 
+export interface ToastMessage {
+  id: number;
+  message: string;
+}
+
 interface UiState {
   mode: 'glass';
   lyricsTextSize: number;
@@ -15,11 +20,14 @@ interface UiState {
   haptics: boolean;
   innerTubeEnabled: boolean;
   innerTubeUrl: string;
+  toast: ToastMessage | null;
   setLyricsTextSize: (n: number) => void;
   setLyricsLineSpacing: (n: number) => void;
   setHaptics: (v: boolean) => void;
   setInnerTubeEnabled: (v: boolean) => void;
   setInnerTubeUrl: (url: string) => void;
+  showToast: (message: string) => void;
+  clearToast: () => void;
 }
 
 export const LYRICS_TEXT_SIZE = { min: 12, max: 24, step: 1, default: 16 };
@@ -34,16 +42,27 @@ export const useUi = create<UiState>()(
       haptics: true,
       innerTubeEnabled: true,
       innerTubeUrl: DEFAULT_INNERTUBEX_URL,
+      toast: null,
       setLyricsTextSize: (n) => set({ lyricsTextSize: Math.min(LYRICS_TEXT_SIZE.max, Math.max(LYRICS_TEXT_SIZE.min, n)) }),
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
       setHaptics: (v) => set({ haptics: v }),
       setInnerTubeEnabled: (v) => set({ innerTubeEnabled: v }),
       setInnerTubeUrl: (url) => set({ innerTubeUrl: url }),
+      showToast: (message) => set({ toast: { id: Date.now() + Math.random(), message } }),
+      clearToast: () => set({ toast: null }),
     }),
     {
       name: 'pb-ui',
       version: 3,
       storage: createJSONStorage(() => AsyncStorage),
+      partialize: (state) => ({
+        mode: state.mode,
+        lyricsTextSize: state.lyricsTextSize,
+        lyricsLineSpacing: state.lyricsLineSpacing,
+        haptics: state.haptics,
+        innerTubeEnabled: state.innerTubeEnabled,
+        innerTubeUrl: state.innerTubeUrl,
+      }),
       migrate: (persisted: unknown, fromVersion: number) => {
         const prev = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<UiState>;
         return {

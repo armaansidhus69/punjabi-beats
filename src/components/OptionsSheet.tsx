@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Easing,
@@ -7,15 +7,19 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import { router } from 'expo-router';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { type Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
 import { useLibrary } from '../store/library';
+import { useUi } from '../store/ui';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
@@ -24,18 +28,12 @@ import { useReducedMotion } from '../theme/useReducedMotion';
 
 type IconName =
   | 'share'
-  | 'quality'
-  | 'video'
   | 'radio'
   | 'next'
   | 'queue'
-  | 'download'
-  | 'trash'
   | 'album'
   | 'artist'
   | 'info'
-  | 'sleep'
-  | 'offset'
   | 'log'
   | 'heart'
   | 'playlist';
@@ -57,18 +55,6 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
           <Path {...common} d="M16 6l-4-4-4 4M12 2v13" />
         </>
       )}
-      {name === 'quality' && (
-        <>
-          <Path {...common} d="M12 3l1.8 4.2L18 9l-4.2 1.8L12 15l-1.8-4.2L6 9l4.2-1.8L12 3z" />
-          <Path {...common} d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
-        </>
-      )}
-      {name === 'video' && (
-        <>
-          <Rect {...common} x="3" y="6" width="13" height="12" rx="2" />
-          <Path {...common} d="M16 10l5-3v10l-5-3z" />
-        </>
-      )}
       {name === 'radio' && (
         <>
           <Circle {...common} cx="12" cy="12" r="2" />
@@ -82,18 +68,6 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
         </>
       )}
       {name === 'queue' && <Path {...common} d="M4 6h12M4 12h12M4 18h8M18 15v6M15 18h6" />}
-      {name === 'download' && (
-        <>
-          <Circle {...common} cx="12" cy="12" r="9" />
-          <Path {...common} d="M12 8v8M8.5 12.5L12 16l3.5-3.5" />
-        </>
-      )}
-      {name === 'trash' && (
-        <>
-          <Path {...common} d="M4 7h16M10 11v6M14 11v6" />
-          <Path {...common} d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
-        </>
-      )}
       {name === 'album' && (
         <>
           <Rect {...common} x="5" y="6" width="14" height="14" rx="2.5" />
@@ -110,20 +84,6 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
         <>
           <Circle {...common} cx="12" cy="12" r="9" />
           <Path {...common} d="M12 11v5M12 8v.01" />
-        </>
-      )}
-      {name === 'sleep' && (
-        <>
-          <Path {...common} d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z" />
-          <Path {...common} d="M15 4h4l-4 4h4" />
-        </>
-      )}
-      {name === 'offset' && (
-        <>
-          <Path {...common} d="M4 7h16M4 12h16M4 17h16" />
-          <Circle cx="9" cy="7" r="2" fill={color} />
-          <Circle cx="15" cy="12" r="2" fill={color} />
-          <Circle cx="10" cy="17" r="2" fill={color} />
         </>
       )}
       {name === 'log' && (
@@ -151,15 +111,44 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
 }
 
 interface RowItem {
+  id: string;
   icon: IconName;
   label: string;
   sub?: string;
   action: () => void;
 }
 
+function shareUrlForSong(song: Song): string {
+  if (/^[a-zA-Z0-9_-]{11}$/.test(song.id)) {
+    return `https://music.youtube.com/watch?v=${song.id}`;
+  }
+  return song.streamUrl || '';
+}
+
+function streamHost(url: string): string {
+  if (!url) return 'none';
+  try {
+    return new URL(url).host;
+  } catch {
+    return 'local/custom';
+  }
+}
+
+async function copyText(text: string): Promise<boolean> {
+  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 /**
- * Song options sheet — frosted-glass floating card with drag handle, grouped rows,
- * hairline dividers, drag-to-dismiss, outside tap dismiss, and mini-player clearance.
+ * Song options sheet — frosted-glass floating card with drag handle, grouped working
+ * actions, hairline dividers, drag-to-dismiss, outside tap dismiss, and mini-player clearance.
  */
 export function OptionsSheet({
   song,
@@ -168,7 +157,7 @@ export function OptionsSheet({
   height,
   tint,
 }: {
-  song: import('../api/saavn').Song | null;
+  song: Song | null;
   onClose: () => void;
   /** Player frame size. Omit on screens outside the player (uses the window in a Modal). */
   width?: number;
@@ -178,14 +167,20 @@ export function OptionsSheet({
 }) {
   const win = useWindowDimensions();
   const hasCurrent = usePlayer((s) => Boolean(s.current));
+  const current = usePlayer((s) => s.current);
+  const queue = usePlayer((s) => s.queue);
   const insertNext = usePlayer((s) => s.insertNext);
   const appendQueue = usePlayer((s) => s.appendQueue);
   const playSong = usePlayer((s) => s.playSong);
+  const setExpanded = usePlayer((s) => s.setExpanded);
   const toggleLike = usePlayer((s) => s.toggleLike);
   const liked = usePlayer((s) => (song ? s.isLiked(song.id) : false));
   const playlists = useLibrary((s) => s.playlists);
   const addToPlaylist = useLibrary((s) => s.addToPlaylist);
+  const showToast = useUi((s) => s.showToast);
   const reducedMotion = useReducedMotion();
+
+  const [showInfo, setShowInfo] = useState(false);
 
   const fade = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
@@ -193,6 +188,7 @@ export function OptionsSheet({
 
   useEffect(() => {
     if (!song) return;
+    setShowInfo(false);
     dragY.setValue(0);
     const cfg = getEntranceConfig(reducedMotion);
     if (cfg.durationMs === 0) {
@@ -252,69 +248,162 @@ export function OptionsSheet({
   const frameW = width ?? win.width;
   const frameH = height ?? win.height;
   const k = Math.min(1.15, Math.max(0.84, frameW / 393));
-  const act = (fn: () => void) => () => {
-    fn();
+  const inQueue = queue.some((q) => q.id === song.id);
+
+  const handleShare = async () => {
+    const url = shareUrlForSong(song);
+    const text = `${song.title} — ${song.artist}`;
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: song.title, text, url: url || undefined });
+          showToast('Shared');
+          onClose();
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+      const copied = await copyText(url ? `${text}\n${url}` : text);
+      showToast(copied ? 'Share link copied' : 'Share unavailable');
+      onClose();
+      return;
+    }
+    try {
+      const res = await Share.share({
+        title: song.title,
+        message: url ? `${text}\n${url}` : text,
+      });
+      if (res.action !== Share.dismissedAction) {
+        showToast('Shared');
+      }
+      onClose();
+    } catch {
+      showToast('Could not share');
+    }
+  };
+
+  const handleStartRadio = async () => {
+    onClose();
+    try {
+      const related = await searchSongsWithFallback(song.artist || song.title, 15);
+      const radioQueue = related.length ? related : [song];
+      playSong(song, radioQueue, 'Radio');
+      showToast('Radio started');
+    } catch {
+      showToast('Could not start radio');
+    }
+  };
+
+  const handlePlayNext = () => {
+    if (current?.id === song.id) {
+      showToast('Already playing');
+    } else {
+      insertNext(song);
+      showToast('Playing next');
+    }
     onClose();
   };
 
-  const startRadio = async () => {
-    const related = await searchSongsWithFallback(song.artist || song.title, 15);
-    const queue = related.length ? related : [song];
-    playSong(song, queue, 'Radio');
+  const handleAddToQueue = () => {
+    if (inQueue) {
+      showToast('Already in queue');
+    } else {
+      appendQueue(song);
+      showToast('Added to queue');
+    }
     onClose();
   };
 
-  const inQueue = usePlayer.getState().queue.some((q) => q.id === song.id);
+  const handleOpenSearch = (q: string, label: string) => {
+    setExpanded(false);
+    onClose();
+    router.push({ pathname: '/search', params: { q } });
+    showToast(`Opening ${label}`);
+  };
 
-  // Groups matching the reference sheet:
-  // 1. Share header + quick buttons above/with it
-  // 2. Upgrade quality automatic (+ Convert to video)
-  // 3. Start radio, Play next, Add to queue, Download, Remove from cache
-  // 4. Open album, Open artist, Song Info
-  // 5. Sleep timer, Lyrics offset, Copy log
-  const groupQuality: RowItem[] = [
-    { icon: 'quality', label: 'Upgrade quality', sub: 'Automatic', action: () => {} },
-    { icon: 'video', label: 'Convert to video', action: () => {} },
-  ];
+  const handleToggleInfo = () => {
+    const next = !showInfo;
+    setShowInfo(next);
+    if (next) showToast('Song info');
+  };
+
+  const handleCopyLog = async () => {
+    const st = usePlayer.getState();
+    const ui = useUi.getState();
+    const lines = [
+      `Punjabi Beats Diagnostic Log`,
+      `Time: ${new Date().toISOString()}`,
+      `Platform: ${Platform.OS}`,
+      `Song: ${song.title} — ${song.artist}`,
+      `Album: ${song.album || 'Single'}`,
+      `ID: ${song.id}`,
+      `Duration: ${fmtTime(song.duration)} (${song.duration}s)`,
+      `Stream host: ${streamHost(song.streamUrl)}`,
+      `Player: ${st.playing ? 'playing' : 'paused'} @ ${fmtTime(st.position)} / ${fmtTime(st.duration)} · queue=${st.queue.length}`,
+      `Error: ${st.error || 'none'}`,
+      `InnerTubeX: ${ui.innerTubeEnabled ? ui.innerTubeUrl : 'disabled'}`,
+    ].join('\n');
+
+    const copied = await copyText(lines);
+    if (copied) {
+      showToast('Log copied');
+      onClose();
+      return;
+    }
+    try {
+      await Share.share({ title: 'Punjabi Beats Log', message: lines });
+      showToast('Log ready to copy');
+      onClose();
+    } catch {
+      showToast('Could not copy log');
+    }
+  };
 
   const groupPlayback: RowItem[] = [
-    { icon: 'radio', label: 'Start radio', action: startRadio },
-    { icon: 'next', label: 'Play next', action: act(() => insertNext(song)) },
-    { icon: 'queue', label: 'Add to queue', action: act(() => appendQueue(song)) },
-    { icon: 'download', label: 'Download', action: () => {} },
-    { icon: 'trash', label: 'Remove from cache', action: () => {} },
+    { id: 'radio', icon: 'radio', label: 'Start radio', action: handleStartRadio },
+    { id: 'next', icon: 'next', label: 'Play next', action: handlePlayNext },
+    { id: 'queue', icon: 'queue', label: 'Add to queue', action: handleAddToQueue },
   ];
 
   const groupMeta: RowItem[] = [
+    ...(song.album?.trim()
+      ? [
+          {
+            id: 'album',
+            icon: 'album' as const,
+            label: 'Open album',
+            sub: song.album.trim(),
+            action: () => handleOpenSearch(song.album.trim(), song.album.trim()),
+          },
+        ]
+      : []),
+    ...(song.artist?.trim()
+      ? [
+          {
+            id: 'artist',
+            icon: 'artist' as const,
+            label: 'Open artist',
+            sub: song.artist.trim(),
+            action: () => handleOpenSearch(song.artist.trim(), song.artist.trim()),
+          },
+        ]
+      : []),
     {
-      icon: 'album',
-      label: 'Open album',
-      sub: song.album || 'Single',
-      action: () => {},
-    },
-    {
-      icon: 'artist',
-      label: 'Open artist',
-      sub: song.artist || 'Unknown artist',
-      action: () => {},
-    },
-    {
+      id: 'info',
       icon: 'info',
       label: 'Song Info',
       sub: `${fmtTime(song.duration)} · ${inQueue ? 'In queue' : 'Not in queue'}`,
-      action: () => {},
+      action: handleToggleInfo,
     },
   ];
 
-  const groupTools: RowItem[] = [
-    { icon: 'sleep', label: 'Sleep timer', action: () => {} },
-    { icon: 'offset', label: 'Lyrics offset', action: () => {} },
-    { icon: 'log', label: 'Copy log', action: () => {} },
-  ];
+  const groupTools: RowItem[] = [{ id: 'log', icon: 'log', label: 'Copy log', action: handleCopyLog }];
 
-  const renderRow = (r: RowItem, key: string) => (
+  const renderRow = (r: RowItem) => (
     <Pressable
-      key={key}
+      key={r.id}
+      testID={`options-row-${r.id}`}
       onPress={r.action}
       style={({ pressed }) => [
         s.row,
@@ -357,6 +446,7 @@ export function OptionsSheet({
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} testID="options-backdrop" />
       <Animated.View
         {...panResponder.panHandlers}
+        testID="options-sheet-card"
         style={[
           s.panel,
           {
@@ -383,7 +473,13 @@ export function OptionsSheet({
           <View style={[s.handle, { width: 34 * k, height: 4 * k, marginBottom: 8 * k }]} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
             <Pressable
-              onPress={act(() => toggleLike(song))}
+              testID="options-quick-like"
+              onPress={() => {
+                const wasLiked = liked;
+                toggleLike(song);
+                showToast(wasLiked ? 'Removed from Liked' : 'Added to Liked');
+                onClose();
+              }}
               style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
               hitSlop={6}
             >
@@ -391,13 +487,23 @@ export function OptionsSheet({
               <Text style={[s.quickText, { fontSize: 12 * k }]}>{liked ? 'Liked' : 'Like'}</Text>
             </Pressable>
 
-            <Pressable onPress={() => {}} style={({ pressed }) => [s.shareHead, pressed && { opacity: 0.7 }]} hitSlop={6}>
+            <Pressable
+              testID="options-share"
+              onPress={handleShare}
+              style={({ pressed }) => [s.shareHead, pressed && { opacity: 0.7 }]}
+              hitSlop={6}
+            >
               <Text style={[s.shareText, { fontSize: 13 * k }]}>Share</Text>
             </Pressable>
 
             {playlists.length > 0 ? (
               <Pressable
-                onPress={act(() => addToPlaylist(playlists[0].id, song))}
+                testID="options-quick-playlist"
+                onPress={() => {
+                  addToPlaylist(playlists[0].id, song);
+                  showToast(`Added to ${playlists[0].name}`);
+                  onClose();
+                }}
                 style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
                 hitSlop={6}
               >
@@ -420,13 +526,24 @@ export function OptionsSheet({
           showsVerticalScrollIndicator={false}
           bounces
         >
-          {groupQuality.map((r, i) => renderRow(r, `q-${i}`))}
-          {renderDivider('div-1')}
-          {groupPlayback.map((r, i) => renderRow(r, `p-${i}`))}
-          {renderDivider('div-2')}
-          {groupMeta.map((r, i) => renderRow(r, `m-${i}`))}
-          {renderDivider('div-3')}
-          {groupTools.map((r, i) => renderRow(r, `t-${i}`))}
+          {groupPlayback.map(renderRow)}
+          {renderDivider('div-meta')}
+          {groupMeta.map(renderRow)}
+          {showInfo && (
+            <View
+              testID="options-song-info-box"
+              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 12 * k, borderRadius: 14 * k }]}
+            >
+              <Text style={[s.infoLine, { fontSize: 12 * k }]}>Title: {song.title}</Text>
+              <Text style={[s.infoLine, { fontSize: 12 * k }]}>Artist: {song.artist || 'Unknown'}</Text>
+              <Text style={[s.infoLine, { fontSize: 12 * k }]}>Album: {song.album || 'Single'}</Text>
+              <Text style={[s.infoLine, { fontSize: 12 * k }]}>Duration: {fmtTime(song.duration)}</Text>
+              <Text style={[s.infoLine, { fontSize: 12 * k }]}>ID: {song.id}</Text>
+              <Text style={[s.infoLine, { fontSize: 12 * k }]}>Source: {streamHost(song.streamUrl)}</Text>
+            </View>
+          )}
+          {renderDivider('div-tools')}
+          {groupTools.map(renderRow)}
         </ScrollView>
       </Animated.View>
     </View>
@@ -521,6 +638,16 @@ const s = StyleSheet.create({
     fontFamily: FONT_MED,
     color: 'rgba(255,244,234,0.58)',
     marginTop: 1,
+  },
+  infoBox: {
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    gap: 3,
+  },
+  infoLine: {
+    fontFamily: FONT_MED,
+    color: 'rgba(255,244,234,0.86)',
   },
   divider: {
     height: StyleSheet.hairlineWidth,
