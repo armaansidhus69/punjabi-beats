@@ -123,9 +123,9 @@ test('all screens open and respond at the phone viewport', async ({ page }) => {
   await expect(page.getByTestId('album-screen-title')).toBeVisible();
   await screenshot(page, 'album');
 
-  // Jam screen: menu, create-room flow with a mocked Jam server.
+  // Jam screen: lobby + room flow with a mocked Jam server (UI matches the original app).
   await page.goto('/jam');
-  await expect(page.getByText('Jam', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Jam together', { exact: true })).toBeVisible();
   await screenshot(page, 'jam-menu');
   await page.getByTestId('jam-name-input').fill('Tester');
   await page.getByTestId('jam-code-input').fill('WAVE88');
@@ -153,25 +153,17 @@ test('all screens open and respond at the phone viewport', async ({ page }) => {
   await page.routeWebSocket(/jam\.clashprojects\.qd\.je\/ws/, (client) => {
     client.onMessage((data) => {
       sent.push(String(data));
-      const parsed = JSON.parse(String(data)) as { type: string; payload?: { text?: string } };
+      const parsed = JSON.parse(String(data)) as { type: string };
       if (parsed.type === 'join_room' || parsed.type === 'create_room') client.send(JSON.stringify(syncState));
-      if (parsed.type === 'send_chat') {
-        const text = parsed.payload?.text ?? '';
-        if (text === 'echo-pal') {
-          client.send(JSON.stringify({ type: 'chat_message', payload: { id: 'm1', user_id: 'usr_other', user_name: 'Pal', is_host: false, text: 'Hi from Pal', timestamp: Date.now() } }));
-        }
-      }
     });
   });
   await page.getByTestId('jam-join').click();
-  await expect(page.getByTestId('jam-room-code')).toHaveText('WAVE88');
+  await expect(page.getByTestId('jam-room-code')).toHaveText('Room WAVE88');
+  await expect(page.getByText('You are the host 👑')).toBeVisible();
   await expect(page.getByTestId('jam-play-pause')).toBeVisible();
-  await page.getByTestId('jam-chat-input').fill('Hello room');
-  await page.getByTestId('jam-chat-send').click();
-  await expect.poll(() => sent.some((d) => d.includes('"send_chat"') && d.includes('Hello room'))).toBe(true);
-  await page.getByTestId('jam-chat-input').fill('echo-pal');
-  await page.getByTestId('jam-chat-send').click();
-  await expect(page.getByText('Hi from Pal')).toBeVisible();
+  await page.getByTestId('jam-queue-search').fill('Test');
+  await page.getByTestId(`jam-add-test-song-1`).click();
+  await expect.poll(() => sent.some((d) => d.includes('"queue_update"'))).toBe(true);
   await screenshot(page, 'jam-room');
 
   await page.goto('/lyrics');
