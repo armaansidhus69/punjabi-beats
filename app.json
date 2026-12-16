@@ -11,6 +11,9 @@
       "backgroundColor": "#050805"
     },
     "android": {
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#050805",
         "foregroundImage": "./assets/android-icon-foreground.png",

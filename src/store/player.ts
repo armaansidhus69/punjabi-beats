@@ -1,4 +1,11 @@
-import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
+import {
+  AudioModule,
+  createAudioPlaylist,
+  setAudioModeAsync,
+  type AudioMetadata,
+  type AudioPlaylist,
+  type AudioPlaylistLoopMode,
+} from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -14,8 +21,8 @@ import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
 export type RepeatMode = 'off' | 'all' | 'one';
 
 /**
- * Global playback engine — one AudioPlayer for the whole app (mirrors the
- * Android app's single Media3 ExoPlayer + PlayerViewModel pattern).
+ * Global playback engine — single Expo AudioPlaylist for the whole app so
+ * lock-screen Play/Pause/Next/Previous controls work natively on Android/iOS and Web.
  */
 
 interface PlayerState {
@@ -66,12 +73,32 @@ interface PlayerActions {
   setOutputDevice: (id: string, name: string) => Promise<boolean>;
 }
 
-let player: AudioPlayer | null = null;
+const MAX_PLAYLIST_WINDOW = 60;
+
+let player: AudioPlaylist | null = null;
+let lockScreenActivated = false;
+let windowOffset = 0;
+let syncingPlaylist = false;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
 let sleepTimeout: ReturnType<typeof setTimeout> | null = null;
 let sleepFadeInterval: ReturnType<typeof setInterval> | null = null;
 let appStateSub: { remove: () => void } | null = null;
+
+function toPlaylistLoop(repeat: RepeatMode): AudioPlaylistLoopMode {
+  if (repeat === 'all') return 'all';
+  if (repeat === 'one') return 'single';
+  return 'none';
+}
+
+function metadataFor(song: Song): AudioMetadata {
+  return {
+    title: song.title,
+    artist: song.artist,
+    albumTitle: song.album || undefined,
+    artworkUrl: song.artwork || undefined,
+  };
+}
 
 function clearSleepHandles() {
   if (sleepTimeout) {
@@ -113,16 +140,45 @@ function triggerSleepFadeOut() {
   }, 200);
 }
 
-function ensurePlayer(uri: string): AudioPlayer {
+function updateLockScreen(song: Song) {
+  if (!player) return;
+  const meta = metadataFor(song);
+  try {
+    if (!lockScreenActivated) {
+      player.setActiveForLockScreen(true, meta, {
+        showNextTrack: true,
+        showPreviousTrack: true,
+      });
+      lockScreenActivated = true;
+    } else {
+      player.updateLockScreenMetadata(meta);
+    }
+  } catch {
+    // ignore on runtimes without lock screen support
+  }
+}
+
+function ensurePlaylist(): AudioPlaylist {
   if (!player) {
     setAudioModeAsync({
       playsInSilentMode: true,
       shouldPlayInBackground: true,
       interruptionMode: 'doNotMix',
     }).catch(() => {});
-    player = createAudioPlayer({ uri });
-    player.volume = usePlayer.getState().volume;
-    player.addListener('playbackStatusUpdate', (s) => {
+
+    if (Platform.OS === 'android') {
+      const mod = AudioModule as unknown as { requestNotificationPermissionsAsync?: () => Promise<unknown> };
+      mod.requestNotificationPermissionsAsync?.().catch(() => {});
+    }
+
+    const st0 = usePlayer.getState();
+    player = createAudioPlaylist({
+      sources: [],
+      loop: toPlaylistLoop(st0.repeat),
+    });
+    player.volume = st0.volume;
+
+    player.addListener('playlistStatusUpdate', (s) => {
       const st = usePlayer.getState();
       if (st.current === null) return;
       const statusDuration = Number(s.duration);
@@ -136,13 +192,39 @@ function ensurePlayer(uri: string): AudioPlayer {
         duration,
         buffering: Boolean(s.isBuffering),
         playing: typeof s.playing === 'boolean' ? s.playing : st.playing,
-        error: typeof s.error === 'string' && s.error ? s.error : null,
       });
       if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
         triggerSleepFadeOut();
       }
-      if (s.didJustFinish) usePlayer.getState().onEnded();
+      if (s.didJustFinish && !syncingPlaylist) {
+        usePlayer.getState().onEnded();
+      }
     });
+
+    player.addListener('trackChanged', ({ currentIndex }) => {
+      if (syncingPlaylist) return;
+      const st = usePlayer.getState();
+      if (st.sleepTimerEndOfTrack) {
+        player?.pause();
+        usePlayer.setState({ sleepTimerEndOfTrack: false, playing: false });
+        return;
+      }
+      const queueIdx = windowOffset + currentIndex;
+      const song = st.queue[queueIdx];
+      if (!song) return;
+      if (queueIdx !== st.index || st.current?.id !== song.id) {
+        usePlayer.setState({
+          current: song,
+          index: queueIdx,
+          position: 0,
+          duration: song.duration,
+          error: null,
+        });
+        useLibrary.getState().pushRecent(song);
+        updateLockScreen(song);
+      }
+    });
+
     if (Platform.OS === 'web' && progressTimer === null) {
       progressTimer = setInterval(() => {
         if (!player) return;
@@ -156,12 +238,11 @@ function ensurePlayer(uri: string): AudioPlayer {
         usePlayer.setState({
           position: Number.isFinite(pollPosition) ? pollPosition : st.position,
           duration,
-          playing: typeof (player as AudioPlayer & { paused?: boolean }).paused === 'boolean'
-            ? !(player as AudioPlayer & { paused: boolean }).paused
-            : st.playing,
+          playing: typeof player.playing === 'boolean' ? player.playing : st.playing,
         });
       }, 500);
     }
+
     if (Platform.OS !== 'web' && !appStateSub) {
       appStateSub = AppState.addEventListener('change', (nextState) => {
         if (nextState === 'active') {
@@ -172,12 +253,32 @@ function ensurePlayer(uri: string): AudioPlayer {
         }
       });
     }
-    return player;
-  }
-  if (uri) {
-    player.replace({ uri });
   }
   return player;
+}
+
+function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideUri?: string) {
+  const p = ensurePlaylist();
+  const half = Math.floor(MAX_PLAYLIST_WINDOW / 2);
+  const start = queue.length > MAX_PLAYLIST_WINDOW ? Math.max(0, Math.min(activeIndex - half, queue.length - MAX_PLAYLIST_WINDOW)) : 0;
+  const end = Math.min(queue.length, start + MAX_PLAYLIST_WINDOW);
+  windowOffset = start;
+
+  syncingPlaylist = true;
+  try {
+    p.clear();
+    for (let i = start; i < end; i++) {
+      const s = queue[i];
+      const uri = i === activeIndex && overrideUri ? overrideUri : s.streamUrl;
+      p.add({ uri, name: s.title });
+    }
+    const localIdx = Math.max(0, activeIndex - start);
+    if (localIdx < end - start) {
+      p.skipTo(localIdx);
+    }
+  } finally {
+    syncingPlaylist = false;
+  }
 }
 
 function load(song: Song, url: string) {
@@ -185,20 +286,12 @@ function load(song: Song, url: string) {
     clearInterval(sleepFadeInterval);
     sleepFadeInterval = null;
   }
-  const p = ensurePlayer(url);
-  p.volume = usePlayer.getState().volume;
-  if (Platform.OS !== 'web') {
-    try {
-      p.setActiveForLockScreen?.(true, {
-        title: song.title,
-        artist: song.artist,
-        albumTitle: song.album || undefined,
-        artworkUrl: song.artwork || undefined,
-      });
-    } catch {
-      // ignore if lockscreen metadata is unsupported on this runtime
-    }
-  }
+  const st = usePlayer.getState();
+  const p = ensurePlaylist();
+  p.volume = st.volume;
+  p.loop = toPlaylistLoop(st.repeat);
+  syncQueueWindowToPlaylist(st.queue.length ? st.queue : [song], Math.max(0, st.index), url);
+  updateLockScreen(song);
   p.play();
 }
 
@@ -306,16 +399,21 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   onEnded: () => {
     if (get().sleepTimerEndOfTrack) {
+      player?.pause();
       set({ sleepTimerEndOfTrack: false, playing: false });
       return;
     }
-    if (get().repeat === 'one') {
+    const { queue, index, repeat } = get();
+    if (repeat === 'one') {
       player?.seekTo(0);
       player?.play();
       set({ position: 0, playing: true });
       return;
     }
-    get().next();
+    // Only advance manually when at the end of the native playlist window (AutoDJ / repeat all).
+    if (index >= queue.length - 1 || index >= windowOffset + MAX_PLAYLIST_WINDOW - 1) {
+      get().next();
+    }
   },
 
   next: () => {
@@ -337,19 +435,15 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       return;
     }
     if (!autoplay) {
-      // Repeat off: stop after the last song.
-      player?.pause();
       set({ playing: false });
       return;
     }
-    // AutoDJ: queue ran dry — extend with tracks related to the last song.
-    const seed = queue[queue.length - 1];
-    searchSongsWithFallback(seed.artist || seed.title, 10)
+    const seed = queue[index] ?? queue[0];
+    searchSongsWithFallback(seed.artist || seed.title, 15)
       .then((related) => {
         const st = get();
         const fresh = related.filter((r) => !st.queue.some((q) => q.id === r.id)).slice(0, 8);
         if (!fresh.length) {
-          // Nothing new — wrap cleanly to the start of the queue without recursing into AutoDJ.
           const fallbackSong = st.queue[0];
           if (!fallbackSong) { set({ playing: false }); return; }
           set({ current: fallbackSong, index: 0, playing: true, position: 0, duration: fallbackSong.duration, error: null });
@@ -389,12 +483,21 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     const targetPos = Math.min(queue.length, Math.max(0, index + 1));
     const q2 = [...queue.slice(0, targetPos), song, ...queue.slice(targetPos)];
     set({ queue: q2 });
+    if (player && current) {
+      const localInsert = targetPos - windowOffset;
+      if (localInsert >= 0 && localInsert <= MAX_PLAYLIST_WINDOW) {
+        try { player.insert({ uri: song.streamUrl, name: song.title }, localInsert); } catch {}
+      }
+    }
   },
 
   appendQueue: (song) => {
     const { queue } = get();
     if (queue.some((q) => q.id === song.id)) return;
     set({ queue: [...queue, song] });
+    if (player && queue.length < windowOffset + MAX_PLAYLIST_WINDOW) {
+      try { player.add({ uri: song.streamUrl, name: song.title }); } catch {}
+    }
   },
 
   jumpTo: (index) => {
@@ -437,7 +540,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   cycleRepeat: () => {
     const next = { off: 'all', all: 'one', one: 'off' } as const;
-    set({ repeat: next[get().repeat] });
+    const nextMode = next[get().repeat];
+    if (player) player.loop = toPlaylistLoop(nextMode);
+    set({ repeat: nextMode });
   },
 
   prev: () => {
@@ -463,7 +568,6 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   setExpanded: (v) => set({ expanded: v }),
 
   toggleLike: (song) => {
-    // wired to library store via subscription in library.ts
     useLibrary.getState().toggleLike(song);
   },
 
