@@ -198,6 +198,41 @@ export default function Home() {
 
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 14 * k }}>Home</Text>
 
+      <View style={{ paddingHorizontal: 20 * k, marginBottom: 18 * k }}>
+        <Pressable
+          testID="home-jam-entry"
+          onPress={() => router.push('/jam')}
+          style={({ pressed }) => [
+            {
+              borderRadius: 16 * k,
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.10)',
+              backgroundColor: 'rgba(255,255,255,0.06)',
+              padding: 15 * k,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 12 * k,
+            },
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Svg width={24 * k} height={24 * k} viewBox="0 0 24 24">
+            <Path d="M9 18V6l10-2v12" stroke="#FFFFFF" strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Circle cx="7" cy="18" r="2.4" fill="#FFFFFF" />
+            <Circle cx="17" cy="16" r="2.4" fill="#FFFFFF" />
+          </Svg>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Jam — Listen Together</Text>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 }}>
+              Listen in sync with friends in a room
+            </Text>
+          </View>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path d="M9 6l6 6-6 6" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
+      </View>
+
       <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
         <MoodCard k={k} />
       </View>
