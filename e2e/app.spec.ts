@@ -123,6 +123,57 @@ test('all screens open and respond at the phone viewport', async ({ page }) => {
   await expect(page.getByTestId('album-screen-title')).toBeVisible();
   await screenshot(page, 'album');
 
+  // Jam screen: menu, create-room flow with a mocked Jam server.
+  await page.goto('/jam');
+  await expect(page.getByText('Jam', { exact: true }).first()).toBeVisible();
+  await screenshot(page, 'jam-menu');
+  await page.getByTestId('jam-name-input').fill('Tester');
+  await page.getByTestId('jam-code-input').fill('WAVE88');
+  const sent: string[] = [];
+  const syncState = {
+    type: 'sync_state',
+    payload: {
+      room_code: 'WAVE88',
+      user_id: 'usr_test',
+      name: 'Tester',
+      is_host: true,
+      room_mode: 'host_only',
+      playback: {
+        current_track: { id: 't1', title: 'Test Song', artist: 'Test Artist', duration_ms: 180000 },
+        position_ms: 5000,
+        server_time_ms: Date.now(),
+        is_playing: false,
+        queue: [],
+        revision: 1,
+      },
+      participants: [{ user_id: 'usr_test', name: 'Tester', is_host: true }],
+      chat_history: [],
+    },
+  };
+  await page.routeWebSocket(/jam\.clashprojects\.qd\.je\/ws/, (client) => {
+    client.onMessage((data) => {
+      sent.push(String(data));
+      const parsed = JSON.parse(String(data)) as { type: string; payload?: { text?: string } };
+      if (parsed.type === 'join_room' || parsed.type === 'create_room') client.send(JSON.stringify(syncState));
+      if (parsed.type === 'send_chat') {
+        const text = parsed.payload?.text ?? '';
+        if (text === 'echo-pal') {
+          client.send(JSON.stringify({ type: 'chat_message', payload: { id: 'm1', user_id: 'usr_other', user_name: 'Pal', is_host: false, text: 'Hi from Pal', timestamp: Date.now() } }));
+        }
+      }
+    });
+  });
+  await page.getByTestId('jam-join').click();
+  await expect(page.getByTestId('jam-room-code')).toHaveText('WAVE88');
+  await expect(page.getByTestId('jam-play-pause')).toBeVisible();
+  await page.getByTestId('jam-chat-input').fill('Hello room');
+  await page.getByTestId('jam-chat-send').click();
+  await expect.poll(() => sent.some((d) => d.includes('"send_chat"') && d.includes('Hello room'))).toBe(true);
+  await page.getByTestId('jam-chat-input').fill('echo-pal');
+  await page.getByTestId('jam-chat-send').click();
+  await expect(page.getByText('Hi from Pal')).toBeVisible();
+  await screenshot(page, 'jam-room');
+
   await page.goto('/lyrics');
   await expect(page.getByText(/NO_TRACK|Test Song/).first()).toBeVisible();
   await screenshot(page, 'lyrics');
