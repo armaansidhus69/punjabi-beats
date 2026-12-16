@@ -3,9 +3,9 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'r
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Polygon, Rect } from 'react-native-svg';
+import Svg, { Path, Polygon, Rect } from 'react-native-svg';
 import { C, F, tv } from '../theme/tokens';
-import { G } from '../theme/glass';
+import { G, UI } from '../theme/glass';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useScale } from '../theme/layout';
 import { getEntranceConfig } from '../theme/motionConfig';
@@ -24,6 +24,7 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
   const toggle = usePlayer((s) => s.toggle);
+  const next = usePlayer((s) => s.next);
   const isLiked = usePlayer((s) => (s.current ? s.isLiked(s.current.id) : false));
   const toggleLike = usePlayer((s) => s.toggleLike);
   const setExpanded = usePlayer((s) => s.setExpanded);
@@ -64,6 +65,9 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   if (!current) return null;
 
   const pct = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
+  const topTint = coverTint
+    ? (coverTint.startsWith('rgb(') ? coverTint.replace('rgb(', 'rgba(').replace(')', ',0.72)') : coverTint)
+    : 'rgba(28,30,38,0.78)';
 
   return (
     <Animated.View
@@ -86,7 +90,7 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
             ) : null}
             <BlurView intensity={44} tint="dark" style={StyleSheet.absoluteFill} />
             <LinearGradient
-              colors={[coverTint ? `${coverTint}` : 'rgba(42,52,68,0.78)', 'rgba(10,12,18,0.88)']}
+              colors={[topTint, 'rgba(12,13,18,0.86)']}
               style={StyleSheet.absoluteFill}
               pointerEvents="none"
             />
@@ -110,7 +114,7 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
         <Pressable
           hitSlop={10}
           onPress={(event) => { event.stopPropagation(); toggleLike(current); }}
-          style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [s.btn, { width: 32 * k, height: 32 * k }, pressed && { opacity: 0.7 }]}
           testID="mini-player-heart"
         >
           <AnimatedHeart liked={isLiked} size={18 * k} trackKey={current.id} />
@@ -118,19 +122,30 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
         <Pressable
           hitSlop={10}
           onPress={(event) => { event.stopPropagation(); toggle(); }}
-          style={({ pressed }) => [s.btn, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [s.btn, { width: 32 * k, height: 32 * k }, pressed && { opacity: 0.7 }]}
           testID="mini-player-toggle"
         >
           {playing ? (
-            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+            <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
               <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
               <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
             </Svg>
           ) : (
-            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+            <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
               <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
             </Svg>
           )}
+        </Pressable>
+        <Pressable
+          hitSlop={10}
+          onPress={(event) => { event.stopPropagation(); next(); }}
+          style={({ pressed }) => [s.btn, { width: 30 * k, height: 32 * k }, pressed && { opacity: 0.7 }]}
+          testID="mini-player-next"
+        >
+          <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
+            <Polygon points="5,5 15,12 5,19" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.6} strokeLinejoin="round" />
+            <Path d="M18 5v14" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+          </Svg>
         </Pressable>
         <View style={s.progressTrack} testID="mini-player-progress">
           <View
@@ -162,12 +177,12 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   art: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
-  meta: { flex: 1, gap: 2 },
+  meta: { flex: 1, minWidth: 0, flexShrink: 1, gap: 2 },
   title: { fontFamily: F.mono, fontSize: tv(12), fontWeight: '700', color: C.green },
   sub: { fontFamily: F.mono, fontSize: tv(10), color: C.amber },
-  btn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: 'rgba(255,255,255,0.12)' },
-  progressFill: { height: 2 },
+  btn: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2.5, backgroundColor: 'rgba(255,255,255,0.12)' },
+  progressFill: { height: 2.5 },
 });
 
 const g = StyleSheet.create({
@@ -175,10 +190,10 @@ const g = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     backgroundColor: G.panelStrong,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: UI.border,
     paddingHorizontal: 10,
     paddingVertical: 7,
     shadowColor: '#000',
