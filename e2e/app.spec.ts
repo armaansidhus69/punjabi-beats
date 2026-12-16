@@ -117,6 +117,12 @@ test('all screens open and respond at the phone viewport', async ({ page }) => {
   await expect(page.getByText('Settings', { exact: true }).first()).toBeVisible();
   await screenshot(page, 'settings');
 
+  await page.goto('/album?name=Test%20Album');
+  await expect(page.getByTestId('album-screen-title')).toBeVisible();
+  await page.getByTestId('album-play-all').click();
+  await expect(page.getByTestId('album-screen-title')).toBeVisible();
+  await screenshot(page, 'album');
+
   await page.goto('/lyrics');
   await expect(page.getByText(/NO_TRACK|Test Song/).first()).toBeVisible();
   await screenshot(page, 'lyrics');

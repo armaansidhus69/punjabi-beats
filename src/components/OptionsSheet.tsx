@@ -348,6 +348,13 @@ export function OptionsSheet({
     showToast(`Opening ${name}`);
   };
 
+  const handleOpenAlbum = (name: string) => {
+    setExpanded(false);
+    onClose();
+    router.push({ pathname: '/album', params: { name } });
+    showToast(`Opening album ${name}`);
+  };
+
   const handleToggleInfo = () => {
     const next = !showInfo;
     setShowInfo(next);
@@ -400,7 +407,7 @@ export function OptionsSheet({
             icon: 'album' as const,
             label: 'Open album',
             sub: song.album.trim(),
-            action: () => handleOpenSearch(song.album.trim(), song.album.trim()),
+            action: () => handleOpenAlbum(song.album.trim()),
           },
         ]
       : []),

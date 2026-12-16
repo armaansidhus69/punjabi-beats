@@ -68,6 +68,7 @@ export default function Layout() {
           <Stack.Screen name="index" />
           <Stack.Screen name="search" />
           <Stack.Screen name="artist" />
+          <Stack.Screen name="album" />
           <Stack.Screen name="explore" />
           <Stack.Screen name="radio" />
           <Stack.Screen name="library" />
