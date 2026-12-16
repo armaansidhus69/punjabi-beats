@@ -9,6 +9,7 @@ import { NavDock } from '../src/components/NavDock';
 import { MiniPlayer } from '../src/components/MiniPlayer';
 import { BackgroundImportBar } from '../src/components/BackgroundImportBar';
 import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
+import { AppUpdateModal } from '../src/components/AppUpdateModal';
 import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
 import { ToastHost } from '../src/components/ToastHost';
@@ -25,6 +26,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
       <MiniPlayer aboveDock={showChrome} />
       {showChrome && <NavDock />}
       <SpotifyImportModal />
+      <AppUpdateModal />
       <PlayerDeck />
       <ToastHost />
     </View>
