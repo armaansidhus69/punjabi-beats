@@ -13,11 +13,13 @@ export function SongListRow({
   queue,
   from,
   onOptions,
+  showDuration,
 }: {
   song: Song;
   queue: Song[];
   from: string;
   onOptions?: (song: Song) => void;
+  showDuration?: boolean;
 }) {
   const playSong = usePlayer((s) => s.playSong);
   const current = usePlayer((s) => s.current);
@@ -40,6 +42,11 @@ export function SongListRow({
         </Text>
         <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,255,255,0.72)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
       </View>
+      {showDuration && song.duration > 0 && (
+        <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>
+          {`${Math.floor(song.duration / 60)}:${String(song.duration % 60).padStart(2, '0')}`}
+        </Text>
+      )}
       <Pressable
         hitSlop={12}
         testID={`heart-${song.id}`}

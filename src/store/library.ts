@@ -12,6 +12,7 @@ interface LibraryState {
   createPlaylist: (name: string, songs?: Song[]) => void;
   addToPlaylist: (playlistId: string, song: Song) => void;
   removeFromPlaylist: (playlistId: string, songId: string) => void;
+  renamePlaylist: (playlistId: string, name: string) => void;
   deletePlaylist: (playlistId: string) => void;
   clearRecent: () => void;
 }
@@ -58,6 +59,13 @@ export const useLibrary = create<LibraryState>()(
         set({
           playlists: get().playlists.map((p) =>
             p.id === playlistId ? { ...p, songs: p.songs.filter((s) => s.id !== songId) } : p,
+          ),
+        }),
+
+      renamePlaylist: (playlistId, name) =>
+        set({
+          playlists: get().playlists.map((p) =>
+            p.id === playlistId ? { ...p, name: name.trim() || p.name } : p,
           ),
         }),
 
