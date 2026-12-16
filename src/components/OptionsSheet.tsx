@@ -341,6 +341,13 @@ export function OptionsSheet({
     showToast(`Opening ${label}`);
   };
 
+  const handleOpenArtist = (name: string) => {
+    setExpanded(false);
+    onClose();
+    router.push({ pathname: '/artist', params: { name } });
+    showToast(`Opening ${name}`);
+  };
+
   const handleToggleInfo = () => {
     const next = !showInfo;
     setShowInfo(next);
@@ -404,7 +411,7 @@ export function OptionsSheet({
             icon: 'artist' as const,
             label: 'Open artist',
             sub: song.artist.trim(),
-            action: () => handleOpenSearch(song.artist.trim(), song.artist.trim()),
+            action: () => handleOpenArtist(song.artist.trim()),
           },
         ]
       : []),

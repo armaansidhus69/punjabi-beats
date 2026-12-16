@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
 import { FONT, FONT_BOLD } from '../../theme/fonts';
 import { PillBox } from './Pill';
 import { AnimatedHeart } from '../AnimatedHeart';
@@ -34,7 +35,15 @@ export function TrackInfo({
   const textRight = pad + 94 * scale;
   const isLiked = usePlayer((s) => s.isLiked(song.id));
   const toggleLike = usePlayer((s) => s.toggleLike);
+  const setExpanded = usePlayer((s) => s.setExpanded);
   const pillFill = [StyleSheet.absoluteFill, s.pillCenter] as const;
+
+  const openArtist = () => {
+    const name = artist.trim();
+    if (!name) return;
+    setExpanded(false);
+    router.push({ pathname: '/artist', params: { name } });
+  };
   return (
     <>
       <View style={{ position: 'absolute', left: pad, right: textRight, top: titleTop, height: 26 * scale, justifyContent: 'center' }}>
@@ -42,11 +51,19 @@ export function TrackInfo({
           {title}
         </Text>
       </View>
-      <View style={{ position: 'absolute', left: pad, right: textRight, top: artistTop, height: 26 * scale, justifyContent: 'center' }}>
+      <Pressable
+        testID="player-artist-link"
+        onPress={openArtist}
+        hitSlop={6}
+        style={({ pressed }) => [
+          { position: 'absolute', left: pad, right: textRight, top: artistTop, height: 26 * scale, justifyContent: 'center' },
+          pressed && { opacity: 0.7 },
+        ]}
+      >
         <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 21 * scale, color: 'rgba(255,220,190,0.7)' }}>
           {artist}
         </Text>
-      </View>
+      </Pressable>
       <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad, top: moreTop, width: 36 * scale, height: 36 * scale }}>
         <Pressable onPress={onMore} style={pillFill}>
           <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * scale, color: '#fff', marginTop: -3 * scale }}>⋯</Text>
