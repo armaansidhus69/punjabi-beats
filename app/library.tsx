@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import type { Song } from '../src/api/saavn';
 import { useLibrary } from '../src/store/library';
@@ -114,6 +115,321 @@ export default function Library() {
   const cols = width >= 900 ? 4 : width >= 620 ? 3 : 2;
   const tileGap = 12 * k;
   const tileWidth = Math.floor((Math.min(width, 960) - 40 * k - tileGap * (cols - 1)) / cols);
+  const detailArtwork = detailSongs.find((song) => song.artwork)?.artwork;
+
+  if (detailPlaylist) {
+    return (
+      <View style={s.scroll} testID="playlist-detail-view">
+        {/* Blurred cover atmosphere at the top fading smoothly into black */}
+        {detailArtwork ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 430 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: detailArtwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        {/* Floating header row: translucent back circle + actions pill */}
+        <View style={{ position: 'absolute', top: 10 * k, left: 16 * k, right: 16 * k, zIndex: 10, flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
+          <Pressable
+            hitSlop={10}
+            testID="detail-back"
+            onPress={() => setDetailPlaylistId(null)}
+            style={({ pressed }) => [
+              s.detailBackBtn,
+              { width: 42 * k, height: 42 * k, borderRadius: 21 * k },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+              <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            </Svg>
+          </Pressable>
+          {listSearchOpen && (
+            <Pressable
+              testID="detail-header-play"
+              onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : detailSongs)}
+              style={({ pressed }) => [
+                { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16 * k, height: 42 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              <Svg width={13 * k} height={13 * k} viewBox="0 0 24 24">
+                <Polygon points="2,2 22,12 2,22" fill="#111111" />
+              </Svg>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#111111' }}>Play</Text>
+            </Pressable>
+          )}
+          <View style={{ flex: 1 }} />
+          <View style={[s.detailActionsPill, { height: 42 * k, borderRadius: 21 * k, paddingHorizontal: 14 * k, gap: 18 * k }]}>
+            <Pressable
+              hitSlop={10}
+              testID="detail-search-toggle"
+              onPress={() => {
+                if (listSearchOpen) setListSearch('');
+                setListSearchOpen(!listSearchOpen);
+              }}
+            >
+              {listSearchOpen ? (
+                <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+                  <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                </Svg>
+              ) : (
+                <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+                  <Circle cx={11} cy={11} r={6.5} stroke="#FFFFFF" strokeWidth={2} fill="none" />
+                  <Path d="M16 16l5 5" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+                </Svg>
+              )}
+            </Pressable>
+            <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+              <Path d="M4 6h16M4 12h10M4 18h6" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+            </Svg>
+            <Pressable hitSlop={10} testID="detail-menu-toggle" onPress={() => setMenuOpen(!menuOpen)}>
+              <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+                <Circle cx={5} cy={12} r={1.9} fill="#FFFFFF" />
+                <Circle cx={12} cy={12} r={1.9} fill="#FFFFFF" />
+                <Circle cx={19} cy={12} r={1.9} fill="#FFFFFF" />
+              </Svg>
+            </Pressable>
+          </View>
+        </View>
+
+        <FlatList
+          data={filteredSongs}
+          keyExtractor={(item, idx) => `${item.id}-${idx}`}
+          initialNumToRender={16}
+          maxToRenderPerBatch={20}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS !== 'web'}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingHorizontal: 20 * k, paddingTop: listSearchOpen ? 64 * k : 18 * k, paddingBottom: bottomPad }}
+          ListHeaderComponent={
+            <View style={{ alignItems: 'center', paddingBottom: 18 * k }}>
+              {listSearchOpen && (
+                <View style={[s.detailSearchBar, { alignSelf: 'stretch', marginBottom: 16 * k, borderRadius: 999, height: 46 * k, paddingHorizontal: 16 * k, gap: 10 * k }]}>
+                  <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                    <Circle cx={11} cy={11} r={6.5} stroke="#8E8E93" strokeWidth={2} fill="none" />
+                    <Path d="M16 16l5 5" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" />
+                  </Svg>
+                  <TextInput
+                    testID="detail-search-input"
+                    value={listSearch}
+                    onChangeText={setListSearch}
+                    placeholder="Search this list"
+                    placeholderTextColor="#8E8E93"
+                    autoFocus
+                    style={{ flex: 1, fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF' }}
+                  />
+                  {listSearch.length > 0 && (
+                    <Pressable hitSlop={10} onPress={() => setListSearch('')}>
+                      <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                        <Path d="M6 6l12 12M18 6L6 18" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" />
+                      </Svg>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+
+              <View
+                style={[
+                  s.detailCover,
+                  {
+                    width: Math.min(width, 520) * 0.68,
+                    height: Math.min(width, 520) * 0.68,
+                    borderRadius: 16 * k,
+                  },
+                ]}
+              >
+                {detailArtwork ? (
+                  <Image source={{ uri: detailArtwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                ) : (
+                  <Svg width={44 * k} height={44 * k} viewBox="0 0 24 24">
+                    <Path
+                      d="M9 18V5l12-2v13M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM21 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"
+                      stroke="#8E8E93"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      fill="none"
+                    />
+                  </Svg>
+                )}
+              </View>
+              <Text numberOfLines={2} style={{ fontFamily: FONT_BOLD, fontSize: 24 * k, color: '#FFFFFF', textAlign: 'center', marginTop: 18 * k }}>
+                {detailPlaylist.name}
+              </Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 15.5 * k, color: 'rgba(255,255,255,0.85)', textAlign: 'center', marginTop: 6 * k }}>
+                {`${detailSongs.length.toLocaleString()} songs, On this device`}
+              </Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', textAlign: 'center', marginTop: 4 * k }}>
+                {`Playlist · ${detailSongs.length.toLocaleString()} Tracks · ${totalLabel}`}
+              </Text>
+              <View style={{ flexDirection: 'row', alignSelf: 'stretch', gap: 12 * k, marginTop: 20 * k }}>
+                <Pressable
+                  testID="detail-play"
+                  onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : detailSongs)}
+                  style={({ pressed }) => [
+                    s.detailPlayPill,
+                    { flex: 1, height: 50 * k, borderRadius: 25 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 * k },
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
+                    <Polygon points="4,2 22,12 4,22" fill="#111111" />
+                  </Svg>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 16.5 * k, color: '#111111' }}>Play</Text>
+                </Pressable>
+                <Pressable
+                  testID="detail-shuffle"
+                  onPress={shuffleDetail}
+                  style={({ pressed }) => [
+                    s.detailShufflePill,
+                    { flex: 1, height: 50 * k, borderRadius: 25 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 * k },
+                    pressed && { opacity: 0.85 },
+                  ]}
+                >
+                  <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                    <Path d="M16 4h4v4M20 4l-6.5 6.5M4 20L20 4" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    <Path d="M4 4h3c2 0 3.5 1 4.5 2.5M20 20h-4M20 16v4" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" fill="none" />
+                  </Svg>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 16.5 * k, color: '#FFFFFF' }}>Shuffle</Text>
+                </Pressable>
+              </View>
+            </View>
+          }
+          ListEmptyComponent={
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', paddingTop: 24 * k }}>
+              {listSearchQuery ? 'No matches in this list' : 'No songs yet'}
+            </Text>
+          }
+          renderItem={({ item }) => (
+            <SongListRow
+              song={item}
+              queue={filteredSongs.length ? filteredSongs : detailSongs}
+              from={detailPlaylist.name}
+              onOptions={setSelectedSong}
+              showDuration
+            />
+          )}
+        />
+
+        {/* ⋯ menu overlay */}
+        {menuOpen && (
+          <Pressable accessibilityLabel="Dismiss menu" onPress={() => setMenuOpen(false)} style={[StyleSheet.absoluteFill, { zIndex: 30 }]}>
+            <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+            <View
+              testID="detail-menu"
+              style={{
+                position: 'absolute',
+                top: 62 * k,
+                right: 16 * k,
+                width: 260 * k,
+                borderRadius: 20 * k,
+                overflow: 'hidden',
+                backgroundColor: 'rgba(30,30,34,0.85)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.14)',
+              }}
+            >
+              <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+              {(
+                [
+                  ['playnext', 'Play next', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 6h12M3 12h9M3 18h6" stroke={c} strokeWidth={2} strokeLinecap="round" /><Path d="M17 10v9M13.5 15.5L17 19l3.5-3.5" stroke={c} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
+                  ['queue', 'Add to queue', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 6h12M3 12h9M3 18h6" stroke={c} strokeWidth={2} strokeLinecap="round" /><Path d="M18 8v8M14 12h8" stroke={c} strokeWidth={2} strokeLinecap="round" /></Svg>],
+                  ['download', 'Download all', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Circle cx={12} cy={12} r={9} stroke={c} strokeWidth={1.8} fill="none" /><Path d="M12 8v7M9 12.5l3 3 3-3" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
+                  ['pin', 'Pin', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M9 3h6l1 7 3 3H5l3-3z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill="none" /><Path d="M12 13v7" stroke={c} strokeWidth={1.8} strokeLinecap="round" /></Svg>],
+                  ['rename', 'Rename', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 20h4L20 8l-4-4L4 16v4z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill="none" /></Svg>],
+                  ['delete', 'Delete playlist', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
+                ] as const
+              ).map(([action, label, icon]) => (
+                <Pressable
+                  key={action}
+                  testID={`detail-menu-${action}`}
+                  onPress={() => menuAction(action)}
+                  style={({ pressed }) => [
+                    { flexDirection: 'row', alignItems: 'center', gap: 14 * k, paddingHorizontal: 18 * k, height: 52 * k },
+                    pressed && { opacity: 0.7 },
+                  ]}
+                >
+                  {icon('#FFFFFF')}
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF' }}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </Pressable>
+        )}
+
+        {/* Rename dialog */}
+        <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>
+          <View style={s.detailDialogBackdrop}>
+            <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.86 }]}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * k, color: '#FFFFFF' }}>Rename playlist</Text>
+              <TextInput
+                testID="detail-rename-input"
+                value={renameText}
+                onChangeText={setRenameText}
+                style={{ fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF', marginTop: 14 * k, paddingHorizontal: 14 * k, height: 44 * k, borderRadius: 12 * k }}
+                placeholder="Playlist name"
+                placeholderTextColor="#8E8E93"
+                autoFocus
+              />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 * k, marginTop: 16 * k }}>
+                <Pressable onPress={() => setRenameOpen(false)} style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  testID="detail-rename-save"
+                  onPress={() => {
+                    if (detailPlaylist && renameText.trim()) {
+                      useLibrary.getState().renamePlaylist(detailPlaylist.id, renameText.trim());
+                    }
+                    setRenameOpen(false);
+                  }}
+                  style={[s.detailDialogConfirm, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Save</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Delete confirm dialog */}
+        <Modal visible={confirmDetailDelete} transparent animationType="fade" onRequestClose={() => setConfirmDetailDelete(false)}>
+          <View style={s.detailDialogBackdrop}>
+            <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.86 }]}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * k, color: '#FFFFFF' }}>Delete playlist?</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93', marginTop: 6 * k }}>
+                {`"${detailPlaylist.name}" and its ${detailSongs.length.toLocaleString()} songs will be removed from your library.`}
+              </Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 * k, marginTop: 16 * k }}>
+                <Pressable onPress={() => setConfirmDetailDelete(false)} style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+                </Pressable>
+                <Pressable
+                  testID="detail-delete-confirm"
+                  onPress={() => {
+                    deletePlaylist(detailPlaylist.id);
+                    setConfirmDetailDelete(false);
+                    setDetailPlaylistId(null);
+                  }}
+                  style={[s.detailDialogDelete, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Delete</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
 
   return (
     <View style={s.scroll}>
@@ -338,304 +654,6 @@ export default function Library() {
         }
       />
 
-      {/* Full-screen playlist detail — matches the original app layout */}
-      <Modal visible={Boolean(detailPlaylist)} animationType="slide" onRequestClose={() => setDetailPlaylistId(null)}>
-        <View style={{ flex: 1, backgroundColor: '#000000' }}>
-          {/* Header row: back circle + actions pill */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 * k, paddingTop: 14 * k, gap: 10 * k }}>
-            <Pressable
-              hitSlop={10}
-              onPress={() => setDetailPlaylistId(null)}
-              style={({ pressed }) => [
-                s.detailBackBtn,
-                { width: 44 * k, height: 44 * k, borderRadius: 22 * k },
-                pressed && { opacity: 0.8 },
-              ]}
-            >
-              <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-                <Path d="M15 5l-7 7 7 7" stroke="#111111" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-            </Pressable>
-            {listSearchOpen && (
-              <Pressable
-                testID="detail-header-play"
-                onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : detailSongs)}
-                style={({ pressed }) => [
-                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16 * k, height: 44 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <Svg width={13 * k} height={13 * k} viewBox="0 0 24 24">
-                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
-                </Svg>
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#111111' }}>Play</Text>
-              </Pressable>
-            )}
-            <View style={{ flex: 1 }} />
-            <View style={[s.detailActionsPill, { height: 44 * k, borderRadius: 22 * k, paddingHorizontal: 14 * k, gap: 18 * k }]}>
-              <Pressable
-                hitSlop={10}
-                testID="detail-search-toggle"
-                onPress={() => {
-                  if (listSearchOpen) setListSearch('');
-                  setListSearchOpen(!listSearchOpen);
-                }}
-              >
-                {listSearchOpen ? (
-                  <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-                    <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
-                  </Svg>
-                ) : (
-                  <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-                    <Circle cx={11} cy={11} r={6.5} stroke="#FFFFFF" strokeWidth={2} fill="none" />
-                    <Path d="M16 16l5 5" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
-                  </Svg>
-                )}
-              </Pressable>
-              <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-                <Path d="M4 6h16M4 12h10M4 18h6" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
-              </Svg>
-              <Pressable hitSlop={10} testID="detail-menu-toggle" onPress={() => setMenuOpen(!menuOpen)}>
-                <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-                  <Circle cx={5} cy={12} r={1.9} fill="#FFFFFF" />
-                  <Circle cx={12} cy={12} r={1.9} fill="#FFFFFF" />
-                  <Circle cx={19} cy={12} r={1.9} fill="#FFFFFF" />
-                </Svg>
-              </Pressable>
-            </View>
-          </View>
-
-          {/* Search this list bar */}
-          {listSearchOpen && (
-            <View style={[s.detailSearchBar, { marginHorizontal: 16 * k, marginTop: 12 * k, borderRadius: 999, height: 46 * k, paddingHorizontal: 16 * k, gap: 10 * k }]}>
-              <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
-                <Circle cx={11} cy={11} r={6.5} stroke="#8E8E93" strokeWidth={2} fill="none" />
-                <Path d="M16 16l5 5" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" />
-              </Svg>
-              <TextInput
-                testID="detail-search-input"
-                value={listSearch}
-                onChangeText={setListSearch}
-                placeholder="Search this list"
-                placeholderTextColor="#8E8E93"
-                autoFocus
-                style={{ flex: 1, fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF' }}
-              />
-              {listSearch.length > 0 && (
-                <Pressable hitSlop={10} onPress={() => setListSearch('')}>
-                  <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
-                    <Path d="M6 6l12 12M18 6L6 18" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" />
-                  </Svg>
-                </Pressable>
-              )}
-            </View>
-          )}
-
-          <FlatList
-            data={filteredSongs}
-            keyExtractor={(item, idx) => `${item.id}-${idx}`}
-            initialNumToRender={16}
-            maxToRenderPerBatch={20}
-            windowSize={7}
-            removeClippedSubviews={Platform.OS !== 'web'}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 20 * k, paddingBottom: 28 * k }}
-            ListHeaderComponent={
-              <View style={{ alignItems: 'center', paddingTop: 6 * k, paddingBottom: 18 * k }}>
-                <View
-                  style={[
-                    s.detailCover,
-                    {
-                      width: Math.min(width, 520) * 0.62,
-                      height: Math.min(width, 520) * 0.62,
-                      borderRadius: 14 * k,
-                    },
-                  ]}
-                >
-                  {detailSongs.find((s2) => s2.artwork)?.artwork ? (
-                    <Image source={{ uri: detailSongs.find((s2) => s2.artwork)!.artwork! }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                  ) : (
-                    <Svg width={44 * k} height={44 * k} viewBox="0 0 24 24">
-                      <Path
-                        d="M9 18V5l12-2v13M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM21 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"
-                        stroke="#8E8E93"
-                        strokeWidth={1.8}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        fill="none"
-                      />
-                    </Svg>
-                  )}
-                </View>
-                <Text numberOfLines={2} style={{ fontFamily: FONT_BOLD, fontSize: 26 * k, color: '#FFFFFF', textAlign: 'center', marginTop: 18 * k }}>
-                  {detailPlaylist?.name}
-                </Text>
-                <Text style={{ fontFamily: FONT_MED, fontSize: 16 * k, color: 'rgba(255,255,255,0.85)', textAlign: 'center', marginTop: 6 * k }}>
-                  {`${detailSongs.length.toLocaleString()} songs, On this device`}
-                </Text>
-                <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', textAlign: 'center', marginTop: 4 * k }}>
-                  {`Playlist · ${detailSongs.length.toLocaleString()} Tracks · ${totalLabel}`}
-                </Text>
-                <View style={{ flexDirection: 'row', alignSelf: 'stretch', gap: 12 * k, marginTop: 20 * k }}>
-                  <Pressable
-                    testID="detail-play"
-                    onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : detailSongs)}
-                    style={({ pressed }) => [
-                      s.detailPlayPill,
-                      { flex: 1, height: 52 * k, borderRadius: 26 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 * k },
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
-                      <Polygon points="4,2 22,12 4,22" fill="#111111" />
-                    </Svg>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 17 * k, color: '#111111' }}>Play</Text>
-                  </Pressable>
-                  <Pressable
-                    testID="detail-shuffle"
-                    onPress={shuffleDetail}
-                    style={({ pressed }) => [
-                      s.detailShufflePill,
-                      { flex: 1, height: 52 * k, borderRadius: 26 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 * k },
-                      pressed && { opacity: 0.85 },
-                    ]}
-                  >
-                    <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
-                      <Path d="M16 4h4v4M20 4l-6.5 6.5M4 20L20 4" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                      <Path d="M4 4h3c2 0 3.5 1 4.5 2.5M20 20h-4M20 16v4" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" fill="none" />
-                    </Svg>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 17 * k, color: '#FFFFFF' }}>Shuffle</Text>
-                  </Pressable>
-                </View>
-              </View>
-            }
-            ListEmptyComponent={
-              <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', paddingTop: 24 * k }}>
-                {listSearchQuery ? 'No matches in this list' : 'No songs yet'}
-              </Text>
-            }
-            renderItem={({ item }) => (
-              <SongListRow
-                song={item}
-                queue={filteredSongs.length ? filteredSongs : detailSongs}
-                from={detailPlaylist?.name ?? 'Playlist'}
-                onOptions={setSelectedSong}
-                showDuration
-              />
-            )}
-          />
-
-          {/* ⋯ menu overlay */}
-          {menuOpen && (
-            <Pressable accessibilityLabel="Dismiss menu" onPress={() => setMenuOpen(false)} style={StyleSheet.absoluteFill}>
-              <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
-              <View
-                testID="detail-menu"
-                style={{
-                  position: 'absolute',
-                  top: 66 * k,
-                  right: 16 * k,
-                  width: 260 * k,
-                  borderRadius: 20 * k,
-                  overflow: 'hidden',
-                  backgroundColor: 'rgba(30,30,34,0.85)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(255,255,255,0.14)',
-                }}
-              >
-                <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-                {(
-                  [
-                    ['playnext', 'Play next', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 6h12M3 12h9M3 18h6" stroke={c} strokeWidth={2} strokeLinecap="round" /><Path d="M17 10v9M13.5 15.5L17 19l3.5-3.5" stroke={c} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
-                    ['queue', 'Add to queue', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 6h12M3 12h9M3 18h6" stroke={c} strokeWidth={2} strokeLinecap="round" /><Path d="M18 8v8M14 12h8" stroke={c} strokeWidth={2} strokeLinecap="round" /></Svg>],
-                    ['download', 'Download all', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Circle cx={12} cy={12} r={9} stroke={c} strokeWidth={1.8} fill="none" /><Path d="M12 8v7M9 12.5l3 3 3-3" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
-                    ['pin', 'Pin', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M9 3h6l1 7 3 3H5l3-3z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill="none" /><Path d="M12 13v7" stroke={c} strokeWidth={1.8} strokeLinecap="round" /></Svg>],
-                    ['rename', 'Rename', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 20h4L20 8l-4-4L4 16v4z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill="none" /></Svg>],
-                    ['delete', 'Delete playlist', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
-                  ] as const
-                ).map(([action, label, icon]) => (
-                  <Pressable
-                    key={action}
-                    testID={`detail-menu-${action}`}
-                    onPress={() => menuAction(action)}
-                    style={({ pressed }) => [
-                      { flexDirection: 'row', alignItems: 'center', gap: 14 * k, paddingHorizontal: 18 * k, height: 52 * k },
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    {icon('#FFFFFF')}
-                    <Text style={{ fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF' }}>{label}</Text>
-                  </Pressable>
-                ))}
-              </View>
-            </Pressable>
-          )}
-
-          {/* Rename dialog */}
-          <Modal visible={renameOpen} transparent animationType="fade" onRequestClose={() => setRenameOpen(false)}>
-            <View style={s.detailDialogBackdrop}>
-              <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.86 }]}>
-                <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * k, color: '#FFFFFF' }}>Rename playlist</Text>
-                <TextInput
-                  testID="detail-rename-input"
-                  value={renameText}
-                  onChangeText={setRenameText}
-                  style={{ fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF', marginTop: 14 * k, paddingHorizontal: 14 * k, height: 44 * k, borderRadius: 12 * k }}
-                  placeholder="Playlist name"
-                  placeholderTextColor="#8E8E93"
-                  autoFocus
-                />
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 * k, marginTop: 16 * k }}>
-                  <Pressable onPress={() => setRenameOpen(false)} style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
-                  </Pressable>
-                  <Pressable
-                    testID="detail-rename-save"
-                    onPress={() => {
-                      if (detailPlaylist && renameText.trim()) {
-                        useLibrary.getState().renamePlaylist(detailPlaylist.id, renameText.trim());
-                      }
-                      setRenameOpen(false);
-                    }}
-                    style={[s.detailDialogConfirm, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
-                  >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Save</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </Modal>
-
-          {/* Delete confirm dialog */}
-          <Modal visible={confirmDetailDelete} transparent animationType="fade" onRequestClose={() => setConfirmDetailDelete(false)}>
-            <View style={s.detailDialogBackdrop}>
-              <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.86 }]}>
-                <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * k, color: '#FFFFFF' }}>Delete playlist?</Text>
-                <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93', marginTop: 6 * k }}>
-                  {`"${detailPlaylist?.name}" and its ${detailSongs.length.toLocaleString()} songs will be removed from your library.`}
-                </Text>
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 * k, marginTop: 16 * k }}>
-                  <Pressable onPress={() => setConfirmDetailDelete(false)} style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}>
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
-                  </Pressable>
-                  <Pressable
-                    testID="detail-delete-confirm"
-                    onPress={() => {
-                      if (detailPlaylist) deletePlaylist(detailPlaylist.id);
-                      setConfirmDetailDelete(false);
-                      setDetailPlaylistId(null);
-                    }}
-                    style={[s.detailDialogDelete, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
-                  >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Delete</Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </Modal>
-        </View>
-      </Modal>
-
       <CsvImportModal
         visible={csvOpen}
         onClose={() => setCsvOpen(false)}
@@ -700,7 +718,13 @@ const s = StyleSheet.create({
   plCancelBtn: { backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
   plConfirmDelBtn: { backgroundColor: '#FF453A', alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.68)', justifyContent: 'flex-end' },
-  detailBackBtn: { backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  detailBackBtn: {
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   detailActionsPill: {
     flexDirection: 'row',
     alignItems: 'center',

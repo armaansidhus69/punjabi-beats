@@ -3,7 +3,7 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'r
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import Svg, { Polygon, Rect } from 'react-native-svg';
 import { C, F, tv } from '../theme/tokens';
 import { G, UI } from '../theme/glass';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
@@ -13,7 +13,6 @@ import { useReducedMotion } from '../theme/useReducedMotion';
 import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
 import { SpecRim } from './GlassBackdrop';
-import { AnimatedHeart } from './AnimatedHeart';
 import { SleepTimerBadge } from './SleepTimerBadge';
 import { useCoverTint } from './player/useCoverTint';
 
@@ -25,8 +24,6 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const duration = usePlayer((s) => s.duration);
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
-  const isLiked = usePlayer((s) => (s.current ? s.isLiked(s.current.id) : false));
-  const toggleLike = usePlayer((s) => s.toggleLike);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const skin = useSkin();
   const coverTint = useCoverTint(current?.artwork);
@@ -113,25 +110,17 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
         <SleepTimerBadge scale={k} />
         <Pressable
           hitSlop={10}
-          onPress={(event) => { event.stopPropagation(); toggleLike(current); }}
-          style={({ pressed }) => [s.btn, { width: 32 * k, height: 32 * k }, pressed && { opacity: 0.7 }]}
-          testID="mini-player-heart"
-        >
-          <AnimatedHeart liked={isLiked} size={18 * k} trackKey={current.id} />
-        </Pressable>
-        <Pressable
-          hitSlop={10}
           onPress={(event) => { event.stopPropagation(); toggle(); }}
-          style={({ pressed }) => [s.btn, { width: 32 * k, height: 32 * k }, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [s.btn, { width: 34 * k, height: 34 * k }, pressed && { opacity: 0.7 }]}
           testID="mini-player-toggle"
         >
           {playing ? (
-            <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
+            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
               <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
               <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
             </Svg>
           ) : (
-            <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
+            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
               <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
             </Svg>
           )}
@@ -139,12 +128,12 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
         <Pressable
           hitSlop={10}
           onPress={(event) => { event.stopPropagation(); next(); }}
-          style={({ pressed }) => [s.btn, { width: 30 * k, height: 32 * k }, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [s.btn, { width: 34 * k, height: 34 * k }, pressed && { opacity: 0.7 }]}
           testID="mini-player-next"
         >
-          <Svg width={15 * k} height={15 * k} viewBox="0 0 24 24">
-            <Polygon points="5,5 15,12 5,19" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.6} strokeLinejoin="round" />
-            <Path d="M18 5v14" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Polygon points="3,6 12,12 3,18" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.5} strokeLinejoin="round" />
+            <Polygon points="12,6 21,12 12,18" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.5} strokeLinejoin="round" />
           </Svg>
         </Pressable>
         <View style={s.progressTrack} testID="mini-player-progress">
