@@ -178,11 +178,27 @@
       id="downloadBtn"
       class="download-btn"
       href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
+      download
     >
-      <span>Download Latest APK</span>
+      <span>Download Android APK</span>
     </a>
 
     <p id="releaseMeta" class="meta">Checking latest release…</p>
+
+    <div class="links" style="margin-bottom: 18px; gap: 10px; flex-wrap: wrap;">
+      <a
+        id="windowsBtn"
+        href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
+        download
+        style="padding: 10px 16px; border-radius: 999px; background: var(--pill-bg); border: 1px solid var(--glass-border); color: var(--text); font-weight: 600;"
+      >Windows (.exe)</a>
+      <a
+        id="tvBtn"
+        href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
+        download
+        style="padding: 10px 16px; border-radius: 999px; background: var(--pill-bg); border: 1px solid var(--glass-border); color: var(--text); font-weight: 600;"
+      >Android TV (APK)</a>
+    </div>
 
     <section class="section">
       <h2>How to install</h2>
@@ -202,19 +218,41 @@
   <script>
     (async function () {
       const btn = document.getElementById('downloadBtn');
+      const winBtn = document.getElementById('windowsBtn');
+      const tvBtn = document.getElementById('tvBtn');
       const meta = document.getElementById('releaseMeta');
       try {
         const res = await fetch('https://api.github.com/repos/armaansidhus69/punjabi-beats/releases/latest');
         if (!res.ok) throw new Error('No release');
         const release = await res.json();
-        const apk = (release.assets || []).find((a) => a.name && a.name.toLowerCase().endsWith('.apk'));
+        const assets = release.assets || [];
+        const apk = assets.find((a) => a.name && a.name.toLowerCase().endsWith('.apk') && !a.name.toLowerCase().includes('tv'))
+          || assets.find((a) => a.name && a.name.toLowerCase().endsWith('.apk'));
+        const tvApk = assets.find((a) => a.name && a.name.toLowerCase().endsWith('.apk') && a.name.toLowerCase().includes('tv')) || apk;
+        const winAsset = assets.find((a) => a.name && /\.(exe|msi|zip)$/i.test(a.name));
+
         if (apk) {
           btn.href = apk.browser_download_url;
+          btn.setAttribute('download', apk.name);
           const mb = (apk.size / (1024 * 1024)).toFixed(1);
           meta.textContent = `${release.tag_name || 'Latest'} · ${mb} MB · ${apk.name}`;
         } else {
           btn.href = release.html_url || btn.href;
           meta.textContent = `${release.tag_name || 'Latest'} · Open Releases to download`;
+        }
+
+        if (tvApk) {
+          tvBtn.href = tvApk.browser_download_url;
+          tvBtn.setAttribute('download', tvApk.name);
+        } else if (release.html_url) {
+          tvBtn.href = release.html_url;
+        }
+
+        if (winAsset) {
+          winBtn.href = winAsset.browser_download_url;
+          winBtn.setAttribute('download', winAsset.name);
+        } else if (release.html_url) {
+          winBtn.href = release.html_url;
         }
       } catch {
         meta.textContent = 'Tap above to open GitHub Releases';
