@@ -95,7 +95,7 @@ test('all screens open and respond at the phone viewport', async ({ page }) => {
 
   await page.getByText('Explore', { exact: true }).first().click();
   await expect(page.getByText('Explore', { exact: true }).first()).toBeVisible();
-  await page.getByText('Chill', { exact: true }).click();
+  await page.getByTestId('explore-mood-chill').click();
   await screenshot(page, 'explore');
 
   await page.getByText('Radio', { exact: true }).first().click();

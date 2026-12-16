@@ -53,6 +53,7 @@ export default function Explore() {
         {MOODS.map((m) => (
           <Pressable
             key={m.label}
+            testID={`explore-mood-${m.label.toLowerCase()}`}
             onPress={() => start(m)}
             style={({ pressed }) => [
               { width: tileSize, height: tileSize, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)', padding: 12 * k, justifyContent: 'space-between' },
