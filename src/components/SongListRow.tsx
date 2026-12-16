@@ -13,12 +13,14 @@ export function SongListRow({
   queue,
   from,
   onOptions,
+  onPressTrack,
   showDuration,
 }: {
   song: Song;
   queue: Song[];
   from: string;
   onOptions?: (song: Song) => void;
+  onPressTrack?: (song: Song) => void;
   showDuration?: boolean;
 }) {
   const playSong = usePlayer((s) => s.playSong);
@@ -29,7 +31,10 @@ export function SongListRow({
   const isCurrent = current?.id === song.id;
   return (
     <Pressable
-      onPress={() => playSong(song, queue, from)}
+      onPress={() => {
+        onPressTrack?.(song);
+        playSong(song, queue, from);
+      }}
       onLongPress={onOptions ? () => onOptions(song) : undefined}
       style={({ pressed }) => [s.row, { gap: 12 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
     >

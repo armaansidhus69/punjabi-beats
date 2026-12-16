@@ -1,247 +1,705 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   Platform,
   Pressable,
+  type PressableProps,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import Constants from 'expo-constants';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as IntentLauncher from 'expo-intent-launcher';
-import { AppUpdateInfo, fetchLatestRelease } from '../api/appUpdate';
+import { BlurView } from 'expo-blur';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Path } from 'react-native-svg';
+import { parseReleaseFeatures } from '../api/appUpdate';
+import { useAppUpdate } from '../store/appUpdate';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
-import { G } from '../theme/glass';
-import { C } from '../theme/tokens';
+import { UI } from '../theme/glass';
+import { useScale } from '../theme/layout';
+import { IS_TV, tv } from '../theme/tokens';
 
-type ModalPhase =
-  | { kind: 'hidden' }
-  | { kind: 'available'; info: AppUpdateInfo }
-  | {
-      kind: 'downloading';
-      info: AppUpdateInfo;
-      progress: number;
-      downloadedBytes: number;
-      totalBytes: number;
-    }
-  | { kind: 'ready'; info: AppUpdateInfo; contentUri: string }
-  | { kind: 'error'; info: AppUpdateInfo; message: string };
+type ActionKey =
+  | 'cancel'
+  | 'later'
+  | 'confirm'
+  | 'close'
+  | 'install'
+  | 'retry'
+  | 'ok';
 
-const FLAG_GRANT_READ_URI_PERMISSION = 1;
-const FLAG_ACTIVITY_NEW_TASK = 268435456;
-const APK_MIME_TYPE = 'application/vnd.android.package-archive';
+const tvPreferredFocus = (v: boolean): Partial<PressableProps> =>
+  IS_TV && v
+    ? ({ hasTVPreferredFocus: true } as Partial<PressableProps>)
+    : {};
 
 function formatMb(bytes: number): string | null {
   if (!bytes || bytes <= 0) return null;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-async function launchApkInstaller(contentUri: string): Promise<void> {
-  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-    data: contentUri,
-    flags: FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK,
-    type: APK_MIME_TYPE,
-  });
+function PunjabiBeatsPreviewBanner({
+  versionName,
+  k,
+}: {
+  versionName: string;
+  k: number;
+}) {
+  const barHeights = [14, 24, 18, 28, 16, 22];
+  return (
+    <View
+      style={[
+        s.banner,
+        {
+          height: tv(112 * k),
+          borderRadius: 12 * k,
+          padding: 12 * k,
+        },
+      ]}
+    >
+      <LinearGradient
+        pointerEvents="none"
+        colors={[
+          'rgba(255,255,255,0.11)',
+          'rgba(24,24,30,0.88)',
+          'rgba(10,10,14,0.96)',
+        ]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={s.bannerTopRow}>
+        <View style={[s.bannerBrand, { gap: 8 * k }]}>
+          <View
+            style={[
+              s.bannerIconWrap,
+              {
+                width: 24 * k,
+                height: 24 * k,
+                borderRadius: 6 * k,
+              },
+            ]}
+          >
+            <Image
+              source={require('../../assets/icon.png')}
+              style={s.bannerIcon}
+              contentFit="cover"
+            />
+          </View>
+          <Text
+            style={{
+              fontFamily: FONT_SEMI,
+              fontSize: tv(13 * k),
+              color: UI.text,
+            }}
+          >
+            Punjabi Beats
+          </Text>
+        </View>
+
+        <View
+          style={[
+            s.versionPill,
+            {
+              paddingHorizontal: 9 * k,
+              paddingVertical: 3 * k,
+              borderRadius: 999,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              fontFamily: FONT_SEMI,
+              fontSize: tv(11 * k),
+              color: UI.text,
+            }}
+          >
+            {`v${versionName}`}
+          </Text>
+        </View>
+      </View>
+
+      <View style={[s.bannerVisualRow, { gap: 12 * k, marginTop: 10 * k }]}>
+        <View
+          style={[
+            s.waveBox,
+            {
+              borderRadius: 10 * k,
+              paddingHorizontal: 10 * k,
+              paddingVertical: 8 * k,
+              gap: 4 * k,
+            },
+          ]}
+        >
+          {barHeights.map((h, idx) => (
+            <View
+              key={idx}
+              style={{
+                width: 3.5 * k,
+                height: h * k,
+                borderRadius: 999,
+                backgroundColor:
+                  idx % 2 === 0
+                    ? 'rgba(255,255,255,0.88)'
+                    : 'rgba(255,255,255,0.38)',
+              }}
+            />
+          ))}
+        </View>
+
+        <View style={[s.lyricPreviewCard, { borderRadius: 10 * k, padding: 10 * k, gap: 6 * k }]}>
+          <View style={s.lyricPreviewRow}>
+            <View style={{ flex: 1, gap: 5 * k }}>
+              <View style={[s.previewBar, { width: '78%', height: 5 * k, backgroundColor: 'rgba(255,255,255,0.82)' }]} />
+              <View style={[s.previewBar, { width: '56%', height: 4 * k, backgroundColor: 'rgba(255,255,255,0.34)' }]} />
+              <View style={[s.previewBar, { width: '66%', height: 4 * k, backgroundColor: 'rgba(255,255,255,0.20)' }]} />
+            </View>
+            <View
+              style={[
+                s.miniPlayDot,
+                { width: 24 * k, height: 24 * k, borderRadius: 12 * k },
+              ]}
+            >
+              <Svg width={10 * k} height={10 * k} viewBox="0 0 24 24">
+                <Path d="M8 5v14l11-7z" fill={UI.primaryText} />
+              </Svg>
+            </View>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
 }
 
 export function AppUpdateModal() {
-  const [phase, setPhase] = useState<ModalPhase>({ kind: 'hidden' });
+  const k = useScale();
+  const phase = useAppUpdate((st) => st.phase);
+  const checkForUpdates = useAppUpdate((st) => st.checkForUpdates);
+  const startDownload = useAppUpdate((st) => st.startDownload);
+  const cancelDownload = useAppUpdate((st) => st.cancelDownload);
+  const installReady = useAppUpdate((st) => st.installReady);
+  const dismiss = useAppUpdate((st) => st.dismiss);
+
   const checkedRef = useRef(false);
+  const [focusedBtn, setFocusedBtn] = useState<ActionKey | null>(null);
 
   useEffect(() => {
-    if (Platform.OS !== 'android') return;
-    if (checkedRef.current) return;
+    if (Platform.OS !== 'android' || checkedRef.current) return;
     checkedRef.current = true;
+    void checkForUpdates(false);
+  }, [checkForUpdates]);
 
-    const currentVersion = Constants.expoConfig?.version ?? '1.0.0';
-    let cancelled = false;
-    fetchLatestRelease(currentVersion).then((info) => {
-      if (!cancelled && info) {
-        setPhase({ kind: 'available', info });
+  useEffect(() => {
+    setFocusedBtn(null);
+  }, [phase.kind]);
+
+  useEffect(() => {
+    if (
+      Platform.OS !== 'web' ||
+      phase.kind === 'hidden' ||
+      typeof window === 'undefined'
+    ) {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (phase.kind === 'downloading') {
+          void cancelDownload();
+        } else {
+          dismiss();
+        }
       }
-    });
-    return () => {
-      cancelled = true;
     };
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [phase.kind, cancelDownload, dismiss]);
 
-  if (Platform.OS !== 'android' || phase.kind === 'hidden') {
+  const featureInfo =
+    phase.kind === 'available' ||
+    phase.kind === 'downloading' ||
+    phase.kind === 'ready'
+      ? phase.info
+      : phase.kind === 'error'
+        ? phase.info
+        : null;
+
+  const features = useMemo(
+    () => (featureInfo ? parseReleaseFeatures(featureInfo.releaseNotes) : []),
+    [featureInfo],
+  );
+
+  if (phase.kind === 'hidden') {
     return null;
   }
 
-  const startDownload = async (info: AppUpdateInfo) => {
-    if (!FileSystem.cacheDirectory) {
-      setPhase({
-        kind: 'error',
-        info,
-        message: 'Storage cache directory is unavailable.',
-      });
-      return;
-    }
-    const safeName = info.apkName.replace(/[^A-Za-z0-9._-]/g, '_');
-    const localUri = `${FileSystem.cacheDirectory}${safeName}`;
-    setPhase({
-      kind: 'downloading',
-      info,
-      progress: 0,
-      downloadedBytes: 0,
-      totalBytes: info.sizeBytes,
-    });
-
-    try {
-      const existing = await FileSystem.getInfoAsync(localUri);
-      if (existing.exists) {
-        await FileSystem.deleteAsync(localUri, { idempotent: true });
-      }
-      const resumable = FileSystem.createDownloadResumable(
-        info.apkUrl,
-        localUri,
-        {},
-        (progressData) => {
-          const total =
-            progressData.totalBytesExpectedToWrite > 0
-              ? progressData.totalBytesExpectedToWrite
-              : info.sizeBytes;
-          const downloaded = progressData.totalBytesWritten;
-          const pct = total > 0 ? Math.min(1, Math.max(0, downloaded / total)) : 0;
-          setPhase({
-            kind: 'downloading',
-            info,
-            progress: pct,
-            downloadedBytes: downloaded,
-            totalBytes: total,
-          });
-        },
-      );
-      const result = await resumable.downloadAsync();
-      if (!result?.uri) {
-        throw new Error('Download did not return a file.');
-      }
-      const contentUri = await FileSystem.getContentUriAsync(result.uri);
-      setPhase({ kind: 'ready', info, contentUri });
-      await launchApkInstaller(contentUri);
-    } catch (err) {
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Download failed. Please try again.';
-      setPhase({ kind: 'error', info, message: msg });
+  const handleCloseRequest = () => {
+    if (phase.kind === 'downloading') {
+      void cancelDownload();
+    } else {
+      dismiss();
     }
   };
 
-  const isDownloading = phase.kind === 'downloading';
+  let statusText = '';
+  switch (phase.kind) {
+    case 'checking':
+      statusText = 'Checking for updates…';
+      break;
+    case 'available': {
+      const mb = formatMb(phase.info.sizeBytes);
+      statusText = mb
+        ? `Punjabi Beats ${phase.info.versionName} is available (${mb})`
+        : `Punjabi Beats ${phase.info.versionName} is available`;
+      break;
+    }
+    case 'downloading':
+      statusText = `Downloading Punjabi Beats ${phase.info.versionName}...`;
+      break;
+    case 'ready':
+      statusText = `Ready to install v${phase.info.versionName}`;
+      break;
+    case 'up_to_date':
+      statusText = `Punjabi Beats v${phase.currentVersion} is up to date`;
+      break;
+    case 'error':
+      statusText = phase.message;
+      break;
+  }
+
+  const pct =
+    phase.kind === 'downloading'
+      ? Math.round(Math.min(1, Math.max(0, phase.progress)) * 100)
+      : 0;
 
   return (
     <Modal
       visible
       transparent
       animationType="fade"
-      onRequestClose={() => {
-        if (!isDownloading) setPhase({ kind: 'hidden' });
-      }}
+      onRequestClose={handleCloseRequest}
     >
-      <View style={s.backdrop}>
-        <View style={s.card}>
-          <Text style={s.title}>
-            {phase.kind === 'available' && `Update Available (v${phase.info.versionName})`}
-            {phase.kind === 'downloading' && 'Downloading Update…'}
-            {phase.kind === 'ready' && 'Ready to Install'}
-            {phase.kind === 'error' && 'Update Failed'}
-          </Text>
+      <View style={[s.backdrop, { padding: 24 * k }]}>
+        <View
+          style={[
+            s.card,
+            {
+              maxWidth: tv(348 * k),
+              borderRadius: 24 * k,
+            },
+          ]}
+        >
+          <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              'rgba(255,255,255,0.09)',
+              'rgba(255,255,255,0.01)',
+              'rgba(255,255,255,0.06)',
+            ]}
+            locations={[0, 0.45, 1]}
+            style={StyleSheet.absoluteFill}
+          />
 
-          {phase.kind === 'available' && (
-            <>
-              <Text style={s.subtitle}>
-                {formatMb(phase.info.sizeBytes)
-                  ? `A new version of Punjabi Beats is ready (${formatMb(phase.info.sizeBytes)}).`
-                  : 'A new version of Punjabi Beats is ready.'}
+          <View
+            style={{
+              paddingHorizontal: 20 * k,
+              paddingTop: 22 * k,
+              paddingBottom: 18 * k,
+              gap: 14 * k,
+              flexShrink: 1,
+              minHeight: 0,
+            }}
+          >
+            <View style={{ alignItems: 'center', gap: 6 * k }}>
+              <Text
+                testID="update-modal-title"
+                style={{
+                  fontFamily: FONT_BOLD,
+                  fontSize: tv(19 * k),
+                  color: UI.text,
+                  textAlign: 'center',
+                }}
+              >
+                Software Update
               </Text>
-              {phase.info.releaseNotes.length > 0 && (
-                <ScrollView style={s.notesScroll}>
-                  <Text style={s.notes}>{phase.info.releaseNotes}</Text>
-                </ScrollView>
-              )}
-            </>
-          )}
+              <Text
+                testID="update-modal-status"
+                style={{
+                  fontFamily: FONT_MED,
+                  fontSize: tv(13.5 * k),
+                  color:
+                    phase.kind === 'error'
+                      ? UI.danger
+                      : 'rgba(255,255,255,0.78)',
+                  textAlign: 'center',
+                  lineHeight: tv(19 * k),
+                }}
+              >
+                {statusText}
+              </Text>
+            </View>
 
-          {phase.kind === 'downloading' && (
-            <View style={s.progressWrap}>
-              <View style={s.progressTrack}>
+            {phase.kind === 'checking' && (
+              <View style={{ paddingVertical: 8 * k, alignItems: 'center' }}>
+                <ActivityIndicator color={UI.text} size="small" />
+              </View>
+            )}
+
+            {phase.kind === 'downloading' && (
+              <View style={{ gap: 7 * k }}>
                 <View
                   style={[
-                    s.progressFill,
-                    { width: `${Math.round(phase.progress * 100)}%` },
+                    s.progressTrack,
+                    { height: 5 * k, borderRadius: 999 },
                   ]}
-                />
-              </View>
-              <Text style={s.subtitle}>
-                {phase.totalBytes > 0
-                  ? `${Math.round(phase.progress * 100)}%  •  ${formatMb(phase.downloadedBytes) ?? '0.0 MB'} / ${formatMb(phase.totalBytes) ?? ''}`
-                  : `Downloading v${phase.info.versionName}…`}
-              </Text>
-            </View>
-          )}
-
-          {phase.kind === 'ready' && (
-            <Text style={s.subtitle}>
-              v{phase.info.versionName} is downloaded. Tap Install Now if the Android installer did not open automatically.
-            </Text>
-          )}
-
-          {phase.kind === 'error' && <Text style={s.errorText}>{phase.message}</Text>}
-
-          {!isDownloading && (
-            <View style={s.actions}>
-              <Pressable
-                style={s.secondaryBtn}
-                onPress={() => setPhase({ kind: 'hidden' })}
-              >
-                <Text style={s.secondaryLabel}>
-                  {phase.kind === 'ready' ? 'Close' : 'Later'}
-                </Text>
-              </Pressable>
-
-              {phase.kind === 'available' && (
-                <Pressable
-                  style={s.primaryBtn}
-                  onPress={() => startDownload(phase.info)}
                 >
-                  <Text style={s.primaryLabel}>Update</Text>
-                </Pressable>
-              )}
+                  <View
+                    testID="update-progress-fill"
+                    style={[
+                      s.progressFill,
+                      { width: `${pct}%`, borderRadius: 999 },
+                    ]}
+                  />
+                </View>
+                {phase.totalBytes > 0 && (
+                  <Text
+                    style={{
+                      fontFamily: FONT_MED,
+                      fontSize: tv(11.5 * k),
+                      color: UI.muted,
+                      textAlign: 'center',
+                    }}
+                  >
+                    {`${pct}% · ${formatMb(phase.downloadedBytes) ?? '0.0 MB'} / ${formatMb(phase.totalBytes) ?? ''}`}
+                  </Text>
+                )}
+              </View>
+            )}
 
-              {phase.kind === 'ready' && (
-                <Pressable
-                  style={s.primaryBtn}
-                  onPress={() => {
-                    launchApkInstaller(phase.contentUri).catch((e) => {
-                      setPhase({
-                        kind: 'error',
-                        info: phase.info,
-                        message:
-                          e instanceof Error
-                            ? e.message
-                            : 'Could not open installer.',
-                      });
-                    });
+            {featureInfo && (
+              <View style={{ gap: 10 * k, flexShrink: 1, minHeight: 0 }}>
+                <Text
+                  style={{
+                    fontFamily: FONT_MED,
+                    fontSize: tv(13 * k),
+                    color: 'rgba(255,255,255,0.72)',
                   }}
                 >
-                  <Text style={s.primaryLabel}>Install Now</Text>
-                </Pressable>
-              )}
+                  What's new
+                </Text>
 
-              {phase.kind === 'error' && (
-                <Pressable
-                  style={s.primaryBtn}
-                  onPress={() => startDownload(phase.info)}
+                <PunjabiBeatsPreviewBanner
+                  versionName={featureInfo.versionName}
+                  k={k}
+                />
+
+                <Text
+                  style={{
+                    fontFamily: FONT_BOLD,
+                    fontSize: tv(18 * k),
+                    color: UI.text,
+                    marginTop: 2 * k,
+                  }}
                 >
-                  <Text style={s.primaryLabel}>Retry</Text>
+                  Top Features
+                </Text>
+
+                <ScrollView
+                  style={{ flexShrink: 1, minHeight: 0, maxHeight: tv(116 * k) }}
+                  showsVerticalScrollIndicator={false}
+                >
+                  <View style={{ gap: 6 * k }}>
+                    {features.map((feat, idx) => (
+                      <View
+                        key={`${idx}-${feat.slice(0, 16)}`}
+                        style={[s.featureRow, { gap: 8 * k }]}
+                      >
+                        <Text
+                          style={{
+                            fontFamily: FONT_BOLD,
+                            fontSize: tv(14 * k),
+                            color: UI.text,
+                            lineHeight: tv(20 * k),
+                          }}
+                        >
+                          •
+                        </Text>
+                        <Text
+                          style={{
+                            flex: 1,
+                            fontFamily: FONT_MED,
+                            fontSize: tv(13.5 * k),
+                            color: 'rgba(255,255,255,0.88)',
+                            lineHeight: tv(20 * k),
+                          }}
+                        >
+                          {feat}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
+              </View>
+            )}
+          </View>
+
+          <View style={s.actionBar}>
+            {phase.kind === 'downloading' && (
+              <Pressable
+                testID="update-cancel-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Cancel update download"
+                onPress={() => void cancelDownload()}
+                onFocus={() => setFocusedBtn('cancel')}
+                onBlur={() => setFocusedBtn((cur) => (cur === 'cancel' ? null : cur))}
+                {...tvPreferredFocus(true)}
+                style={({ pressed }) => [
+                  s.actionBtn,
+                  { height: tv(50 * k) },
+                  focusedBtn === 'cancel' && s.actionBtnFocused,
+                  pressed && s.actionBtnPressed,
+                ]}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONT_MED,
+                    fontSize: tv(16 * k),
+                    color: UI.text,
+                  }}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+            )}
+
+            {phase.kind === 'checking' && (
+              <Pressable
+                testID="update-cancel-btn"
+                accessibilityRole="button"
+                accessibilityLabel="Cancel update check"
+                onPress={dismiss}
+                onFocus={() => setFocusedBtn('cancel')}
+                onBlur={() => setFocusedBtn((cur) => (cur === 'cancel' ? null : cur))}
+                {...tvPreferredFocus(true)}
+                style={({ pressed }) => [
+                  s.actionBtn,
+                  { height: tv(50 * k) },
+                  focusedBtn === 'cancel' && s.actionBtnFocused,
+                  pressed && s.actionBtnPressed,
+                ]}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONT_MED,
+                    fontSize: tv(16 * k),
+                    color: UI.text,
+                  }}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+            )}
+
+            {phase.kind === 'up_to_date' && (
+              <Pressable
+                testID="update-ok-btn"
+                accessibilityRole="button"
+                accessibilityLabel="OK"
+                onPress={dismiss}
+                onFocus={() => setFocusedBtn('ok')}
+                onBlur={() => setFocusedBtn((cur) => (cur === 'ok' ? null : cur))}
+                {...tvPreferredFocus(true)}
+                style={({ pressed }) => [
+                  s.actionBtn,
+                  { height: tv(50 * k) },
+                  focusedBtn === 'ok' && s.actionBtnFocused,
+                  pressed && s.actionBtnPressed,
+                ]}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONT_SEMI,
+                    fontSize: tv(16 * k),
+                    color: UI.text,
+                  }}
+                >
+                  OK
+                </Text>
+              </Pressable>
+            )}
+
+            {phase.kind === 'available' && (
+              <>
+                <Pressable
+                  testID="update-later-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Later"
+                  onPress={dismiss}
+                  onFocus={() => setFocusedBtn('later')}
+                  onBlur={() => setFocusedBtn((cur) => (cur === 'later' ? null : cur))}
+                  style={({ pressed }) => [
+                    s.actionBtn,
+                    { height: tv(50 * k) },
+                    focusedBtn === 'later' && s.actionBtnFocused,
+                    pressed && s.actionBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontFamily: FONT_MED,
+                      fontSize: tv(16 * k),
+                      color: 'rgba(255,255,255,0.78)',
+                    }}
+                  >
+                    Later
+                  </Text>
                 </Pressable>
-              )}
-            </View>
-          )}
+                <View style={s.actionDivider} />
+                <Pressable
+                  testID="update-confirm-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Update"
+                  onPress={() => void startDownload(phase.info)}
+                  onFocus={() => setFocusedBtn('confirm')}
+                  onBlur={() => setFocusedBtn((cur) => (cur === 'confirm' ? null : cur))}
+                  {...tvPreferredFocus(true)}
+                  style={({ pressed }) => [
+                    s.actionBtn,
+                    { height: tv(50 * k) },
+                    focusedBtn === 'confirm' && s.actionBtnFocused,
+                    pressed && s.actionBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontFamily: FONT_SEMI,
+                      fontSize: tv(16 * k),
+                      color: UI.text,
+                    }}
+                  >
+                    Update
+                  </Text>
+                </Pressable>
+              </>
+            )}
+
+            {phase.kind === 'ready' && (
+              <>
+                <Pressable
+                  testID="update-close-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                  onPress={dismiss}
+                  onFocus={() => setFocusedBtn('close')}
+                  onBlur={() => setFocusedBtn((cur) => (cur === 'close' ? null : cur))}
+                  style={({ pressed }) => [
+                    s.actionBtn,
+                    { height: tv(50 * k) },
+                    focusedBtn === 'close' && s.actionBtnFocused,
+                    pressed && s.actionBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontFamily: FONT_MED,
+                      fontSize: tv(16 * k),
+                      color: 'rgba(255,255,255,0.78)',
+                    }}
+                  >
+                    Close
+                  </Text>
+                </Pressable>
+                <View style={s.actionDivider} />
+                <Pressable
+                  testID="update-install-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Install Now"
+                  onPress={() => void installReady()}
+                  onFocus={() => setFocusedBtn('install')}
+                  onBlur={() => setFocusedBtn((cur) => (cur === 'install' ? null : cur))}
+                  {...tvPreferredFocus(true)}
+                  style={({ pressed }) => [
+                    s.actionBtn,
+                    { height: tv(50 * k) },
+                    focusedBtn === 'install' && s.actionBtnFocused,
+                    pressed && s.actionBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontFamily: FONT_SEMI,
+                      fontSize: tv(16 * k),
+                      color: UI.text,
+                    }}
+                  >
+                    Install Now
+                  </Text>
+                </Pressable>
+              </>
+            )}
+
+            {phase.kind === 'error' && (
+              <>
+                <Pressable
+                  testID="update-cancel-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel"
+                  onPress={dismiss}
+                  onFocus={() => setFocusedBtn('cancel')}
+                  onBlur={() => setFocusedBtn((cur) => (cur === 'cancel' ? null : cur))}
+                  style={({ pressed }) => [
+                    s.actionBtn,
+                    { height: tv(50 * k) },
+                    focusedBtn === 'cancel' && s.actionBtnFocused,
+                    pressed && s.actionBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontFamily: FONT_MED,
+                      fontSize: tv(16 * k),
+                      color: 'rgba(255,255,255,0.78)',
+                    }}
+                  >
+                    Cancel
+                  </Text>
+                </Pressable>
+                <View style={s.actionDivider} />
+                <Pressable
+                  testID="update-retry-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Retry"
+                  onPress={() =>
+                    phase.info
+                      ? void startDownload(phase.info)
+                      : void checkForUpdates(true)
+                  }
+                  onFocus={() => setFocusedBtn('retry')}
+                  onBlur={() => setFocusedBtn((cur) => (cur === 'retry' ? null : cur))}
+                  {...tvPreferredFocus(true)}
+                  style={({ pressed }) => [
+                    s.actionBtn,
+                    { height: tv(50 * k) },
+                    focusedBtn === 'retry' && s.actionBtnFocused,
+                    pressed && s.actionBtnPressed,
+                  ]}
+                >
+                  <Text
+                    style={{
+                      fontFamily: FONT_SEMI,
+                      fontSize: tv(16 * k),
+                      color: UI.text,
+                    }}
+                  >
+                    Retry
+                  </Text>
+                </Pressable>
+              </>
+            )}
+          </View>
         </View>
       </View>
     </Modal>
@@ -251,91 +709,115 @@ export function AppUpdateModal() {
 const s = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.72)',
+    backgroundColor: UI.backdrop,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
   },
   card: {
     width: '100%',
-    maxWidth: 380,
-    backgroundColor: G.panelStrong,
-    borderRadius: 20,
+    maxHeight: '100%',
+    backgroundColor: UI.dialogBg,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    padding: 20,
-    gap: 12,
-  },
-  title: {
-    fontFamily: FONT_BOLD,
-    fontSize: 18,
-    color: '#FFFFFF',
-  },
-  subtitle: {
-    fontFamily: FONT_MED,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.78)',
-    lineHeight: 20,
-  },
-  notesScroll: {
-    maxHeight: 160,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    padding: 12,
-  },
-  notes: {
-    fontFamily: FONT_MED,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.72)',
-    lineHeight: 19,
-  },
-  progressWrap: {
-    gap: 8,
-    paddingVertical: 6,
+    borderColor: UI.border,
+    overflow: 'hidden',
   },
   progressTrack: {
-    height: 8,
-    borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.12)',
+    width: '100%',
+    backgroundColor: 'rgba(255,255,255,0.16)',
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
-    borderRadius: 999,
-    backgroundColor: C.green,
+    backgroundColor: '#FFFFFF',
   },
-  errorText: {
-    fontFamily: FONT_MED,
-    fontSize: 13,
-    color: C.red,
-    lineHeight: 19,
+  banner: {
+    width: '100%',
+    backgroundColor: 'rgba(14,14,18,0.92)',
+    borderWidth: 1,
+    borderColor: UI.border,
+    overflow: 'hidden',
+    justifyContent: 'space-between',
   },
-  actions: {
+  bannerTopRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bannerBrand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  bannerIconWrap: {
+    overflow: 'hidden',
+    backgroundColor: UI.pillBg,
+    borderWidth: 1,
+    borderColor: UI.border,
+  },
+  bannerIcon: {
+    width: '100%',
+    height: '100%',
+  },
+  versionPill: {
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  bannerVisualRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    flex: 1,
+  },
+  waveBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+  },
+  lyricPreviewCard: {
+    flex: 1,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.09)',
+  },
+  lyricPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 10,
-    marginTop: 4,
   },
-  secondaryBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+  previewBar: {
     borderRadius: 999,
+  },
+  miniPlayDot: {
+    backgroundColor: UI.primaryBg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  actionBar: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.12)',
+  },
+  actionDivider: {
+    width: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  actionBtn: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBtnFocused: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  actionBtnPressed: {
     backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  secondaryLabel: {
-    fontFamily: FONT_SEMI,
-    fontSize: 14,
-    color: 'rgba(255,255,255,0.78)',
-  },
-  primaryBtn: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 999,
-    backgroundColor: C.green,
-  },
-  primaryLabel: {
-    fontFamily: FONT_BOLD,
-    fontSize: 14,
-    color: '#050805',
   },
 });

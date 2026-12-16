@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { FlatList, Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { BackHandler, FlatList, Modal, Platform, Pressable, type PressableProps, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import type { Song } from '../src/api/saavn';
 import { useLibrary } from '../src/store/library';
+import { PLAYLIST_SORT_OPTIONS, sortPlaylistSongs, type PlaylistSortMode } from '../src/store/playlistSort';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { SongListRow } from '../src/components/SongListRow';
@@ -15,8 +16,12 @@ import { useCsvImport } from '../src/store/csvImport';
 import { useSpotifyImport } from '../src/store/spotifyImport';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
+import { IS_TV } from '../src/theme/tokens';
 
 const INLINE_PLAYLIST_LIMIT = 25;
+
+const tvPreferredFocus = (v: boolean) =>
+  IS_TV && v ? ({ hasTVPreferredFocus: true } as Partial<PressableProps>) : {};
 
 function Section({ title, k, children }: { title: string; k: number; children: React.ReactNode }) {
   return (
@@ -32,6 +37,7 @@ export default function Library() {
   const recent = useLibrary((s) => s.recent);
   const playlists = useLibrary((s) => s.playlists);
   const deletePlaylist = useLibrary((s) => s.deletePlaylist);
+  const setPlaylistSortMode = useLibrary((s) => s.setPlaylistSortMode);
   const playSong = usePlayer((s) => s.playSong);
   const k = useScale();
   const { width } = useWindowDimensions();
@@ -59,12 +65,17 @@ export default function Library() {
       ? `${Math.floor(totalMin / 60)}h ${String(totalMin % 60).padStart(2, '0')}m`
       : `${totalMin}m`;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [focusedSortMode, setFocusedSortMode] = useState<PlaylistSortMode | null>(null);
+  const [sortToggleFocused, setSortToggleFocused] = useState(false);
   const [listSearchOpen, setListSearchOpen] = useState(false);
   const [listSearch, setListSearch] = useState('');
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [confirmDetailDelete, setConfirmDetailDelete] = useState(false);
   useEffect(() => {
+    setSortOpen(false);
+    setFocusedSortMode(null);
     if (detailPlaylistId) {
       setMenuOpen(false);
       setListSearchOpen(false);
@@ -73,18 +84,39 @@ export default function Library() {
       setConfirmDetailDelete(false);
     }
   }, [detailPlaylistId]);
+  useEffect(() => {
+    if (!detailPlaylist || (!sortOpen && !menuOpen)) return;
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') {
+          setSortOpen(false);
+          setMenuOpen(false);
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSortOpen(false);
+      setMenuOpen(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [detailPlaylist, sortOpen, menuOpen]);
+  const sortMode: PlaylistSortMode = detailPlaylist?.sortMode ?? 'default';
+  const sortedDetailSongs = useMemo(() => sortPlaylistSongs(detailSongs, sortMode), [detailSongs, sortMode]);
   const listSearchQuery = listSearch.trim().toLowerCase();
   const filteredSongs = listSearchQuery
-    ? detailSongs.filter((s2) => `${s2.title} ${s2.artist}`.toLowerCase().includes(listSearchQuery))
-    : detailSongs;
+    ? sortedDetailSongs.filter((s2) => `${s2.title} ${s2.artist}`.toLowerCase().includes(listSearchQuery))
+    : sortedDetailSongs;
 
   const playDetail = (startSong: Song | undefined, queue: Song[]) => {
     if (!startSong || queue.length === 0) return;
     playSong(startSong, queue, detailPlaylist?.name ?? 'Playlist');
   };
   const shuffleDetail = () => {
-    if (detailSongs.length === 0) return;
-    const q = [...detailSongs];
+    if (sortedDetailSongs.length === 0) return;
+    const q = [...sortedDetailSongs];
     for (let i = q.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [q[i], q[j]] = [q[j], q[i]];
@@ -95,12 +127,12 @@ export default function Library() {
     setMenuOpen(false);
     const toast = useUi.getState().showToast;
     if (action === 'playnext') {
-      if (!usePlayer.getState().current) playDetail(detailSongs[0], detailSongs);
-      else for (let i = detailSongs.length - 1; i >= 0; i--) usePlayer.getState().insertNext(detailSongs[i]);
-      toast(`Playing ${detailSongs.length} songs next`);
+      if (!usePlayer.getState().current) playDetail(sortedDetailSongs[0], sortedDetailSongs);
+      else for (let i = sortedDetailSongs.length - 1; i >= 0; i--) usePlayer.getState().insertNext(sortedDetailSongs[i]);
+      toast(`Playing ${sortedDetailSongs.length} songs next`);
     } else if (action === 'queue') {
-      detailSongs.forEach((s2) => usePlayer.getState().appendQueue(s2));
-      toast(`Added ${detailSongs.length} songs to the queue`);
+      sortedDetailSongs.forEach((s2) => usePlayer.getState().appendQueue(s2));
+      toast(`Added ${sortedDetailSongs.length} songs to the queue`);
     } else if (action === 'download') {
       toast('Downloads are coming soon');
     } else if (action === 'pin') {
@@ -152,7 +184,7 @@ export default function Library() {
           {listSearchOpen && (
             <Pressable
               testID="detail-header-play"
-              onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : detailSongs)}
+              onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : sortedDetailSongs)}
               style={({ pressed }) => [
                 { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 16 * k, height: 42 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
                 pressed && { opacity: 0.85 },
@@ -185,10 +217,36 @@ export default function Library() {
                 </Svg>
               )}
             </Pressable>
-            <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
-              <Path d="M4 6h16M4 12h10M4 18h6" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
-            </Svg>
-            <Pressable hitSlop={10} testID="detail-menu-toggle" onPress={() => setMenuOpen(!menuOpen)}>
+            <Pressable
+              hitSlop={11}
+              testID="detail-sort-toggle"
+              accessibilityRole="button"
+              accessibilityLabel="Sort playlist"
+              accessibilityState={{ expanded: sortOpen }}
+              onFocus={() => setSortToggleFocused(true)}
+              onBlur={() => setSortToggleFocused(false)}
+              onPress={() => {
+                setMenuOpen(false);
+                setSortOpen((v) => !v);
+              }}
+              style={({ pressed }) => [
+                { padding: 3 * k, marginHorizontal: -3 * k, borderRadius: 999 },
+                sortToggleFocused && { backgroundColor: 'rgba(255,255,255,0.18)' },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+                <Path d="M4 6h16M4 12h10M4 18h6" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+              </Svg>
+            </Pressable>
+            <Pressable
+              hitSlop={10}
+              testID="detail-menu-toggle"
+              onPress={() => {
+                setSortOpen(false);
+                setMenuOpen((v) => !v);
+              }}
+            >
               <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
                 <Circle cx={5} cy={12} r={1.9} fill="#FFFFFF" />
                 <Circle cx={12} cy={12} r={1.9} fill="#FFFFFF" />
@@ -271,7 +329,7 @@ export default function Library() {
               <View style={{ flexDirection: 'row', alignSelf: 'stretch', gap: 12 * k, marginTop: 20 * k }}>
                 <Pressable
                   testID="detail-play"
-                  onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : detailSongs)}
+                  onPress={() => playDetail(filteredSongs[0], filteredSongs.length ? filteredSongs : sortedDetailSongs)}
                   style={({ pressed }) => [
                     s.detailPlayPill,
                     { flex: 1, height: 50 * k, borderRadius: 25 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 * k },
@@ -309,13 +367,92 @@ export default function Library() {
           renderItem={({ item }) => (
             <SongListRow
               song={item}
-              queue={filteredSongs.length ? filteredSongs : detailSongs}
+              queue={filteredSongs.length ? filteredSongs : sortedDetailSongs}
               from={detailPlaylist.name}
               onOptions={setSelectedSong}
               showDuration
             />
           )}
         />
+
+        {/* Sort popover overlay */}
+        {sortOpen && (
+          <View style={[StyleSheet.absoluteFill, { zIndex: 30 }]} pointerEvents="box-none">
+            <Pressable
+              testID="detail-sort-backdrop"
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss sort menu"
+              onPress={() => setSortOpen(false)}
+              style={StyleSheet.absoluteFill}
+            />
+            <View
+              testID="detail-sort-menu"
+              style={{
+                position: 'absolute',
+                top: 58 * k,
+                right: 16 * k,
+                width: 256 * k,
+                borderRadius: 20 * k,
+                overflow: 'hidden',
+                backgroundColor: 'rgba(28,28,32,0.86)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.14)',
+              }}
+            >
+              <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+              {PLAYLIST_SORT_OPTIONS.map((option) => {
+                const active = sortMode === option.mode;
+                const focused = focusedSortMode === option.mode;
+                return (
+                  <Pressable
+                    key={option.mode}
+                    testID={`detail-sort-${option.mode}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{ selected: active }}
+                    {...tvPreferredFocus(active)}
+                    onFocus={() => setFocusedSortMode(option.mode)}
+                    onBlur={() => setFocusedSortMode((cur) => (cur === option.mode ? null : cur))}
+                    onPress={() => {
+                      setPlaylistSortMode(detailPlaylist.id, option.mode);
+                      setSortOpen(false);
+                    }}
+                    style={({ pressed }) => [
+                      {
+                        height: 50 * k,
+                        paddingHorizontal: 20 * k,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      },
+                      focused && { backgroundColor: 'rgba(255,255,255,0.12)' },
+                      pressed && { backgroundColor: 'rgba(255,255,255,0.08)' },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={1}
+                      style={{ fontFamily: FONT_MED, fontSize: 15.5 * k, color: '#FFFFFF', flexShrink: 1 }}
+                    >
+                      {option.label}
+                    </Text>
+                    {active && (
+                      <Svg testID={`detail-sort-check-${option.mode}`} width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                        <Path
+                          d="M5 12.5l4.5 4.5L19 7.5"
+                          stroke="#FFFFFF"
+                          strokeWidth={2.2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          fill="none"
+                        />
+                      </Svg>
+                    )}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
 
         {/* ⋯ menu overlay */}
         {menuOpen && (

@@ -2,17 +2,22 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Song } from '../api/saavn';
+import type { PlaylistSortMode } from './playlistSort';
+
+export type PlaylistSong = Song & { addedAt?: number };
+export type { PlaylistSortMode };
 
 interface LibraryState {
   likes: Song[];
   recent: Song[];
-  playlists: { id: string; name: string; songs: Song[] }[];
+  playlists: { id: string; name: string; songs: PlaylistSong[]; sortMode?: PlaylistSortMode }[];
   toggleLike: (song: Song) => void;
   pushRecent: (song: Song) => void;
-  createPlaylist: (name: string, songs?: Song[]) => void;
-  addToPlaylist: (playlistId: string, song: Song) => void;
+  createPlaylist: (name: string, songs?: PlaylistSong[]) => void;
+  addToPlaylist: (playlistId: string, song: PlaylistSong) => void;
   removeFromPlaylist: (playlistId: string, songId: string) => void;
   renamePlaylist: (playlistId: string, name: string) => void;
+  setPlaylistSortMode: (playlistId: string, sortMode: PlaylistSortMode) => void;
   deletePlaylist: (playlistId: string) => void;
   clearRecent: () => void;
 }
@@ -41,7 +46,7 @@ export const useLibrary = create<LibraryState>()(
         set({
           playlists: [
             ...get().playlists,
-            { id: `pl_${Date.now()}`, name: name || 'UNTITLED', songs },
+            { id: `pl_${Date.now()}`, name: name || 'UNTITLED', songs: [...songs] },
           ],
         });
       },
@@ -50,7 +55,7 @@ export const useLibrary = create<LibraryState>()(
         set({
           playlists: get().playlists.map((p) =>
             p.id === playlistId && !p.songs.some((s) => s.id === song.id)
-              ? { ...p, songs: [...p.songs, song] }
+              ? { ...p, songs: [...p.songs, { ...song, addedAt: song.addedAt ?? Date.now() }] }
               : p,
           ),
         }),
@@ -67,6 +72,11 @@ export const useLibrary = create<LibraryState>()(
           playlists: get().playlists.map((p) =>
             p.id === playlistId ? { ...p, name: name.trim() || p.name } : p,
           ),
+        }),
+
+      setPlaylistSortMode: (playlistId, sortMode) =>
+        set({
+          playlists: get().playlists.map((p) => (p.id === playlistId ? { ...p, sortMode } : p)),
         }),
 
       deletePlaylist: (playlistId) =>

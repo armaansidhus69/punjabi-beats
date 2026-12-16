@@ -2,13 +2,16 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { checkInnerTubeHealth } from '../src/api/innertubex';
+import { useAppUpdate } from '../src/store/appUpdate';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
+
+const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 const SYSTEM_INFO = [
   ['Audio Engine', 'Expo Audio'],
@@ -35,7 +38,10 @@ export default function Settings() {
   const setInnerTubeEnabled = useUi((s) => s.setInnerTubeEnabled);
   const innerTubeUrl = useUi((s) => s.innerTubeUrl);
   const setInnerTubeUrl = useUi((s) => s.setInnerTubeUrl);
+  const checkForUpdates = useAppUpdate((s) => s.checkForUpdates);
+  const updatePhase = useAppUpdate((s) => s.phase);
   const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
+  const [focusedRow, setFocusedRow] = useState<'jam' | 'update' | null>(null);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
@@ -73,6 +79,39 @@ export default function Settings() {
       <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', marginTop: 4 * k, marginBottom: 22 * k }}>
         Playback and appearance preferences
       </Text>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Listen Together</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }, focusedRow === 'jam' && s.cardFocused]}>
+        <Pressable
+          testID="settings-jam-entry"
+          accessibilityRole="button"
+          accessibilityLabel="Jam — Listen Together"
+          onPress={() => router.push('/jam')}
+          onFocus={() => setFocusedRow('jam')}
+          onBlur={() => setFocusedRow((cur) => (cur === 'jam' ? null : cur))}
+          style={({ pressed }) => [
+            s.row,
+            { padding: 16 * k, gap: 12 * k, minHeight: 56 * k },
+            focusedRow === 'jam' && s.rowFocused,
+            pressed && { opacity: 0.8 },
+          ]}
+        >
+          <Svg width={24 * k} height={24 * k} viewBox="0 0 24 24">
+            <Path d="M9 18V6l10-2v12" stroke="#FFFFFF" strokeWidth={1.8} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Circle cx="7" cy="18" r="2.4" fill="#FFFFFF" />
+            <Circle cx="17" cy="16" r="2.4" fill="#FFFFFF" />
+          </Svg>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Jam — Listen Together</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+              Listen in sync with friends in a room
+            </Text>
+          </View>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path d="M9 6l6 6-6 6" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
+      </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Playback</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
@@ -266,6 +305,32 @@ export default function Settings() {
             </View>
           </View>
         ))}
+        <View style={s.divider} />
+        <Pressable
+          testID="settings-check-update"
+          accessibilityRole="button"
+          accessibilityLabel="Check for updates"
+          onPress={() => void checkForUpdates(true)}
+          onFocus={() => setFocusedRow('update')}
+          onBlur={() => setFocusedRow((cur) => (cur === 'update' ? null : cur))}
+          style={({ pressed }) => [
+            s.row,
+            { paddingHorizontal: 16 * k, paddingVertical: 13 * k, gap: 12 * k, minHeight: 48 * k },
+            focusedRow === 'update' && s.rowFocused,
+            pressed && { opacity: 0.78 },
+          ]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Check for updates</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {updatePhase.kind === 'checking' ? 'Checking for updates…' : `Current version v${APP_VERSION}`}
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>{`v${APP_VERSION}`}</Text>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path d="M9 6l6 6-6 6" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
       </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>About</Text>
@@ -274,7 +339,7 @@ export default function Settings() {
           Created by armaanpreetsingh
         </Text>
         <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', lineHeight: 20 * k }}>
-          {`Punjabi Beats ${Constants.expoConfig?.version ?? '1.0.0'} — cross-platform music player built with React Native + Expo.\nCatalogue: YouTube Music (InnerTubeX), JioSaavn & Audius · Synced lyrics: LRCLIB.`}
+          {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.\nCatalogue: YouTube Music (InnerTubeX), JioSaavn & Audius · Synced lyrics: LRCLIB.`}
         </Text>
       </View>
     </ScrollView>
@@ -298,8 +363,12 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.08)',
     overflow: 'hidden',
   },
+  cardFocused: {
+    borderColor: 'rgba(255,255,255,0.45)',
+  },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.08)', marginLeft: 16 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  rowFocused: { backgroundColor: 'rgba(255,255,255,0.10)' },
   rowCopy: { flex: 1 },
   switch: { width: 50, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.16)', padding: 3, justifyContent: 'center' },
   switchOn: { backgroundColor: '#FFFFFF' },
