@@ -95,12 +95,20 @@ async function cancelResumable(dl: FileSystem.DownloadResumable | null): Promise
   }
 }
 
+let installerActive = false;
+
 async function launchApkInstaller(contentUri: string): Promise<void> {
-  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-    data: contentUri,
-    flags: FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK,
-    type: APK_MIME_TYPE,
-  });
+  if (installerActive) return;
+  installerActive = true;
+  try {
+    await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+      data: contentUri,
+      flags: FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK,
+      type: APK_MIME_TYPE,
+    });
+  } finally {
+    installerActive = false;
+  }
 }
 
 export const useAppUpdate = create<AppUpdateState>((set, get) => ({

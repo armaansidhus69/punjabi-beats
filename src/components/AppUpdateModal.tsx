@@ -186,12 +186,6 @@ export function AppUpdateModal() {
   const [focusedBtn, setFocusedBtn] = useState<ActionKey | null>(null);
 
   useEffect(() => {
-    if (Platform.OS !== 'android' || checkedRef.current) return;
-    checkedRef.current = true;
-    void checkForUpdates(false);
-  }, [checkForUpdates]);
-
-  useEffect(() => {
     setFocusedBtn(null);
   }, [phase.kind]);
 
