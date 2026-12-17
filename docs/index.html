@@ -3,76 +3,99 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Punjabi Beats — Download Android APK</title>
-  <meta name="description" content="Download the latest Punjabi Beats Android APK. Your music, your universe." />
+  <title>Punjabi Beats — Your Music • Your Universe</title>
+  <meta name="description" content="Punjabi Beats — Liquid Glass music player for Android, Windows, and Web. Jam together, synced lyrics, Spotify & CSV import." />
   <style>
     :root {
-      --bg: #070709;
-      --glass: rgba(255, 255, 255, 0.06);
+      --bg: #07070a;
+      --glass: rgba(255, 255, 255, 0.055);
+      --glass-strong: rgba(255, 255, 255, 0.09);
       --glass-border: rgba(255, 255, 255, 0.14);
       --text: #f5f5f7;
       --muted: #a1a1aa;
       --accent: #ffffff;
       --accent-text: #111111;
-      --pill-bg: rgba(255, 255, 255, 0.1);
+      --pill-bg: rgba(255, 255, 255, 0.09);
     }
 
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background: radial-gradient(circle at 50% 0%, #1d152a 0%, var(--bg) 55%);
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(138, 180, 255, 0.18), transparent 60%),
+        radial-gradient(ellipse 60% 40% at 85% 20%, rgba(255, 110, 199, 0.12), transparent 55%),
+        var(--bg);
       color: var(--text);
       min-height: 100vh;
+      padding: 40px 16px 56px;
+      line-height: 1.55;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 880px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .hero {
+      background: var(--glass);
+      border: 1px solid var(--glass-border);
+      border-radius: 30px;
+      padding: 40px 28px 34px;
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+
+    .logo-wrap {
+      width: 72px;
+      height: 72px;
+      margin: 0 auto 16px;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04));
+      border: 1px solid var(--glass-border);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px 16px;
-      line-height: 1.5;
-    }
-
-    .card {
-      width: 100%;
-      max-width: 460px;
-      background: var(--glass);
-      border: 1px solid var(--glass-border);
-      border-radius: 28px;
-      padding: 32px 24px;
-      backdrop-filter: blur(24px);
-      -webkit-backdrop-filter: blur(24px);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
     }
 
     .badge {
       display: inline-block;
-      padding: 6px 12px;
+      padding: 5px 13px;
       border-radius: 999px;
       background: var(--pill-bg);
       border: 1px solid var(--glass-border);
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.06em;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
 
     h1 {
-      font-size: 28px;
+      font-size: clamp(32px, 5vw, 44px);
       font-weight: 800;
-      letter-spacing: -0.02em;
-      margin-bottom: 6px;
+      letter-spacing: -0.03em;
+      margin-bottom: 8px;
     }
 
     .subtitle {
       color: var(--muted);
-      font-size: 14px;
-      margin-bottom: 24px;
+      font-size: 16px;
+      max-width: 520px;
+      margin: 0 auto 26px;
+    }
+
+    .actions {
+      max-width: 460px;
+      margin: 0 auto;
     }
 
     .download-btn {
@@ -81,7 +104,7 @@
       justify-content: center;
       gap: 10px;
       width: 100%;
-      padding: 15px 20px;
+      padding: 15px 22px;
       border-radius: 999px;
       background: var(--accent);
       color: var(--accent-text);
@@ -89,44 +112,90 @@
       font-weight: 700;
       text-decoration: none;
       transition: transform 0.15s ease, opacity 0.15s ease;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
     }
 
-    .download-btn:hover {
-      opacity: 0.92;
-      transform: translateY(-1px);
-    }
+    .download-btn:hover { opacity: 0.92; transform: translateY(-1px); }
 
     .meta {
       font-size: 13px;
       color: var(--muted);
-      margin-bottom: 24px;
+      margin-bottom: 18px;
       min-height: 20px;
     }
 
-    .section {
-      text-align: left;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 18px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
+    .sub-actions {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
-    .section h2 {
-      font-size: 13px;
+    .pill-btn {
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--glass-border);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+
+    .pill-btn:hover { background: rgba(255, 255, 255, 0.16); transform: translateY(-1px); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+
+    .feat {
+      background: var(--glass);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px;
+      padding: 20px;
+      backdrop-filter: blur(18px);
+    }
+
+    .feat-icon {
+      font-size: 20px;
+      margin-bottom: 10px;
+    }
+
+    .feat h3 {
+      font-size: 15.5px;
+      font-weight: 700;
+      margin-bottom: 5px;
+    }
+
+    .feat p {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .install-card {
+      background: var(--glass);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px;
+      padding: 22px 24px;
+    }
+
+    .install-card h2 {
+      font-size: 12px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       color: var(--muted);
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
 
     .steps {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
       font-size: 14px;
     }
 
@@ -149,76 +218,126 @@
       font-weight: 700;
     }
 
+    footer {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
     .links {
       display: flex;
       justify-content: center;
-      gap: 18px;
-      margin-top: 8px;
-      font-size: 13px;
+      gap: 20px;
+      flex-wrap: wrap;
     }
 
-    .links a {
-      color: var(--muted);
-      text-decoration: none;
-    }
-
-    .links a:hover {
-      color: var(--text);
-      text-decoration: underline;
-    }
+    .links a { color: var(--muted); text-decoration: none; }
+    .links a:hover { color: var(--text); text-decoration: underline; }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="badge">Android APK</div>
-    <h1>Punjabi Beats</h1>
-    <p class="subtitle">Your Music • Your Universe</p>
+  <div class="wrap">
+    <section class="hero">
+      <div class="logo-wrap" aria-hidden="true">
+        <svg width="38" height="38" viewBox="0 0 24 24" fill="none">
+          <rect x="3" y="9" width="2.4" height="6" rx="1.2" fill="#FFFFFF" opacity="0.7" />
+          <rect x="7.4" y="5" width="2.4" height="14" rx="1.2" fill="#FFFFFF" />
+          <rect x="11.8" y="3" width="2.4" height="18" rx="1.2" fill="#FFFFFF" />
+          <rect x="16.2" y="6.5" width="2.4" height="11" rx="1.2" fill="#FFFFFF" />
+          <rect x="20.6" y="10" width="2.4" height="4" rx="1.2" fill="#FFFFFF" opacity="0.7" />
+        </svg>
+      </div>
+      <div class="badge">Android • Windows • Web</div>
+      <h1>Punjabi Beats</h1>
+      <p class="subtitle">
+        Your Music • Your Universe. Stream, jam live with friends, import Spotify playlists, and sing along with Apple-style synced lyrics.
+      </p>
 
-    <a
-      id="downloadBtn"
-      class="download-btn"
-      href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
-      download
-    >
-      <span>Download Android APK</span>
-    </a>
+      <div class="actions">
+        <a
+          id="downloadBtn"
+          class="download-btn"
+          href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
+          download
+        >Download Android APK</a>
+        <div id="releaseMeta" class="meta">Checking latest release...</div>
 
-    <p id="releaseMeta" class="meta">Checking latest release…</p>
+        <div class="sub-actions">
+          <a
+            id="windowsBtn"
+            class="pill-btn"
+            href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
+            download
+          >Windows (.exe)</a>
+          <a
+            id="tvBtn"
+            class="pill-btn"
+            href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
+            download
+          >Android TV (APK)</a>
+          <a
+            id="webAppBtn"
+            class="pill-btn"
+            href="./app/"
+          >Open Web App</a>
+        </div>
+      </div>
+    </section>
 
-    <div class="links" style="margin-bottom: 18px; gap: 10px; flex-wrap: wrap;">
-      <a
-        id="windowsBtn"
-        href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
-        download
-        style="padding: 10px 16px; border-radius: 999px; background: var(--pill-bg); border: 1px solid var(--glass-border); color: var(--text); font-weight: 600;"
-      >Windows (.exe)</a>
-      <a
-        id="tvBtn"
-        href="https://github.com/armaansidhus69/punjabi-beats/releases/latest"
-        download
-        style="padding: 10px 16px; border-radius: 999px; background: var(--pill-bg); border: 1px solid var(--glass-border); color: var(--text); font-weight: 600;"
-      >Android TV (APK)</a>
-      <a
-        id="webAppBtn"
-        href="./app/"
-        style="padding: 10px 16px; border-radius: 999px; background: var(--pill-bg); border: 1px solid var(--glass-border); color: var(--text); font-weight: 600;"
-      >Open Web App</a>
-    </div>
+    <section class="grid">
+      <div class="feat">
+        <div class="feat-icon">🎧</div>
+        <h3>Jam Together</h3>
+        <p>Create a live room, share your room code or playlists, and listen in sync with friends.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">✨</div>
+        <h3>Apple-Style Synced Lyrics</h3>
+        <p>Time-synced, word-by-word lyrics with smooth blur focus and tap-to-seek.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">🎵</div>
+        <h3>Spotify &amp; CSV Import</h3>
+        <p>Import playlists from a Spotify link or Exportify CSV, or create custom playlists in Library.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">❤️</div>
+        <h3>Auto Liked Playlist</h3>
+        <p>Every song you like is automatically synced to your Liked Songs playlist.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">🎨</div>
+        <h3>Liquid Glass &amp; Themes</h3>
+        <p>Switch between Default, Light, and Dark modes, plus swipe-to-skip controls.</p>
+      </div>
+      <div class="feat">
+        <div class="feat-icon">💻</div>
+        <h3>Desktop &amp; Mobile Ready</h3>
+        <p>Google Sign-In via Supabase, keyboard &amp; hardware media keys on Windows, and touch gestures on mobile.</p>
+      </div>
+    </section>
 
-    <section class="section">
-      <h2>How to install</h2>
+    <section class="install-card">
+      <h2>How to Install (Android)</h2>
       <ol class="steps">
-        <li><span class="step-num">1</span><span>Tap <strong>Download Latest APK</strong> above.</span></li>
+        <li><span class="step-num">1</span><span>Tap <strong>Download Android APK</strong> above to get <code>PunjabiBeats.apk</code>.</span></li>
         <li><span class="step-num">2</span><span>Open the downloaded <code>.apk</code> file from your notifications or Downloads folder.</span></li>
-        <li><span class="step-num">3</span><span>If prompted, enable <strong>Install unknown apps</strong> for your browser and tap <strong>Install</strong>.</span></li>
+        <li><span class="step-num">3</span><span>If prompted, allow <strong>Install unknown apps</strong> for your browser and tap <strong>Install</strong>.</span></li>
       </ol>
     </section>
 
-    <div class="links">
-      <a href="https://github.com/armaansidhus69/punjabi-beats/releases">All Releases</a>
-      <a href="https://github.com/armaansidhus69/punjabi-beats">GitHub Repo</a>
-    </div>
-  </main>
+    <footer>
+      <div>Created by <strong>Arman Sidhu</strong></div>
+      <div class="links">
+        <a href="https://github.com/armaansidhus69/punjabi-beats/releases">All Releases</a>
+        <a href="https://github.com/armaansidhus69/punjabi-beats">GitHub Repo</a>
+        <a href="./app/">Web App</a>
+      </div>
+    </footer>
+  </div>
 
   <script>
     (async function () {
@@ -260,7 +379,7 @@
           winBtn.href = release.html_url;
         }
       } catch {
-        meta.textContent = 'Tap above to open GitHub Releases';
+        meta.textContent = 'Tap above to open the latest GitHub Release';
       }
     })();
   </script>
