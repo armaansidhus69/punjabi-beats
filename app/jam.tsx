@@ -247,9 +247,8 @@ export default function Jam() {
   const publishQueue = useCallback(
     (tracks: JamTrack[]) => {
       if (!amHost) return;
-      const nextTracks = tracks.slice(0, 50);
-      setPlayback((prev) => (prev ? { ...prev, queue: nextTracks } : prev));
-      send('queue_update', { tracks: nextTracks });
+      setPlayback((prev) => (prev ? { ...prev, queue: tracks } : prev));
+      send('queue_update', { tracks });
     },
     [amHost, send],
   );

@@ -81,6 +81,49 @@ let windowOffset = 0;
 let syncingPlaylist = false;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
+let prefetchingAutoDj = false;
+const FALLBACK_RADIO_QUERIES = ['Punjabi hits', 'latest Punjabi', 'Punjabi trending', 'bhangra hits', 'romantic Punjabi'];
+let fallbackQueryIdx = 0;
+
+async function fetchMoreAutoDjSongs(seed: Song, existingQueue: Song[]): Promise<Song[]> {
+  const primary = await searchSongsWithFallback(seed.artist || seed.title, 20).catch(() => []);
+  let fresh = primary.filter((r) => !existingQueue.some((q) => q.id === r.id));
+  if (fresh.length === 0) {
+    const q = FALLBACK_RADIO_QUERIES[fallbackQueryIdx % FALLBACK_RADIO_QUERIES.length];
+    fallbackQueryIdx++;
+    const broad = await searchSongsWithFallback(q, 20).catch(() => []);
+    fresh = broad.filter((r) => !existingQueue.some((qItem) => qItem.id === r.id));
+  }
+  return fresh.slice(0, 15);
+}
+
+function maybePrefetchAutoDj() {
+  const st = usePlayer.getState();
+  if (!st.autoplay || prefetchingAutoDj || st.queue.length === 0) return;
+  if (st.index < st.queue.length - 3) return;
+  const seed = st.queue[st.index] ?? st.queue[st.queue.length - 1];
+  if (!seed) return;
+  prefetchingAutoDj = true;
+  fetchMoreAutoDjSongs(seed, st.queue)
+    .then((fresh) => {
+      if (!fresh.length) return;
+      const cur = usePlayer.getState();
+      const deduped = fresh.filter((r) => !cur.queue.some((q) => q.id === r.id));
+      if (!deduped.length) return;
+      usePlayer.setState({ queue: [...cur.queue, ...deduped] });
+      if (player) {
+        const spaceLeft = windowOffset + MAX_PLAYLIST_WINDOW - cur.queue.length;
+        for (const s of deduped.slice(0, Math.max(0, spaceLeft))) {
+          if (s.streamUrl) {
+            try { player.add({ uri: s.streamUrl, name: s.title }); } catch {}
+          }
+        }
+      }
+    })
+    .finally(() => {
+      prefetchingAutoDj = false;
+    });
+}
 let sleepTimeout: ReturnType<typeof setTimeout> | null = null;
 let sleepFadeInterval: ReturnType<typeof setInterval> | null = null;
 let appStateSub: { remove: () => void } | null = null;
@@ -228,6 +271,7 @@ function ensurePlaylist(): AudioPlaylist {
             startPlaybackWithFallback(song);
           }
         }
+        maybePrefetchAutoDj();
       }
     });
 
@@ -444,6 +488,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       set({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
       useLibrary.getState().pushRecent(song);
       startPlaybackWithFallback(song);
+      maybePrefetchAutoDj();
       return;
     }
     if (repeat === 'all') {
@@ -458,10 +503,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       return;
     }
     const seed = queue[index] ?? queue[0];
-    searchSongsWithFallback(seed.artist || seed.title, 15)
-      .then((related) => {
+    fetchMoreAutoDjSongs(seed, queue)
+      .then((fresh) => {
         const st = get();
-        const fresh = related.filter((r) => !st.queue.some((q) => q.id === r.id)).slice(0, 8);
         if (!fresh.length) {
           const fallbackSong = st.queue[0];
           if (!fallbackSong) { set({ playing: false }); return; }
