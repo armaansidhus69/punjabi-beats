@@ -130,22 +130,12 @@ interface RowItem {
 }
 
 function shareUrlForSong(song: Song): string {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    const base = `${window.location.origin}${window.location.pathname}`;
-    const qs = new URLSearchParams({
-      songId: song.id,
-      title: song.title,
-      artist: song.artist || '',
-    }).toString();
-    return `${base}?${qs}`;
-  }
-  return Linking.createURL('song', {
-    queryParams: {
-      id: song.id,
-      title: song.title,
-      artist: song.artist || '',
-    },
+  const params = new URLSearchParams({
+    id: song.id,
+    title: song.title,
+    artist: song.artist || '',
   });
+  return `https://punjabibeats.app/song?${params.toString()}`;
 }
 
 function streamHost(url: string): string {

@@ -769,6 +769,49 @@ export default function Library() {
 
             <Section title={playlists.length > 0 ? `Playlists (${playlists.length})` : 'Playlists'} k={k}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tileGap }}>
+                <Pressable
+                  testID="library-new-playlist-card"
+                  onPress={() => { setNewPlaylistName(''); setCreateOpen(true); }}
+                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.8 }]}
+                >
+                  <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 16 * k }]}>
+                    <Svg width={36 * k} height={36 * k} viewBox="0 0 24 24">
+                      <Path d="M12 5v14M5 12h14" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
+                    </Svg>
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                    New playlist
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                    Create from scratch
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="library-import-spotify-card"
+                  onPress={openSpotifyModal}
+                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.8 }]}
+                >
+                  <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 16 * k }]}>
+                    <Svg width={44 * k} height={44 * k} viewBox="0 0 24 24">
+                      <Circle cx={12} cy={12} r={10} fill="#FFFFFF" />
+                      <Path
+                        d="M7.6 9.9c3-.8 6.4-.6 9.1.7M8.2 12.7c2.4-.6 5.1-.5 7.4.6M8.8 15.3c1.9-.4 4-.3 5.8.5"
+                        stroke="#161618"
+                        strokeWidth={1.7}
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    </Svg>
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                    Import Spotify
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                    From a playlist link
+                  </Text>
+                </Pressable>
+
                 {orderedPlaylists.map((p) => {
                   const cover = p.songs.find((song) => song.artwork)?.artwork;
                   const confirming = confirmDeleteId === p.id;

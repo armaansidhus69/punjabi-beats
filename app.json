@@ -8,7 +8,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "backgroundColor": "#050805"
+      "backgroundColor": "#050805",
+      "associatedDomains": [
+        "applinks:punjabibeats.app"
+      ]
     },
     "android": {
       "permissions": [
@@ -23,7 +26,24 @@
       },
       "predictiveBackGestureEnabled": false,
       "backgroundColor": "#050805",
-      "package": "com.armaanpreet.punjabibeatsreact"
+      "package": "com.armaanpreet.punjabibeatsreact",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "punjabibeats.app",
+              "pathPrefix": "/song"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png",
