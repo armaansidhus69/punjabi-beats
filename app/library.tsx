@@ -37,6 +37,7 @@ export default function Library() {
   const likes = useLibrary((s) => s.likes);
   const recent = useLibrary((s) => s.recent);
   const playlists = useLibrary((s) => s.playlists);
+  const createPlaylist = useLibrary((s) => s.createPlaylist);
   const deletePlaylist = useLibrary((s) => s.deletePlaylist);
   const setPlaylistSortMode = useLibrary((s) => s.setPlaylistSortMode);
   const playSong = usePlayer((s) => s.playSong);
@@ -49,6 +50,8 @@ export default function Library() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [detailPlaylistId, setDetailPlaylistId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newPlaylistName, setNewPlaylistName] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
@@ -636,6 +639,60 @@ export default function Library() {
         </Modal>
 
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+
+      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={() => setCreateOpen(false)}>
+        <View style={s.detailDialogBackdrop}>
+          <View style={[s.detailDialogCard, { padding: 20 * k, borderRadius: 20 * k, width: Math.min(340 * k, width - 36 * k) }]}>
+            <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF', marginBottom: 12 * k }}>
+              New playlist
+            </Text>
+            <TextInput
+              testID="create-playlist-input"
+              value={newPlaylistName}
+              onChangeText={setNewPlaylistName}
+              placeholder="Playlist name"
+              placeholderTextColor="#8E8E93"
+              autoFocus
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                color: '#FFFFFF',
+                borderRadius: 12 * k,
+                paddingHorizontal: 14 * k,
+                paddingVertical: 11 * k,
+                fontFamily: FONT_MED,
+                fontSize: 14 * k,
+                marginBottom: 16 * k,
+              }}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 * k }}>
+              <Pressable
+                onPress={() => setCreateOpen(false)}
+                style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                testID="create-playlist-confirm"
+                onPress={() => {
+                  const name = newPlaylistName.trim();
+                  if (!name) return;
+                  createPlaylist(name, []);
+                  setCreateOpen(false);
+                }}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  paddingHorizontal: 16 * k,
+                  height: 36 * k,
+                  borderRadius: 999,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Create</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
       </View>
     );
   }
@@ -656,6 +713,17 @@ export default function Library() {
             <View style={[s.titleRow, { marginBottom: 18 * k }]}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
               <View style={[s.headerPill, { borderRadius: 999, padding: 4 * k, gap: 4 * k }]}>
+                <Pressable
+                  testID="library-create-playlist-pill"
+                  onPress={() => { setNewPlaylistName(''); setCreateOpen(true); }}
+                  style={({ pressed }) => [
+                    s.headerPillBtn,
+                    { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>+ New</Text>
+                </Pressable>
                 <Pressable
                   testID="library-import-spotify-pill"
                   onPress={openSpotifyModal}
@@ -793,6 +861,60 @@ export default function Library() {
         }}
       />
       <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+
+      <Modal visible={createOpen} transparent animationType="fade" onRequestClose={() => setCreateOpen(false)}>
+        <View style={s.detailDialogBackdrop}>
+          <View style={[s.detailDialogCard, { padding: 20 * k, borderRadius: 20 * k, width: Math.min(340 * k, width - 36 * k) }]}>
+            <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF', marginBottom: 12 * k }}>
+              New playlist
+            </Text>
+            <TextInput
+              testID="create-playlist-input"
+              value={newPlaylistName}
+              onChangeText={setNewPlaylistName}
+              placeholder="Playlist name"
+              placeholderTextColor="#8E8E93"
+              autoFocus
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.08)',
+                color: '#FFFFFF',
+                borderRadius: 12 * k,
+                paddingHorizontal: 14 * k,
+                paddingVertical: 11 * k,
+                fontFamily: FONT_MED,
+                fontSize: 14 * k,
+                marginBottom: 16 * k,
+              }}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 * k }}>
+              <Pressable
+                onPress={() => setCreateOpen(false)}
+                style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                testID="create-playlist-confirm"
+                onPress={() => {
+                  const name = newPlaylistName.trim();
+                  if (!name) return;
+                  createPlaylist(name, []);
+                  setCreateOpen(false);
+                }}
+                style={{
+                  backgroundColor: '#FFFFFF',
+                  paddingHorizontal: 16 * k,
+                  height: 36 * k,
+                  borderRadius: 999,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Create</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

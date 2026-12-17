@@ -202,7 +202,7 @@ function ensurePlaylist(): AudioPlaylist {
     });
 
     player.addListener('trackChanged', ({ currentIndex }) => {
-      if (syncingPlaylist) return;
+      if (syncingPlaylist || typeof currentIndex !== 'number' || currentIndex < 0) return;
       const st = usePlayer.getState();
       if (st.sleepTimerEndOfTrack) {
         player?.pause();
@@ -221,7 +221,13 @@ function ensurePlaylist(): AudioPlaylist {
           error: null,
         });
         useLibrary.getState().pushRecent(song);
-        updateLockScreen(song);
+        try { updateLockScreen(song); } catch {}
+        if (Platform.OS === 'web' && typeof document !== 'undefined') {
+          const probe = document.createElement('audio');
+          if (!probe.canPlayType('audio/mp4; codecs="mp4a.40.2"')) {
+            startPlaybackWithFallback(song);
+          }
+        }
       }
     });
 
@@ -267,15 +273,21 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
   syncingPlaylist = true;
   try {
     p.clear();
+    let added = 0;
+    let mappedActive = 0;
     for (let i = start; i < end; i++) {
       const s = queue[i];
       const uri = i === activeIndex && overrideUri ? overrideUri : s.streamUrl;
+      if (!uri) continue;
+      if (i === activeIndex) mappedActive = added;
       p.add({ uri, name: s.title });
+      added++;
     }
-    const localIdx = Math.max(0, activeIndex - start);
-    if (localIdx < end - start) {
-      p.skipTo(localIdx);
+    if (added > 0 && mappedActive < added) {
+      p.skipTo(mappedActive);
     }
+  } catch {
+    // ignore native playlist sync errors during rapid track switches
   } finally {
     syncingPlaylist = false;
   }
@@ -291,7 +303,7 @@ function load(song: Song, url: string) {
   p.volume = st.volume;
   p.loop = toPlaylistLoop(st.repeat);
   syncQueueWindowToPlaylist(st.queue.length ? st.queue : [song], Math.max(0, st.index), url);
-  updateLockScreen(song);
+  try { updateLockScreen(song); } catch {}
   p.play();
 }
 
