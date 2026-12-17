@@ -13,17 +13,23 @@ export interface ToastMessage {
   message: string;
 }
 
+export type ThemeMode = 'default' | 'light' | 'dark';
+
 interface UiState {
   mode: 'glass';
+  themeMode: ThemeMode;
   lyricsTextSize: number;
   lyricsLineSpacing: number;
   haptics: boolean;
+  swipeToSkip: boolean;
   innerTubeEnabled: boolean;
   innerTubeUrl: string;
   toast: ToastMessage | null;
   setLyricsTextSize: (n: number) => void;
   setLyricsLineSpacing: (n: number) => void;
   setHaptics: (v: boolean) => void;
+  setSwipeToSkip: (v: boolean) => void;
+  setThemeMode: (m: ThemeMode) => void;
   setInnerTubeEnabled: (v: boolean) => void;
   setInnerTubeUrl: (url: string) => void;
   showToast: (message: string) => void;
@@ -37,15 +43,19 @@ export const useUi = create<UiState>()(
   persist(
     (set) => ({
       mode: 'glass' as const,
+      themeMode: 'default' as ThemeMode,
       lyricsTextSize: LYRICS_TEXT_SIZE.default,
       lyricsLineSpacing: LYRICS_LINE_SPACING.default,
       haptics: true,
+      swipeToSkip: true,
       innerTubeEnabled: true,
       innerTubeUrl: DEFAULT_INNERTUBEX_URL,
       toast: null,
       setLyricsTextSize: (n) => set({ lyricsTextSize: Math.min(LYRICS_TEXT_SIZE.max, Math.max(LYRICS_TEXT_SIZE.min, n)) }),
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
       setHaptics: (v) => set({ haptics: v }),
+      setSwipeToSkip: (v) => set({ swipeToSkip: v }),
+      setThemeMode: (themeMode) => set({ themeMode }),
       setInnerTubeEnabled: (v) => set({ innerTubeEnabled: v }),
       setInnerTubeUrl: (url) => set({ innerTubeUrl: url }),
       showToast: (message) => set({ toast: { id: Date.now() + Math.random(), message } }),
@@ -57,9 +67,11 @@ export const useUi = create<UiState>()(
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({
         mode: state.mode,
+        themeMode: state.themeMode,
         lyricsTextSize: state.lyricsTextSize,
         lyricsLineSpacing: state.lyricsLineSpacing,
         haptics: state.haptics,
+        swipeToSkip: state.swipeToSkip,
         innerTubeEnabled: state.innerTubeEnabled,
         innerTubeUrl: state.innerTubeUrl,
       }),
@@ -67,9 +79,11 @@ export const useUi = create<UiState>()(
         const prev = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<UiState>;
         return {
           mode: 'glass' as const,
+          themeMode: prev.themeMode ?? 'default',
           lyricsTextSize: prev.lyricsTextSize ?? LYRICS_TEXT_SIZE.default,
           lyricsLineSpacing: prev.lyricsLineSpacing ?? LYRICS_LINE_SPACING.default,
           haptics: prev.haptics ?? true,
+          swipeToSkip: prev.swipeToSkip ?? true,
           innerTubeEnabled: fromVersion < 3 ? true : (prev.innerTubeEnabled ?? true),
           innerTubeUrl: prev.innerTubeUrl || DEFAULT_INNERTUBEX_URL,
         };

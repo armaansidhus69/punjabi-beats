@@ -3,7 +3,7 @@
  * Serves the exported Expo web bundle from dist/ on a loopback port and
  * opens a frameless-ish window. No external server needed.
  */
-const { app, BrowserWindow, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, nativeTheme, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -188,6 +188,31 @@ function startServer() {
         return;
       }
 
+      if (reqUrl.pathname === '/auth/callback') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end(`<!doctype html><html><body style="background:#09090b;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><p id="m">Completing sign-in...</p><script>fetch('/auth/complete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({hash:location.hash,search:location.search})}).then(()=>{document.getElementById('m').textContent='Signed in! You can close this tab and return to Punjabi Beats.';});</script></body></html>`);
+        return;
+      }
+
+      if (reqUrl.pathname === '/auth/complete' && req.method === 'POST') {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+          try {
+            const { hash = '', search = '' } = JSON.parse(body || '{}');
+            if (win) {
+              const sep = search ? '&' : '?';
+              win.loadURL(`http://127.0.0.1:${PORT}/${search}${sep}auth_ts=${Date.now()}${hash}`);
+              if (win.isMinimized()) win.restore();
+              win.focus();
+            }
+          } catch {}
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end('{"ok":true}');
+        });
+        return;
+      }
+
       let urlPath = decodeURIComponent(reqUrl.pathname);
       if (urlPath === '/') urlPath = '/index.html';
       const file = path.join(DIST, urlPath);
@@ -215,15 +240,17 @@ let win;
 async function createWindow() {
   const server = await startServer();
   win = new BrowserWindow({
-    width: 430,
-    height: 900,
-    minWidth: 340,
+    width: 1080,
+    height: 760,
+    minWidth: 380,
     minHeight: 560,
+    show: false,
     backgroundColor: '#050805',
     title: 'Punjabi Beats',
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
+  win.once('ready-to-show', () => win.show());
   win.loadURL(`http://127.0.0.1:${PORT}`);
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
@@ -235,7 +262,17 @@ async function createWindow() {
 app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark';
   createWindow();
+  const sendMedia = (action) => {
+    if (win && !win.isDestroyed()) {
+      win.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent('pb-media-key',{detail:'${action}'}))`).catch(() => {});
+    }
+  };
+  globalShortcut.register('MediaPlayPause', () => sendMedia('toggle'));
+  globalShortcut.register('MediaNextTrack', () => sendMedia('next'));
+  globalShortcut.register('MediaPreviousTrack', () => sendMedia('prev'));
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
+
+app.on('will-quit', () => { globalShortcut.unregisterAll(); });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

@@ -1,7 +1,8 @@
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import * as Linking from 'expo-linking';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { C } from '../src/theme/tokens';
@@ -14,6 +15,11 @@ import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
 import { ToastHost } from '../src/components/ToastHost';
 import { G } from '../src/theme/glass';
+import { usePlayer } from '../src/store/player';
+import { useUi } from '../src/store/ui';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '../src/api/supabase';
+import LoginScreen from './login';
 
 function Chrome({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -35,7 +41,49 @@ function Chrome({ children }: { children: React.ReactNode }) {
 
 export default function Layout() {
   const [booted, setBooted] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const themeMode = useUi((s) => s.themeMode);
+  const systemScheme = useColorScheme();
+  const isLight = themeMode === 'light' || (themeMode === 'default' && systemScheme === 'light');
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
+
+  useEffect(() => {
+    const applyTokensFromUrl = async (url: string | null) => {
+      if (!url) return;
+      const hashIdx = url.indexOf('#');
+      if (hashIdx < 0) return;
+      const params = new URLSearchParams(url.slice(hashIdx + 1));
+      const access_token = params.get('access_token');
+      const refresh_token = params.get('refresh_token');
+      if (access_token && refresh_token) {
+        await supabase.auth.setSession({ access_token, refresh_token });
+      }
+    };
+    const initAuth = async () => {
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash.includes('access_token=')) {
+        await applyTokensFromUrl(window.location.href);
+        window.history.replaceState(null, '', '/');
+      } else if (Platform.OS !== 'web') {
+        await applyTokensFromUrl(await Linking.getInitialURL());
+      }
+      const { data } = await supabase.auth.getUser();
+      setUser(data.user ?? null);
+      setAuthChecked(true);
+    };
+    initAuth();
+    const linkSub = Platform.OS !== 'web'
+      ? Linking.addEventListener('url', ({ url }) => { applyTokensFromUrl(url); })
+      : null;
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setAuthChecked(true);
+    });
+    return () => {
+      linkSub?.remove();
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -50,14 +98,69 @@ export default function Layout() {
       *::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.16); border-radius: 999px; }
       *::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.30); }
       input:focus, textarea:focus { outline: none; }
+      html.pb-light { filter: invert(0.93) hue-rotate(180deg); background-color: #ffffff; }
+      html.pb-light img, html.pb-light video { filter: invert(1) hue-rotate(180deg); }
     `;
     document.head.appendChild(style);
   }, []);
 
-  if (!fontsLoaded) return null;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    document.documentElement.classList.toggle('pb-light', isLight);
+  }, [isLight]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) return;
+      const p = usePlayer.getState();
+      if (!p.current) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        p.toggle();
+      } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        p.next();
+      } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        p.prev();
+      } else if (e.code === 'ArrowUp') {
+        e.preventDefault();
+        p.setVolume(Math.min(1, p.volume + 0.05));
+      } else if (e.code === 'ArrowDown') {
+        e.preventDefault();
+        p.setVolume(Math.max(0, p.volume - 0.05));
+      }
+    };
+    const onMediaKey = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      const p = usePlayer.getState();
+      if (!p.current) return;
+      if (action === 'toggle') p.toggle();
+      else if (action === 'next') p.next();
+      else if (action === 'prev') p.prev();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('pb-media-key', onMediaKey);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('pb-media-key', onMediaKey);
+    };
+  }, []);
+
+  if (!fontsLoaded || !authChecked) return null;
+  if (!user) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style={isLight ? 'dark' : 'light'} />
+        <LoginScreen />
+      </SafeAreaProvider>
+    );
+  }
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style={isLight ? 'dark' : 'light'} />
       {!booted && <BootSplash onDone={() => setBooted(true)} />}
       <Chrome>
         <Stack

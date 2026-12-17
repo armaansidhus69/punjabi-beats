@@ -10,8 +10,9 @@ export type { PlaylistSortMode };
 interface LibraryState {
   likes: Song[];
   recent: Song[];
-  playlists: { id: string; name: string; songs: PlaylistSong[]; sortMode?: PlaylistSortMode }[];
+  playlists: { id: string; name: string; songs: PlaylistSong[]; sortMode?: PlaylistSortMode; pinned?: boolean }[];
   toggleLike: (song: Song) => void;
+  togglePin: (playlistId: string) => void;
   pushRecent: (song: Song) => void;
   createPlaylist: (name: string, songs?: PlaylistSong[]) => void;
   addToPlaylist: (playlistId: string, song: PlaylistSong) => void;
@@ -20,6 +21,24 @@ interface LibraryState {
   setPlaylistSortMode: (playlistId: string, sortMode: PlaylistSortMode) => void;
   deletePlaylist: (playlistId: string) => void;
   clearRecent: () => void;
+}
+
+export const LIKED_PLAYLIST_ID = 'pl_liked_songs';
+
+function syncLikedPlaylist(
+  playlists: LibraryState['playlists'],
+  likes: Song[],
+): LibraryState['playlists'] {
+  const existing = playlists.find((p) => p.id === LIKED_PLAYLIST_ID);
+  const others = playlists.filter((p) => p.id !== LIKED_PLAYLIST_ID);
+  if (likes.length === 0) return others;
+  const likedPl = {
+    ...(existing ?? {}),
+    id: LIKED_PLAYLIST_ID,
+    name: existing?.name ?? 'Liked Songs',
+    songs: likes,
+  };
+  return existing ? playlists.map((p) => (p.id === LIKED_PLAYLIST_ID ? likedPl : p)) : [likedPl, ...others];
 }
 
 export const useLibrary = create<LibraryState>()(
@@ -31,10 +50,12 @@ export const useLibrary = create<LibraryState>()(
 
       toggleLike: (song) => {
         const likes = get().likes;
+        const nextLikes = likes.some((s) => s.id === song.id)
+          ? likes.filter((s) => s.id !== song.id)
+          : [song, ...likes].slice(0, 500);
         set({
-          likes: likes.some((s) => s.id === song.id)
-            ? likes.filter((s) => s.id !== song.id)
-            : [song, ...likes].slice(0, 500),
+          likes: nextLikes,
+          playlists: syncLikedPlaylist(get().playlists, nextLikes),
         });
       },
 
@@ -60,10 +81,26 @@ export const useLibrary = create<LibraryState>()(
           ),
         }),
 
-      removeFromPlaylist: (playlistId, songId) =>
+      removeFromPlaylist: (playlistId, songId) => {
+        if (playlistId === LIKED_PLAYLIST_ID) {
+          const nextLikes = get().likes.filter((s) => s.id !== songId);
+          set({
+            likes: nextLikes,
+            playlists: syncLikedPlaylist(get().playlists, nextLikes),
+          });
+          return;
+        }
         set({
           playlists: get().playlists.map((p) =>
             p.id === playlistId ? { ...p, songs: p.songs.filter((s) => s.id !== songId) } : p,
+          ),
+        });
+      },
+
+      togglePin: (playlistId) =>
+        set({
+          playlists: get().playlists.map((p) =>
+            p.id === playlistId ? { ...p, pinned: !p.pinned } : p,
           ),
         }),
 
@@ -87,6 +124,11 @@ export const useLibrary = create<LibraryState>()(
     {
       name: 'pb-library',
       storage: createJSONStorage(() => AsyncStorage),
+      onRehydrateStorage: () => (state) => {
+        if (state && state.likes.length > 0) {
+          state.playlists = syncLikedPlaylist(state.playlists, state.likes);
+        }
+      },
     },
   ),
 );

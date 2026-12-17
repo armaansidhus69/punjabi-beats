@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,6 +12,7 @@ import { getEntranceConfig } from '../theme/motionConfig';
 import { useReducedMotion } from '../theme/useReducedMotion';
 import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
+import { useUi } from '../store/ui';
 import { SpecRim } from './GlassBackdrop';
 import { SleepTimerBadge } from './SleepTimerBadge';
 import { useCoverTint } from './player/useCoverTint';
@@ -24,7 +25,23 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const duration = usePlayer((s) => s.duration);
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
+  const prev = usePlayer((s) => s.prev);
+  const swipeToSkip = useUi((s) => s.swipeToSkip);
   const setExpanded = usePlayer((s) => s.setExpanded);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_evt, g) =>
+          swipeToSkip && Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy) * 1.3,
+        onPanResponderRelease: (_evt, g) => {
+          if (!swipeToSkip) return;
+          if (g.dx <= -45) next();
+          else if (g.dx >= 45) prev();
+        },
+      }),
+    [swipeToSkip, next, prev],
+  );
   const skin = useSkin();
   const coverTint = useCoverTint(current?.artwork);
   const k = useScale();
@@ -68,6 +85,7 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
 
   return (
     <Animated.View
+      {...panResponder.panHandlers}
       style={[s.wrap, { bottom: (aboveDock ? 25 + 67 + 10 : 25) * k, opacity: fade, transform: [{ translateY: slideY }] }]}
       pointerEvents="box-none"
       testID="mini-player"

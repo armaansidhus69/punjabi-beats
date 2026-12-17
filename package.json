@@ -6,6 +6,7 @@
     "@expo-google-fonts/inter": "^0.4.3",
     "@react-native-async-storage/async-storage": "^3.1.1",
     "@react-native-masked-view/masked-view": "^0.3.2",
+    "@supabase/supabase-js": "^2.120.1",
     "expo": "~58.1.2",
     "expo-audio": "^58.0.12",
     "expo-blur": "^58.0.6",
@@ -53,9 +54,13 @@
   "build": {
     "appId": "com.punjabibeats.app",
     "productName": "Punjabi Beats",
+    "directories": {
+      "output": "release"
+    },
     "files": [
       "electron/**",
-      "dist/**"
+      "dist/**",
+      "!node_modules/**"
     ],
     "win": {
       "target": [

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
 import { usePlayer } from '../../store/player';
+import { useUi } from '../../store/ui';
 import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
 import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,6 +38,7 @@ export function GlassPlayer() {
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
   const prev = usePlayer((s) => s.prev);
+  const swipeToSkip = useUi((s) => s.swipeToSkip);
   const seek = usePlayer((s) => s.seek);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const outputDeviceName = usePlayer((s) => s.outputDeviceName);
@@ -85,8 +87,26 @@ export function GlassPlayer() {
     router.push('/lyrics');
   };
 
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_evt, g) =>
+          swipeToSkip && !queueOpen && Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
+        onPanResponderRelease: (_evt, g) => {
+          if (!swipeToSkip || queueOpen) return;
+          if (g.dx <= -50) next();
+          else if (g.dx >= 50) prev();
+        },
+      }),
+    [swipeToSkip, queueOpen, next, prev],
+  );
+
   return (
-    <View style={[framed ? { position: 'absolute', left: (winW - W) / 2, top: (winH - H) / 2, width: W, height: H, borderRadius: 28 } : StyleSheet.absoluteFill, { overflow: 'hidden' }]} onStartShouldSetResponder={() => false}>
+    <View
+      {...panResponder.panHandlers}
+      style={[framed ? { position: 'absolute', left: (winW - W) / 2, top: (winH - H) / 2, width: W, height: H, borderRadius: 28 } : StyleSheet.absoluteFill, { overflow: 'hidden' }]}
+      onStartShouldSetResponder={() => false}
+    >
       {/* L1+L2 */}
       <Background uri={current.artwork} bright={bright} />
       {/* L3 — clean artwork, 3:4, gradient-masked fog */}

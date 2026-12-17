@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, TextInput, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
@@ -17,6 +17,7 @@ import {
   type JamTrack,
 } from '../src/api/jamClient';
 import { usePlayer } from '../src/store/player';
+import { useLibrary } from '../src/store/library';
 import { useUi } from '../src/store/ui';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import type { Song } from '../src/api/saavn';
@@ -76,6 +77,7 @@ export default function Jam() {
   }, []);
 
   const playSong = usePlayer((s) => s.playSong);
+  const playlists = useLibrary((s) => s.playlists);
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
   const position = usePlayer((s) => s.position);
@@ -109,8 +111,15 @@ export default function Jam() {
         case 'sync_playback': {
           const pb = msg.payload as JamPlayback & { action?: string };
           setPlayback(pb);
+          if (pb.queue) roomQueueRef.current = pb.queue;
           const track = pb.current_track;
           if (track) resolveAndPlay(track, 'Jam');
+          break;
+        }
+        case 'queue_updated': {
+          const { queue } = msg.payload as { queue: JamTrack[] };
+          roomQueueRef.current = queue ?? [];
+          setPlayback((prev) => (prev ? { ...prev, queue: queue ?? [] } : prev));
           break;
         }
         case 'participant_joined': {
@@ -181,6 +190,15 @@ export default function Jam() {
     setPlayback(null);
   }, [socketRef]);
 
+  // Keepalive ping every 20s so Supabase Edge Function WebSocket doesn't idle-timeout.
+  useEffect(() => {
+    if (phase !== 'room') return;
+    const t = setInterval(() => {
+      send('ping', Date.now());
+    }, 20_000);
+    return () => clearInterval(t);
+  }, [phase, send]);
+
   // Host heartbeat: keep the room informed of the local position.
   useEffect(() => {
     if (phase !== 'room' || !state?.is_host || !playing) return;
@@ -229,20 +247,24 @@ export default function Jam() {
   const publishQueue = useCallback(
     (tracks: JamTrack[]) => {
       if (!amHost) return;
-      send('queue_update', { tracks: tracks.slice(0, 5) });
+      const nextTracks = tracks.slice(0, 50);
+      setPlayback((prev) => (prev ? { ...prev, queue: nextTracks } : prev));
+      send('queue_update', { tracks: nextTracks });
     },
     [amHost, send],
   );
 
+  const toJamTrack = (song: Song): JamTrack => ({
+    id: song.id,
+    title: song.title,
+    artist: song.artist,
+    duration_ms: Math.round((song.duration || 0) * 1000),
+    artwork: song.artwork ?? null,
+    stream_url: song.streamUrl ?? null,
+  });
+
   const addToQueue = (song: Song) => {
-    const track: JamTrack = {
-      id: song.id,
-      title: song.title,
-      artist: song.artist,
-      duration_ms: Math.round((song.duration || 0) * 1000),
-      artwork: song.artwork ?? null,
-      stream_url: song.streamUrl ?? null,
-    };
+    const track = toJamTrack(song);
     if (amHost) {
       roomQueueRef.current = [...roomQueueRef.current, track];
       publishQueue(roomQueueRef.current);
@@ -250,6 +272,22 @@ export default function Jam() {
     } else {
       send('suggest_track', { track });
       useUi.getState().showToast('Suggested to the host');
+    }
+  };
+
+  const addPlaylistToQueue = (songs: Song[], playlistName: string) => {
+    if (!songs.length) {
+      useUi.getState().showToast(`"${playlistName}" is empty`);
+      return;
+    }
+    const tracks = songs.map(toJamTrack);
+    if (amHost) {
+      roomQueueRef.current = [...roomQueueRef.current, ...tracks];
+      publishQueue(roomQueueRef.current);
+      useUi.getState().showToast(`Shared "${playlistName}" (${tracks.length} songs)`);
+    } else {
+      tracks.forEach((track) => send('suggest_track', { track }));
+      useUi.getState().showToast(`Suggested "${playlistName}" to the host`);
     }
   };
 
@@ -443,6 +481,30 @@ export default function Jam() {
 
               {/* Shared queue */}
               <Text style={{ fontFamily: FONT_SEMI, fontSize: 14, color: UI.text, marginTop: 18, marginBottom: 8 }}>Shared queue</Text>
+              {playlists.length > 0 && (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8, paddingBottom: 10 }}
+                >
+                  {playlists.map((pl) => (
+                    <Pressable
+                      key={pl.id}
+                      testID={`jam-share-playlist-${pl.id}`}
+                      onPress={() => addPlaylistToQueue(pl.songs, pl.name)}
+                      style={({ pressed }) => [
+                        s.secondaryPill,
+                        { paddingHorizontal: 12, paddingVertical: 7 },
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.text }}>
+                        + {pl.name} ({pl.songs.length})
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              )}
               <TextInput
                 testID="jam-queue-search"
                 value={queueQuery}
@@ -452,6 +514,29 @@ export default function Jam() {
                 style={[s.input, { marginBottom: 8 }]}
               />
               {queueSearching && <ActivityIndicator color="#FFFFFF" style={{ marginVertical: 10 }} />}
+              {!queueQuery.trim() && (playback?.queue?.length ?? 0) > 0 && (
+                <View style={{ gap: 6, marginTop: 4 }}>
+                  {playback!.queue.map((t, idx) => (
+                    <View key={`${t.id}-${idx}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+                      <View style={{ width: 40, height: 40, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
+                        {t.artwork ? <ExpoImage source={{ uri: t.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5, color: UI.text }}>{t.title}</Text>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.muted }}>{t.artist}</Text>
+                      </View>
+                      {amHost && (
+                        <Pressable
+                          onPress={() => send('playback_action', { action: 'change_track', track: t })}
+                          style={({ pressed }) => [s.secondaryPill, { paddingHorizontal: 12, paddingVertical: 6 }, pressed && { opacity: 0.75 }]}
+                        >
+                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 12, color: UI.text }}>Play</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  ))}
+                </View>
+              )}
             </View>
           }
           renderItem={({ item }) => (

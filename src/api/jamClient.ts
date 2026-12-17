@@ -8,7 +8,7 @@
  * without code changes. No LastWave code is copied.
  */
 
-export const DEFAULT_JAM_URL = 'wss://jam.clashprojects.qd.je/ws';
+export const DEFAULT_JAM_URL = 'wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam';
 
 export interface JamTrack {
   id: string;

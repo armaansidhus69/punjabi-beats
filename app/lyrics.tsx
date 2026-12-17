@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -196,7 +196,23 @@ export default function Lyrics() {
           >
             {lines.map((l, i) => {
               const isActive = i === activeIdx;
-              const isPast = i < activeIdx;
+              const dist = activeIdx >= 0 ? Math.abs(i - activeIdx) : 0;
+              const blurPx = dist === 0 ? 0 : Math.min(3.5, dist * 0.85);
+              const lineOpacity = isActive ? 1 : dist === 1 ? 0.58 : dist === 2 ? 0.38 : 0.24;
+              const nextT = lines[i + 1]?.t ?? (duration > 0 ? duration : l.t + 4);
+              const curT = position + offsetMs / 1000;
+              const lineSpan = Math.max(0.4, nextT - l.t);
+              const progress = isActive ? Math.max(0, Math.min(1, (curT - l.t) / lineSpan)) : 0;
+              const words = (l.text || '•••').split(' ');
+              const litWords = isActive ? Math.max(1, Math.ceil(progress * words.length)) : 0;
+              const webStyle =
+                Platform.OS === 'web'
+                  ? ({
+                      filter: blurPx > 0 ? `blur(${blurPx}px)` : 'none',
+                      transition: 'filter 0.35s ease, opacity 0.35s ease, transform 0.35s ease',
+                    } as Record<string, string>)
+                  : undefined;
+
               return (
                 <Pressable
                   key={i}
@@ -206,23 +222,47 @@ export default function Lyrics() {
                   style={({ pressed }) => [
                     {
                       paddingHorizontal: 12 * k,
-                      paddingVertical: 8 * k,
-                      borderRadius: 12 * k,
+                      paddingVertical: 11 * k,
+                      opacity: pressed ? 0.75 : lineOpacity,
+                      transform: [{ scale: isActive ? 1.02 : 0.97 }],
                     },
-                    isActive && s.activeLineBox,
-                    pressed && { opacity: 0.75 },
+                    webStyle,
                   ]}
                 >
-                  <Text
-                    style={{
-                      fontFamily: isActive ? FONT_BOLD : FONT_SEMI,
-                      fontSize: isActive ? Math.round(textSize * 1.28) : textSize,
-                      lineHeight: isActive ? Math.round(lineSpacing * 1.18) : lineSpacing,
-                      color: isActive ? '#FFFFFF' : isPast ? 'rgba(255,255,255,0.36)' : 'rgba(255,255,255,0.62)',
-                    }}
-                  >
-                    {l.text || '•••'}
-                  </Text>
+                  {isActive ? (
+                    <Text
+                      style={{
+                        fontFamily: FONT_BOLD,
+                        fontSize: Math.round(textSize * 1.32),
+                        lineHeight: Math.round(lineSpacing * 1.24),
+                        textShadowColor: 'rgba(255,255,255,0.35)',
+                        textShadowOffset: { width: 0, height: 0 },
+                        textShadowRadius: 12,
+                      }}
+                    >
+                      {words.map((w, wi) => (
+                        <Text
+                          key={wi}
+                          style={{
+                            color: wi < litWords ? '#FFFFFF' : 'rgba(255,255,255,0.42)',
+                          }}
+                        >
+                          {wi < words.length - 1 ? `${w} ` : w}
+                        </Text>
+                      ))}
+                    </Text>
+                  ) : (
+                    <Text
+                      style={{
+                        fontFamily: FONT_BOLD,
+                        fontSize: Math.round(textSize * 1.06),
+                        lineHeight: Math.round(lineSpacing * 1.08),
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      {l.text || '•••'}
+                    </Text>
+                  )}
                 </Pressable>
               );
             })}

@@ -7,7 +7,7 @@ import { checkInnerTubeHealth } from '../src/api/innertubex';
 import { useAppUpdate } from '../src/store/appUpdate';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
-import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING } from '../src/store/ui';
+import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type ThemeMode } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
@@ -30,6 +30,10 @@ export default function Settings() {
   const recentCount = useLibrary((s) => s.recent.length);
   const haptics = useUi((s) => s.haptics);
   const setHaptics = useUi((s) => s.setHaptics);
+  const swipeToSkip = useUi((s) => s.swipeToSkip);
+  const setSwipeToSkip = useUi((s) => s.setSwipeToSkip);
+  const themeMode = useUi((s) => s.themeMode);
+  const setThemeMode = useUi((s) => s.setThemeMode);
   const lyricsTextSize = useUi((s) => s.lyricsTextSize);
   const setLyricsTextSize = useUi((s) => s.setLyricsTextSize);
   const lyricsLineSpacing = useUi((s) => s.lyricsLineSpacing);
@@ -79,6 +83,68 @@ export default function Settings() {
       <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', marginTop: 4 * k, marginBottom: 22 * k }}>
         Playback and appearance preferences
       </Text>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Appearance</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k, paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+        <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginBottom: 10 * k }}>Theme</Text>
+        <View style={{ flexDirection: 'row', gap: 8 * k }}>
+          {(['default', 'light', 'dark'] as ThemeMode[]).map((mode) => {
+            const active = themeMode === mode;
+            return (
+              <Pressable
+                key={mode}
+                testID={`settings-theme-${mode}`}
+                onPress={() => setThemeMode(mode)}
+                style={[
+                  {
+                    flex: 1,
+                    paddingVertical: 9 * k,
+                    borderRadius: 999,
+                    alignItems: 'center',
+                    backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONT_SEMI,
+                    fontSize: 13 * k,
+                    color: active ? '#111111' : '#FFFFFF',
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {mode}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Account</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <Pressable
+          testID="settings-login-entry"
+          accessibilityRole="button"
+          accessibilityLabel="Sign in with Google"
+          onPress={() => router.push('/login')}
+          style={({ pressed }) => [
+            s.row,
+            { paddingHorizontal: 16 * k, paddingVertical: 14 * k },
+            pressed && { opacity: 0.75 },
+          ]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Sign in with Google</Text>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Connect your Google account via Supabase
+            </Text>
+          </View>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path d="M9 18l6-6-6-6" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
+      </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Listen Together</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }, focusedRow === 'jam' && s.cardFocused]}>
@@ -148,6 +214,24 @@ export default function Settings() {
             style={[s.switch, haptics && s.switchOn]}
           >
             <View style={[s.switchThumb, haptics && s.switchThumbOn]} />
+          </Pressable>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Swipe to skip</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Swipe left or right on the player to skip to next or previous song
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-swipe-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: swipeToSkip }}
+            onPress={() => setSwipeToSkip(!swipeToSkip)}
+            style={[s.switch, swipeToSkip && s.switchOn]}
+          >
+            <View style={[s.switchThumb, swipeToSkip && s.switchThumbOn]} />
           </Pressable>
         </View>
       </View>

@@ -382,7 +382,14 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   toggle: () => {
-    if (!player) return;
+    if (!player) {
+      const cur = get().current;
+      if (cur) {
+        set({ playing: true, error: null });
+        startPlaybackWithFallback(cur);
+      }
+      return;
+    }
     if (sleepFadeInterval) {
       clearInterval(sleepFadeInterval);
       sleepFadeInterval = null;
