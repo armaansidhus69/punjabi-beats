@@ -68,10 +68,13 @@ jobs:
           mv "${APK%.apk}-signed.apk" "$APK"
           rm -f /tmp/release.jks
 
+      - name: Rename APK to PunjabiBeats.apk
+        run: mv android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/release/PunjabiBeats.apk
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.4.${{ github.run_number }}
           name: Punjabi Beats v1.4.${{ github.run_number }}
-          files: android/app/build/outputs/apk/release/app-release.apk
+          files: android/app/build/outputs/apk/release/PunjabiBeats.apk
           make_latest: true
