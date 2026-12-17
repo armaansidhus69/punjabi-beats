@@ -137,6 +137,7 @@ jobs:
         with:
           tag_name: v1.4.${{ github.run_number }}
           name: Punjabi Beats v1.4.${{ github.run_number }}
+          generate_release_notes: true
           files: |
             release-assets/android-apk/PunjabiBeats.apk
             release-assets/windows-exe/PunjabiBeats-Setup-1.0.0.exe
