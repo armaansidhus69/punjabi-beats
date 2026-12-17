@@ -37,10 +37,12 @@ export default function LoginScreen() {
         ? Linking.createURL('auth/callback')
         : isElectronLocal
           ? `${window.location.origin}/auth/callback`
-          : undefined;
+          : typeof window !== 'undefined'
+            ? `${window.location.origin}${window.location.pathname}`
+            : undefined;
     const { data, error: authError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: redirectTo ? { redirectTo, skipBrowserRedirect: true } : undefined,
+      options: redirectTo ? { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' || isElectronLocal } : undefined,
     });
     if (authError) {
       setError(authError.message);

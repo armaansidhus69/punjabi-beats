@@ -83,7 +83,7 @@ export default function Layout() {
     const initAuth = async () => {
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash.includes('access_token=')) {
         await applyTokensFromUrl(window.location.href);
-        window.history.replaceState(null, '', '/');
+        window.history.replaceState(null, '', window.location.pathname);
       } else if (Platform.OS !== 'web') {
         await applyTokensFromUrl(await Linking.getInitialURL());
       }
