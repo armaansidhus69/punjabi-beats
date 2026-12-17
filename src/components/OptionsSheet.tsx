@@ -201,6 +201,7 @@ export function OptionsSheet({
   const [showInfo, setShowInfo] = useState(false);
   const [showSleep, setShowSleep] = useState(false);
   const [showOffset, setShowOffset] = useState(false);
+  const [showPlaylists, setShowPlaylists] = useState(false);
 
   const fade = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
@@ -211,6 +212,7 @@ export function OptionsSheet({
     setShowInfo(false);
     setShowSleep(false);
     setShowOffset(false);
+    setShowPlaylists(false);
     dragY.setValue(0);
     const cfg = getEntranceConfig(reducedMotion);
     if (cfg.durationMs === 0) {
@@ -400,6 +402,13 @@ export function OptionsSheet({
     { id: 'radio', icon: 'radio', label: 'Start radio', action: handleStartRadio },
     { id: 'next', icon: 'next', label: 'Play next', action: handlePlayNext },
     { id: 'queue', icon: 'queue', label: 'Add to queue', action: handleAddToQueue },
+    {
+      id: 'playlist',
+      icon: 'playlist',
+      label: 'Add to playlist',
+      sub: playlists.length ? `${playlists.length} playlist${playlists.length === 1 ? '' : 's'}` : 'Create one in Library',
+      action: () => setShowPlaylists((v) => !v),
+    },
   ];
 
   const groupMeta: RowItem[] = [
@@ -566,6 +575,52 @@ export function OptionsSheet({
           bounces
         >
           {groupPlayback.map(renderRow)}
+          {showPlaylists && (
+            <View
+              testID="options-playlist-picker"
+              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 10 * k, borderRadius: 14 * k, gap: 6 * k }]}
+            >
+              {playlists.length === 0 ? (
+                <Text style={[s.infoLine, { fontSize: 12 * k }]}>
+                  No playlists yet. Create one in Library first.
+                </Text>
+              ) : (
+                playlists.map((pl) => {
+                  const alreadyIn = pl.songs.some((x) => x.id === song.id);
+                  return (
+                    <Pressable
+                      key={pl.id}
+                      testID={`options-add-to-${pl.id}`}
+                      onPress={() => {
+                        addToPlaylist(pl.id, song);
+                        showToast(alreadyIn ? `Already in ${pl.name}` : `Added to ${pl.name}`);
+                        onClose();
+                      }}
+                      style={({ pressed }) => [
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingHorizontal: 10 * k,
+                          paddingVertical: 8 * k,
+                          borderRadius: 10 * k,
+                          backgroundColor: 'rgba(255,255,255,0.08)',
+                        },
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text numberOfLines={1} style={[s.infoLine, { fontSize: 13 * k, flex: 1 }]}>
+                        {pl.name}
+                      </Text>
+                      <Text style={{ fontSize: 11 * k, color: 'rgba(255,255,255,0.6)', fontFamily: FONT_MED }}>
+                        {alreadyIn ? 'Added' : `+ ${pl.songs.length}`}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+              )}
+            </View>
+          )}
           {renderDivider('div-meta')}
           {groupMeta.map(renderRow)}
           {showInfo && (
