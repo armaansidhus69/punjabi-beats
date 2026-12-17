@@ -1,7 +1,7 @@
 import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
@@ -21,12 +21,32 @@ import type { User } from '@supabase/supabase-js';
 import { supabase } from '../src/api/supabase';
 import LoginScreen from './login';
 
+function WebOnlyNotice() {
+  const [dismissed, setDismissed] = useState(false);
+  const isHostedWeb =
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    window.location.hostname.endsWith('github.io');
+  if (!isHostedWeb || dismissed) return null;
+  return (
+    <View style={s.webNotice}>
+      <Text style={s.webNoticeText}>
+        Web preview: Spotify playlist import, offline downloads, and media keys work only in the desktop or Android app.
+      </Text>
+      <Pressable onPress={() => setDismissed(true)} hitSlop={8}>
+        <Text style={s.webNoticeClose}>✕</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function Chrome({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const showChrome = pathname !== '/lyrics';
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: G.bg }]}>
+      <WebOnlyNotice />
       <View style={s.screen}>{children}</View>
       {showChrome && <BackgroundImportBar />}
       <MiniPlayer aboveDock={showChrome} />
@@ -189,4 +209,17 @@ export default function Layout() {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   screen: { flex: 1 },
+  webNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.12)',
+  },
+  webNoticeText: { flex: 1, color: '#e4e4e7', fontSize: 12 },
+  webNoticeClose: { color: '#a1a1aa', fontSize: 14, fontWeight: '700' },
 });
