@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { BlurView } from 'expo-blur';
+import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { type Song } from '../api/saavn';
@@ -129,10 +130,22 @@ interface RowItem {
 }
 
 function shareUrlForSong(song: Song): string {
-  if (/^[a-zA-Z0-9_-]{11}$/.test(song.id)) {
-    return `https://music.youtube.com/watch?v=${song.id}`;
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const qs = new URLSearchParams({
+      songId: song.id,
+      title: song.title,
+      artist: song.artist || '',
+    }).toString();
+    return `${base}?${qs}`;
   }
-  return song.streamUrl || '';
+  return Linking.createURL('song', {
+    queryParams: {
+      id: song.id,
+      title: song.title,
+      artist: song.artist || '',
+    },
+  });
 }
 
 function streamHost(url: string): string {

@@ -17,6 +17,7 @@ import { ToastHost } from '../src/components/ToastHost';
 import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
+import { searchSongsWithFallback } from '../src/api/engineFallback';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../src/api/supabase';
 import LoginScreen from './login';
@@ -80,12 +81,57 @@ export default function Layout() {
         await supabase.auth.setSession({ access_token, refresh_token });
       }
     };
+    const handleSongDeepLink = async (url: string | null) => {
+      if (!url) return;
+      try {
+        const parsed = Linking.parse(url);
+        const qp = parsed.queryParams ?? {};
+        const isSongPath =
+          parsed.path === 'song' ||
+          parsed.hostname === 'song' ||
+          typeof qp.songId === 'string';
+        if (!isSongPath) return;
+
+        const id = String(qp.songId ?? qp.id ?? '');
+        const title = String(qp.title ?? '');
+        const artist = String(qp.artist ?? '');
+        if (!id && !title) return;
+
+        const query = `${title} ${artist}`.trim();
+        let resolved = null;
+        if (query) {
+          try {
+            const results = await searchSongsWithFallback(query);
+            resolved = results.find((s) => s.id === id) ?? results[0] ?? null;
+          } catch {
+            // fallback below
+          }
+        }
+        const songToPlay = resolved ?? {
+          id: id || `shared_${Date.now()}`,
+          title: title || 'Shared Song',
+          artist: artist || 'Punjabi Beats',
+          album: 'Shared',
+          duration: 0,
+          artwork: '',
+          streamUrl: '',
+        };
+        usePlayer.getState().playSong(songToPlay);
+      } catch {
+        // ignore malformed URLs
+      }
+    };
     const initAuth = async () => {
-      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hash.includes('access_token=')) {
-        await applyTokensFromUrl(window.location.href);
-        window.history.replaceState(null, '', window.location.pathname);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        if (window.location.hash.includes('access_token=')) {
+          await applyTokensFromUrl(window.location.href);
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+        await handleSongDeepLink(window.location.href);
       } else if (Platform.OS !== 'web') {
-        await applyTokensFromUrl(await Linking.getInitialURL());
+        const initialUrl = await Linking.getInitialURL();
+        await applyTokensFromUrl(initialUrl);
+        await handleSongDeepLink(initialUrl);
       }
       const { data } = await supabase.auth.getUser();
       setUser(data.user ?? null);
@@ -93,7 +139,10 @@ export default function Layout() {
     };
     initAuth();
     const linkSub = Platform.OS !== 'web'
-      ? Linking.addEventListener('url', ({ url }) => { applyTokensFromUrl(url); })
+      ? Linking.addEventListener('url', ({ url }) => {
+          applyTokensFromUrl(url);
+          handleSongDeepLink(url);
+        })
       : null;
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
