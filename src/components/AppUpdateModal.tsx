@@ -186,6 +186,13 @@ export function AppUpdateModal() {
   const [focusedBtn, setFocusedBtn] = useState<ActionKey | null>(null);
 
   useEffect(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hostname !== '127.0.0.1') return;
+    if (checkedRef.current) return;
+    checkedRef.current = true;
+    void checkForUpdates(false);
+  }, [checkForUpdates]);
+
+  useEffect(() => {
     setFocusedBtn(null);
   }, [phase.kind]);
 
