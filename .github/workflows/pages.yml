@@ -43,11 +43,14 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.experiments = { ...(cfg.expo.experiments || {}), baseUrl: '/punjabi-beats' };
+            cfg.expo.experiments = { ...(cfg.expo.experiments || {}), baseUrl: '/punjabi-beats/app' };
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2));
           "
-          npx expo export --platform web
-          cp dist/index.html dist/404.html
+          npx expo export --platform web --output-dir dist_app
+          mkdir -p dist/app
+          cp -r dist_app/* dist/app/
+          cp dist/app/index.html dist/app/404.html
+          cp docs/index.html dist/index.html
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
