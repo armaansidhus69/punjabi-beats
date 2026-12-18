@@ -17,7 +17,7 @@ export function ProgressBar({
   onSeek: (sec: number) => void;
   scale: number;
 }) {
-  const pct = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+  const pct = duration > 0 ? Math.max(0, Math.min(100, (position / duration) * 100)) : 0;
   const h = 7 * scale;
   return (
     <View style={{ height: 30 * scale, justifyContent: 'center' }}>
@@ -27,7 +27,7 @@ export function ProgressBar({
         <View style={{ position: 'absolute', left: `${pct}%`, top: 0, width: h, height: h, borderRadius: h / 2, backgroundColor: '#fff', borderWidth: 1, borderColor: 'rgba(0,0,0,0.35)', marginLeft: -h / 2 }} />
         <View style={[StyleSheet.absoluteFill, { flexDirection: 'row' }]}>
           {Array.from({ length: 24 }, (_, i) => (
-            <Pressable key={i} testID={`glass-seek-${i}`} style={{ flex: 1 }} onPress={() => onSeek((duration * (i + 0.5)) / 24)} />
+            <Pressable key={i} testID={`glass-seek-${i}`} style={{ flex: 1 }} onPress={() => { if (duration > 0) onSeek((duration * (i + 0.5)) / 24); }} />
           ))}
         </View>
       </View>

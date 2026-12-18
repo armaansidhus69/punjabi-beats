@@ -224,6 +224,18 @@ function ensureAudioMode(): Promise<void> {
   return audioModePromise;
 }
 
+function resolveSeekPosition(rawPos: number, fallbackPos: number): number {
+  let pos = Number.isFinite(rawPos) && rawPos >= 0 ? rawPos : fallbackPos;
+  if (lastSeekTarget) {
+    if (Date.now() < lastSeekTarget.untilMs && Math.abs(pos - lastSeekTarget.position) > 0.75) {
+      pos = fallbackPos;
+    } else {
+      lastSeekTarget = null;
+    }
+  }
+  return pos;
+}
+
 async function reconnectAudioService(): Promise<void> {
   if (reconnectingAudio) return;
   reconnectingAudio = true;
@@ -280,14 +292,7 @@ function ensurePlaylist(): AudioPlaylist {
         ? statusDuration
         : (st.current.duration > 0 ? st.current.duration : st.duration);
       const statusPosition = Number(s.currentTime);
-      let position = Number.isFinite(statusPosition) ? statusPosition : st.position;
-      if (lastSeekTarget) {
-        if (Date.now() < lastSeekTarget.untilMs && Math.abs(position - lastSeekTarget.position) > 0.75) {
-          position = st.position;
-        } else {
-          lastSeekTarget = null;
-        }
-      }
+      const position = resolveSeekPosition(statusPosition, st.position);
       usePlayer.setState({
         position,
         duration,
@@ -343,14 +348,7 @@ function ensurePlaylist(): AudioPlaylist {
         const duration = pollDuration > 0
           ? pollDuration
           : (st.current.duration > 0 ? st.current.duration : st.duration);
-        let nextPos = Number.isFinite(pollPosition) ? pollPosition : st.position;
-        if (lastSeekTarget) {
-          if (Date.now() < lastSeekTarget.untilMs && Math.abs(nextPos - lastSeekTarget.position) > 0.75) {
-            nextPos = st.position;
-          } else {
-            lastSeekTarget = null;
-          }
-        }
+        const nextPos = resolveSeekPosition(pollPosition, st.position);
         usePlayer.setState({
           position: nextPos,
           duration,
@@ -568,7 +566,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     const { queue, index, repeat } = get();
     if (repeat === 'one') {
-      player?.seekTo(0);
+      lastSeekTarget = null;
+      try { player?.seekTo(0); } catch {}
       player?.play();
       set({ position: 0, playing: true });
       return;
@@ -736,10 +735,45 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   seek: (seconds) => {
-    if (!player) return;
-    lastSeekTarget = { position: seconds, untilMs: Date.now() + 650 };
-    try { player.seekTo(seconds); } catch {}
-    set({ position: seconds });
+    if (!player || !Number.isFinite(seconds)) return;
+    const st = get();
+    const nativeDuration = Number(player.duration);
+    const mediaDuration = nativeDuration > 0
+      ? nativeDuration
+      : (st.duration > 0 ? st.duration : (st.current?.duration ?? 0));
+    const target = mediaDuration > 0
+      ? Math.max(0, Math.min(seconds, mediaDuration))
+      : Math.max(0, seconds);
+
+    lastSeekTarget = { position: target, untilMs: Date.now() + 650 };
+    set({ position: target });
+
+    const syncActualPosition = () => {
+      if (!player) return;
+      const actual = Number(player.currentTime);
+      if (Number.isFinite(actual) && actual >= 0 && Math.abs(actual - target) <= 0.75) {
+        lastSeekTarget = null;
+        set({ position: actual });
+      }
+    };
+
+    try {
+      Promise.resolve(player.seekTo(target))
+        .then(syncActualPosition)
+        .catch(() => {
+          lastSeekTarget = null;
+          const actual = Number(player?.currentTime);
+          if (Number.isFinite(actual) && actual >= 0) {
+            set({ position: actual });
+          }
+        });
+    } catch {
+      lastSeekTarget = null;
+      const actual = Number(player?.currentTime);
+      if (Number.isFinite(actual) && actual >= 0) {
+        set({ position: actual });
+      }
+    }
   },
 
   setExpanded: (v) => set({ expanded: v }),
