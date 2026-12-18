@@ -48,6 +48,7 @@ punjabi-beats-react/
 ├── electron/main.js             # Electron desktop entry point
 ├── supabase/functions/jam/      # Deno WebSocket Edge Function for Jam rooms
 ├── android/                     # Generated native Android Gradle project (do not hand-edit app logic here)
+├── plugins/                     # Expo config plugins (withStopAudioWithTask.js)
 ├── docs/                        # GitHub Pages site
 ├── e2e/                         # Playwright E2E tests
 └── .github/workflows/           # CI/CD: android-release.yml, pages.yml

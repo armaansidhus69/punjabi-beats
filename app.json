@@ -58,6 +58,7 @@
           "enableBackgroundPlayback": true
         }
       ],
+      "./plugins/withStopAudioWithTask",
       [
         "expo-build-properties",
         {
