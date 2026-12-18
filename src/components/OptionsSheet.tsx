@@ -20,6 +20,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { type Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
 import { useLibrary } from '../store/library';
+import { useDownloads } from '../store/downloads';
 import { useUi } from '../store/ui';
 import { formatOffsetMs, useLyricsOffsets } from '../store/lyricsCache';
 import { useSleepCountdown } from './SleepTimerBadge';
@@ -40,7 +41,8 @@ type IconName =
   | 'sleep'
   | 'offset'
   | 'log'
-  | 'playlist';
+  | 'playlist'
+  | 'download';
 
 /** Outline icons, 24-unit viewBox, matching the monochrome frosted-glass sheet. */
 function RowIcon({ name, size, color, filled }: { name: IconName; size: number; color: string; filled?: boolean }) {
@@ -117,6 +119,12 @@ function RowIcon({ name, size, color, filled }: { name: IconName; size: number; 
           <Circle {...common} cx="16.5" cy="16" r="2.5" />
         </>
       )}
+      {name === 'download' && (
+        <>
+          <Circle {...common} cx="12" cy="12" r="9" />
+          <Path {...common} d="M12 8v7M9 12.5l3 3 3-3" />
+        </>
+      )}
     </Svg>
   );
 }
@@ -188,6 +196,10 @@ export function OptionsSheet({
   const setExpanded = usePlayer((s) => s.setExpanded);
   const playlists = useLibrary((s) => s.playlists);
   const addToPlaylist = useLibrary((s) => s.addToPlaylist);
+  const isDownloaded = useDownloads((s) => (song ? Boolean(s.songs[song.id]) : false));
+  const isDownloading = useDownloads((s) => (song ? Boolean(s.downloadingIds[song.id]) : false));
+  const downloadSong = useDownloads((s) => s.downloadSong);
+  const removeDownload = useDownloads((s) => s.removeDownload);
   const showToast = useUi((s) => s.showToast);
   const setSleepTimerMinutes = usePlayer((s) => s.setSleepTimerMinutes);
   const setSleepTimerEndOfTrack = usePlayer((s) => s.setSleepTimerEndOfTrack);
@@ -408,6 +420,24 @@ export function OptionsSheet({
       label: 'Add to playlist',
       sub: playlists.length ? `${playlists.length} playlist${playlists.length === 1 ? '' : 's'}` : 'Create one in Library',
       action: () => setShowPlaylists((v) => !v),
+    },
+    {
+      id: 'download',
+      icon: 'download',
+      label: isDownloading ? 'Downloading…' : isDownloaded ? 'Downloaded' : 'Download',
+      sub: isDownloading
+        ? 'Saving for offline play'
+        : isDownloaded
+          ? 'Saved offline · Tap to remove'
+          : 'Save for offline play',
+      action: () => {
+        if (isDownloading) return;
+        if (isDownloaded) {
+          void removeDownload(song.id);
+        } else {
+          void downloadSong(song);
+        }
+      },
     },
   ];
 

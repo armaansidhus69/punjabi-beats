@@ -42,6 +42,14 @@ export default function Library() {
   const setPlaylistSortMode = useLibrary((s) => s.setPlaylistSortMode);
   const playSong = usePlayer((s) => s.playSong);
   const dlJob = useDownloads((st) => st.job);
+  const downloadedMap = useDownloads((st) => st.songs);
+  const downloadedSongs = useMemo(
+    () =>
+      Object.values(downloadedMap)
+        .sort((a, b) => b.downloadedAt - a.downloadedAt)
+        .map((d) => d.song),
+    [downloadedMap],
+  );
   const k = useScale();
   const { width } = useWindowDimensions();
   const bottomPad = useBottomInsetPadding();
@@ -884,13 +892,22 @@ export default function Library() {
           <SongListRow song={item} queue={likes} from="Library" onOptions={setSelectedSong} />
         )}
         ListFooterComponent={
-          recent.length > 0 ? (
-            <View style={{ marginTop: 26 * k }}>
-              <Section title={`Recently played (${recent.length})`} k={k}>
-                {recent.slice(0, 20).map((song) => (
-                  <SongListRow key={song.id} song={song} queue={recent} from="Library" onOptions={setSelectedSong} />
-                ))}
-              </Section>
+          downloadedSongs.length > 0 || recent.length > 0 ? (
+            <View style={{ marginTop: 26 * k, gap: 26 * k }}>
+              {downloadedSongs.length > 0 && (
+                <Section title={`Downloaded Songs (${downloadedSongs.length})`} k={k}>
+                  {downloadedSongs.map((song) => (
+                    <SongListRow key={`dl-${song.id}`} song={song} queue={downloadedSongs} from="Downloads" onOptions={setSelectedSong} />
+                  ))}
+                </Section>
+              )}
+              {recent.length > 0 && (
+                <Section title={`Recently played (${recent.length})`} k={k}>
+                  {recent.slice(0, 20).map((song) => (
+                    <SongListRow key={song.id} song={song} queue={recent} from="Library" onOptions={setSelectedSong} />
+                  ))}
+                </Section>
+              )}
             </View>
           ) : undefined
         }

@@ -63,8 +63,9 @@ punjabi-beats-react/
 - **Background/lifecycle reconnect:** Reconnects/rehydrates the audio service when returning from background without blocking the main thread.
 - **Stream resolution:** JioSaavn primary (`src/api/saavn.ts`) with InnerTubeX (`src/api/innertubex.ts`), engine fallback (`src/api/engineFallback.ts`), and Audius fallback.
 
-### Library, Playlists & Imports (`src/store/library.ts`, `src/store/spotifyImport.ts`, `src/store/csvImport.ts`)
+### Library, Playlists, Downloads & Imports (`src/store/library.ts`, `src/store/downloads.ts`, `src/store/spotifyImport.ts`, `src/store/csvImport.ts`)
 - **Liked Songs:** `LIKED_PLAYLIST_ID` (`pl_liked_songs`) automatically syncs with liked tracks.
+- **Offline Downloads (`src/store/downloads.ts`):** Persists downloaded tracks (`pb-downloads-v1`) for single songs (via `OptionsSheet`) and playlists, shown in Library's **Downloaded Songs** section and resolved offline-first in `src/store/player.ts`.
 - **Spotify & Exportify CSV Import:**
   - `src/api/spotify.ts`, `src/api/csv.ts`, `src/api/spotifyMatcher.ts`, `src/api/resumableMatcher.ts`, `src/api/libraryDedupe.ts`.
   - Supports checkpointed/resumable matching and deduplication (`matched`, `needsReview`, `notFound`, `alreadyInLibrary`).

@@ -15,6 +15,7 @@ import { audiusFallback, type Song } from '../api/saavn';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { innerTubeFallbackStream } from '../api/innertubex';
 import { useLibrary } from './library';
+import { useDownloads } from './downloads';
 import { useUi } from './ui';
 import { nonBlockingStorage } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
@@ -374,6 +375,14 @@ function ensurePlaylist(): AudioPlaylist {
   return player;
 }
 
+function resolvePlayableUri(song: Song): string {
+  if (Platform.OS !== 'web') {
+    const localUri = useDownloads.getState().getLocalUri(song.id);
+    if (localUri) return localUri;
+  }
+  return song.streamUrl;
+}
+
 function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideUri?: string) {
   const p = ensurePlaylist();
   const half = Math.floor(MAX_PLAYLIST_WINDOW / 2);
@@ -388,7 +397,7 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
     let mappedActive = 0;
     for (let i = start; i < end; i++) {
       const s = queue[i];
-      const uri = i === activeIndex && overrideUri ? overrideUri : s.streamUrl;
+      const uri = i === activeIndex && overrideUri ? overrideUri : resolvePlayableUri(s);
       if (!uri) continue;
       if (i === activeIndex) mappedActive = added;
       p.add({ uri, name: s.title });
@@ -438,15 +447,16 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
 
 async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
   if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
+  const uri = resolvePlayableUri(song);
   if (Platform.OS !== 'web' || typeof document === 'undefined') {
-    load(song, song.streamUrl);
+    load(song, uri);
     return;
   }
 
   const probe = document.createElement('audio');
   const mp4AacSupported = probe.canPlayType('audio/mp4; codecs="mp4a.40.2"');
   if (mp4AacSupported) {
-    load(song, song.streamUrl);
+    load(song, uri);
     return;
   }
 
