@@ -8,4 +8,3 @@ export const FONT_BOLD = Platform.select({ ios: 'System', default: 'Inter_700Bol
 
 /** Base design screen: 393 × 873 dp. */
 export const BASE_H = 873;
-export const BASE_W = 393;
