@@ -133,9 +133,23 @@ export default function Layout() {
         await applyTokensFromUrl(initialUrl);
         await handleSongDeepLink(initialUrl);
       }
-      const { data } = await supabase.auth.getUser();
-      setUser(data.user ?? null);
-      setAuthChecked(true);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const cachedUser = sessionData.session?.user ?? null;
+        setUser(cachedUser);
+        setAuthChecked(true);
+        if (cachedUser) {
+          void supabase.auth.getUser().then(({ data, error }) => {
+            if (data.user) {
+              setUser(data.user);
+            } else if (error && (error.status === 401 || error.status === 403)) {
+              setUser(null);
+            }
+          }).catch(() => {});
+        }
+      } catch {
+        setAuthChecked(true);
+      }
     };
     initAuth();
     const linkSub = Platform.OS !== 'web'
