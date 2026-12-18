@@ -15,8 +15,7 @@
     },
     "android": {
       "permissions": [
-        "POST_NOTIFICATIONS",
-        "REQUEST_INSTALL_PACKAGES"
+        "POST_NOTIFICATIONS"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#050805",
@@ -63,7 +62,6 @@
         "expo-build-properties",
         {
           "android": {
-            "usesCleartextTraffic": true,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true
           }

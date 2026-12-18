@@ -167,190 +167,44 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
       return;
     }
 
-    if (Platform.OS !== 'android') {
-      const targetUrl =
-        info.downloadUrl || info.releaseUrl || FALLBACK_RELEASE_URL;
-      if (!isSafeHttpsUrl(targetUrl)) {
+    const targetUrl =
+      Platform.OS === 'android'
+        ? (info.apkUrl || info.releaseUrl || FALLBACK_RELEASE_URL)
+        : (info.downloadUrl || info.releaseUrl || FALLBACK_RELEASE_URL);
+    if (!isSafeHttpsUrl(targetUrl)) {
+      set({
+        phase: {
+          kind: 'error',
+          info,
+          message: 'Invalid update download URL.',
+        },
+      });
+      return;
+    }
+
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      }
+    } else {
+      try {
+        await Linking.openURL(targetUrl);
+      } catch (err) {
         set({
           phase: {
             kind: 'error',
             info,
-            message: 'Invalid update download URL.',
+            message:
+              err instanceof Error && err.message
+                ? err.message
+                : 'Could not open update download link.',
           },
         });
         return;
       }
-
-      if (Platform.OS === 'web') {
-        if (typeof window !== 'undefined' && typeof window.open === 'function') {
-          window.open(targetUrl, '_blank', 'noopener,noreferrer');
-        }
-      } else {
-        try {
-          await Linking.openURL(targetUrl);
-        } catch (err) {
-          set({
-            phase: {
-              kind: 'error',
-              info,
-              message:
-                err instanceof Error && err.message
-                  ? err.message
-                  : 'Could not open update download link.',
-            },
-          });
-          return;
-        }
-      }
-
-      set({ phase: { kind: 'hidden' } });
-      return;
     }
 
-    if (!isSafeHttpsUrl(info.apkUrl)) {
-      set({
-        phase: {
-          kind: 'error',
-          info,
-          message: 'Invalid APK download URL.',
-        },
-      });
-      return;
-    }
-
-    if (!FileSystem.cacheDirectory) {
-      set({
-        phase: {
-          kind: 'error',
-          info,
-          message: 'Storage cache directory is unavailable.',
-        },
-      });
-      return;
-    }
-
-    const runId = ++downloadRunId;
-    const prevDownload = activeDownload;
-    const prevUri = activeLocalUri;
-    activeDownload = null;
-    activeLocalUri = null;
-
-    const rawName = info.apkName || `punjabi-beats-${info.versionName}.apk`;
-    const safeName = rawName.replace(/[^A-Za-z0-9._-]/g, '_');
-    const localUri = `${FileSystem.cacheDirectory}${safeName}`;
-
-    set({
-      phase: {
-        kind: 'downloading',
-        info,
-        progress: 0,
-        downloadedBytes: 0,
-        totalBytes: info.sizeBytes,
-      },
-    });
-
-    if (prevDownload) {
-      await cancelResumable(prevDownload);
-    }
-    if (prevUri) {
-      await cleanupFile(prevUri);
-    }
-    if (runId !== downloadRunId) {
-      return;
-    }
-
-    activeLocalUri = localUri;
-    let resumable: FileSystem.DownloadResumable | null = null;
-
-    try {
-      const existing = await FileSystem.getInfoAsync(localUri);
-      if (runId !== downloadRunId) {
-        if (activeLocalUri !== localUri) {
-          await cleanupFile(localUri);
-        }
-        return;
-      }
-      if (existing.exists) {
-        await FileSystem.deleteAsync(localUri, { idempotent: true });
-      }
-      if (runId !== downloadRunId) {
-        if (activeLocalUri !== localUri) {
-          await cleanupFile(localUri);
-        }
-        return;
-      }
-
-      resumable = FileSystem.createDownloadResumable(
-        info.apkUrl,
-        localUri,
-        {},
-        (progressData) => {
-          if (runId !== downloadRunId) return;
-          const total =
-            progressData.totalBytesExpectedToWrite > 0
-              ? progressData.totalBytesExpectedToWrite
-              : info.sizeBytes;
-          const downloaded = progressData.totalBytesWritten;
-          const pct = total > 0 ? Math.min(1, Math.max(0, downloaded / total)) : 0;
-          set({
-            phase: {
-              kind: 'downloading',
-              info,
-              progress: pct,
-              downloadedBytes: downloaded,
-              totalBytes: total,
-            },
-          });
-        },
-      );
-
-      activeDownload = resumable;
-      const result = await resumable.downloadAsync();
-      if (activeDownload === resumable) {
-        activeDownload = null;
-      }
-
-      if (runId !== downloadRunId) {
-        if (activeLocalUri !== localUri) {
-          await cleanupFile(localUri);
-        }
-        return;
-      }
-
-      if (!result?.uri) {
-        throw new Error('Download did not return a file.');
-      }
-
-      const contentUri = await FileSystem.getContentUriAsync(result.uri);
-      if (runId !== downloadRunId) {
-        if (activeLocalUri !== localUri) {
-          await cleanupFile(localUri);
-        }
-        return;
-      }
-
-      set({ phase: { kind: 'ready', info, contentUri } });
-      await launchApkInstaller(contentUri);
-    } catch (err) {
-      if (resumable && activeDownload === resumable) {
-        activeDownload = null;
-      }
-      if (runId !== downloadRunId) {
-        if (activeLocalUri !== localUri) {
-          await cleanupFile(localUri);
-        }
-        return;
-      }
-      if (activeLocalUri === localUri) {
-        activeLocalUri = null;
-      }
-      await cleanupFile(localUri);
-      const msg =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Download failed. Please try again.';
-      set({ phase: { kind: 'error', info, message: msg } });
-    }
+    set({ phase: { kind: 'hidden' } });
   },
 
   cancelDownload: async () => {
