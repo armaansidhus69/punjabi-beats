@@ -86,6 +86,11 @@ let lastSeekTarget: { position: number; untilMs: number } | null = null;
 let prefetchingAutoDj = false;
 let audioModePromise: Promise<void> | null = null;
 let reconnectingAudio = false;
+let lastSkipAt = 0;
+let fetchingMoreForNext = false;
+let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+let playbackChain: Promise<void> = Promise.resolve();
+const SKIP_DEBOUNCE_MS = 220;
 const FALLBACK_RADIO_QUERIES = ['Punjabi hits', 'latest Punjabi', 'Punjabi trending', 'bhangra hits', 'romantic Punjabi'];
 let fallbackQueryIdx = 0;
 
@@ -407,25 +412,34 @@ function load(song: Song, url: string) {
     clearInterval(sleepFadeInterval);
     sleepFadeInterval = null;
   }
-  const st = usePlayer.getState();
-  const p = ensurePlaylist();
-  p.volume = st.volume;
-  p.loop = toPlaylistLoop(st.repeat);
-  syncQueueWindowToPlaylist(st.queue.length ? st.queue : [song], Math.max(0, st.index), url);
-  try { updateLockScreen(song); } catch {}
-  p.play();
+  try {
+    const st = usePlayer.getState();
+    const p = ensurePlaylist();
+    p.volume = st.volume;
+    p.loop = toPlaylistLoop(st.repeat);
+    syncQueueWindowToPlaylist(st.queue.length ? st.queue : [song], Math.max(0, st.index), url);
+    updateLockScreen(song);
+    p.play();
+  } catch {
+    usePlayer.setState({ playing: false, buffering: false });
+  }
 }
 
 async function resolveFallbackStream(song: Song): Promise<string | null> {
-  const { innerTubeEnabled, innerTubeUrl } = useUi.getState();
-  if (innerTubeEnabled && innerTubeUrl) {
-    const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl);
-    if (ytAlt) return ytAlt;
+  try {
+    const { innerTubeEnabled, innerTubeUrl } = useUi.getState();
+    if (innerTubeEnabled && innerTubeUrl) {
+      const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl);
+      if (ytAlt) return ytAlt;
+    }
+    return await audiusFallback(song);
+  } catch {
+    return null;
   }
-  return audiusFallback(song);
 }
 
-function loadForCurrentBrowser(song: Song, epoch: number) {
+async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
+  if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
   if (Platform.OS !== 'web' || typeof document === 'undefined') {
     load(song, song.streamUrl);
     return;
@@ -438,30 +452,51 @@ function loadForCurrentBrowser(song: Song, epoch: number) {
     return;
   }
 
-  resolveFallbackStream(song).then((alt) => {
+  try {
+    const alt = await resolveFallbackStream(song);
     if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
     if (alt) {
       load(song, alt);
     } else {
       usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable in this browser.' });
     }
-  });
+  } catch {
+    if (playbackEpoch === epoch) {
+      usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable in this browser.' });
+    }
+  }
 }
 
 function startPlaybackWithFallback(song: Song) {
   const epoch = ++playbackEpoch;
-  loadForCurrentBrowser(song, epoch);
+  if (fallbackTimer) {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+  }
+
+  playbackChain = playbackChain
+    .catch(() => {})
+    .then(() => loadForCurrentBrowser(song, epoch))
+    .catch(() => {});
 
   // Sanity-check the stream shortly after start; fall back to Audius / InnerTubeX on failure.
-  setTimeout(() => {
+  fallbackTimer = setTimeout(() => {
+    fallbackTimer = null;
     if (playbackEpoch !== epoch) return;
     const st = usePlayer.getState();
     if (st.current?.id === song.id && st.position < 0.3 && st.buffering) {
-      resolveFallbackStream(song).then((alt) => {
-        if (playbackEpoch === epoch && alt && usePlayer.getState().current?.id === song.id) {
-          load(song, alt);
-        }
-      });
+      playbackChain = playbackChain
+        .catch(() => {})
+        .then(async () => {
+          try {
+            const alt = await resolveFallbackStream(song);
+            if (playbackEpoch === epoch && alt && usePlayer.getState().current?.id === song.id) {
+              load(song, alt);
+            }
+          } catch {
+            // ignore fallback errors
+          }
+        });
     }
   }, 4000);
 }
@@ -545,6 +580,10 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   next: () => {
+    const now = Date.now();
+    if (now - lastSkipAt < SKIP_DEBOUNCE_MS) return;
+    lastSkipAt = now;
+
     const { queue, index, autoplay, repeat } = get();
     if (queue.length === 0) return;
     const nextIndex = index + 1;
@@ -567,6 +606,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       set({ playing: false });
       return;
     }
+    if (fetchingMoreForNext) return;
+    fetchingMoreForNext = true;
     const seed = queue[index] ?? queue[0];
     fetchMoreAutoDjSongs(seed, queue)
       .then((fresh) => {
@@ -592,6 +633,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
         set({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
         useLibrary.getState().pushRecent(song);
         startPlaybackWithFallback(song);
+      })
+      .finally(() => {
+        fetchingMoreForNext = false;
       });
   },
 
@@ -674,6 +718,10 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   prev: () => {
+    const now = Date.now();
+    if (now - lastSkipAt < SKIP_DEBOUNCE_MS) return;
+    lastSkipAt = now;
+
     const { queue, index, position } = get();
     if (position > 5) {
       get().seek(0);
@@ -690,7 +738,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   seek: (seconds) => {
     if (!player) return;
     lastSeekTarget = { position: seconds, untilMs: Date.now() + 650 };
-    player.seekTo(seconds);
+    try { player.seekTo(seconds); } catch {}
     set({ position: seconds });
   },
 
