@@ -132,6 +132,7 @@ export function parseReleaseFeatures(releaseNotes: string): string[] {
       .trim();
 
     if (!stripped) continue;
+    if (/^full\s+changelog\s*:/i.test(stripped) || /^https?:\/\//i.test(stripped)) continue;
     features.push(stripped);
   }
 
