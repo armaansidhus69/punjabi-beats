@@ -720,41 +720,6 @@ export default function Library() {
           <>
             <View style={[s.titleRow, { marginBottom: 18 * k }]}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
-              <View style={[s.headerPill, { borderRadius: 999, padding: 4 * k, gap: 4 * k }]}>
-                <Pressable
-                  testID="library-create-playlist-pill"
-                  onPress={() => { setNewPlaylistName(''); setCreateOpen(true); }}
-                  style={({ pressed }) => [
-                    s.headerPillBtn,
-                    { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
-                    pressed && { opacity: 0.75 },
-                  ]}
-                >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>+ New</Text>
-                </Pressable>
-                <Pressable
-                  testID="library-import-spotify-pill"
-                  onPress={openSpotifyModal}
-                  style={({ pressed }) => [
-                    s.headerPillBtn,
-                    { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
-                    pressed && { opacity: 0.75 },
-                  ]}
-                >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>+ Spotify</Text>
-                </Pressable>
-                <Pressable
-                  testID="library-import-csv-pill"
-                  onPress={() => setCsvOpen(true)}
-                  style={({ pressed }) => [
-                    s.headerPillBtn,
-                    { paddingHorizontal: 11 * k, height: 30 * k, borderRadius: 999 },
-                    pressed && { opacity: 0.75 },
-                  ]}
-                >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>+ CSV</Text>
-                </Pressable>
-              </View>
             </View>
 
             {csvRows.length > 0 && csvStatus !== 'idle' && (
