@@ -127,17 +127,35 @@ jobs:
     needs: [build-apk, build-windows]
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Download artifacts
         uses: actions/download-artifact@v4
         with:
           path: release-assets
+
+      - name: Generate release notes from recent commits
+        run: |
+          PREV_TAG=$(git tag --sort=-v:refname | head -n 1)
+          echo "## What's New" > RELEASE_NOTES.md
+          if [ -n "$PREV_TAG" ]; then
+            git log "${PREV_TAG}..HEAD" --no-merges --pretty=format:"- %s" -n 8 >> RELEASE_NOTES.md
+          else
+            git log --no-merges --pretty=format:"- %s" -n 6 >> RELEASE_NOTES.md
+          fi
+          if [ "$(wc -l < RELEASE_NOTES.md)" -le 1 ]; then
+            echo "- Performance improvements and bug fixes" >> RELEASE_NOTES.md
+          fi
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.4.${{ github.run_number }}
           name: Punjabi Beats v1.4.${{ github.run_number }}
-          generate_release_notes: true
+          body_path: RELEASE_NOTES.md
           files: |
             release-assets/android-apk/PunjabiBeats.apk
             release-assets/windows-exe/PunjabiBeats-Setup-1.0.0.exe
