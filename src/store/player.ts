@@ -16,6 +16,7 @@ import { searchSongsWithFallback } from '../api/engineFallback';
 import { innerTubeFallbackStream } from '../api/innertubex';
 import { useLibrary } from './library';
 import { useUi } from './ui';
+import { nonBlockingStorage } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
 
 export type RepeatMode = 'off' | 'all' | 'one';
@@ -83,6 +84,8 @@ let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
 let lastSeekTarget: { position: number; untilMs: number } | null = null;
 let prefetchingAutoDj = false;
+let audioModePromise: Promise<void> | null = null;
+let reconnectingAudio = false;
 const FALLBACK_RADIO_QUERIES = ['Punjabi hits', 'latest Punjabi', 'Punjabi trending', 'bhangra hits', 'romantic Punjabi'];
 let fallbackQueryIdx = 0;
 
@@ -202,13 +205,55 @@ function updateLockScreen(song: Song) {
   }
 }
 
+function ensureAudioMode(): Promise<void> {
+  if (audioModePromise) return audioModePromise;
+  audioModePromise = setAudioModeAsync({
+    playsInSilentMode: true,
+    shouldPlayInBackground: true,
+    interruptionMode: 'doNotMix',
+  })
+    .catch(() => {})
+    .finally(() => {
+      audioModePromise = null;
+    });
+  return audioModePromise;
+}
+
+async function reconnectAudioService(): Promise<void> {
+  if (reconnectingAudio) return;
+  reconnectingAudio = true;
+  try {
+    await ensureAudioMode();
+    const st = usePlayer.getState();
+    if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
+      triggerSleepFadeOut();
+    }
+    if (player && st.current) {
+      try {
+        const curPos = Number(player.currentTime);
+        const curDur = Number(player.duration);
+        const isPlaying = typeof player.playing === 'boolean' ? player.playing : st.playing;
+        usePlayer.setState({
+          position: Number.isFinite(curPos) ? curPos : st.position,
+          duration: curDur > 0 ? curDur : st.duration,
+          playing: isPlaying,
+        });
+      } catch {
+        // ignore transient native player read errors on resume
+      }
+      lockScreenActivated = false;
+      updateLockScreen(st.current);
+    }
+  } catch {
+    // never let audio lifecycle reconnection freeze the UI
+  } finally {
+    reconnectingAudio = false;
+  }
+}
+
 function ensurePlaylist(): AudioPlaylist {
   if (!player) {
-    setAudioModeAsync({
-      playsInSilentMode: true,
-      shouldPlayInBackground: true,
-      interruptionMode: 'doNotMix',
-    }).catch(() => {});
+    void ensureAudioMode();
 
     if (Platform.OS === 'android') {
       const mod = AudioModule as unknown as { requestNotificationPermissionsAsync?: () => Promise<unknown> };
@@ -310,14 +355,17 @@ function ensurePlaylist(): AudioPlaylist {
     }
 
     if (Platform.OS !== 'web' && !appStateSub) {
-      appStateSub = AppState.addEventListener('change', (nextState) => {
-        if (nextState === 'active') {
-          const st = usePlayer.getState();
-          if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
-            triggerSleepFadeOut();
+      try {
+        appStateSub = AppState.addEventListener('change', (nextState) => {
+          if (nextState === 'active') {
+            setTimeout(() => {
+              void reconnectAudioService();
+            }, 0);
           }
-        }
-      });
+        });
+      } catch {
+        // ignore AppState registration failures on unsupported runtimes
+      }
     }
   }
   return player;
@@ -694,7 +742,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 }), {
   name: 'pb-player',
-  storage: createJSONStorage(() => AsyncStorage),
+  storage: createJSONStorage(() => nonBlockingStorage),
   partialize: (s) => ({ shuffle: s.shuffle, repeat: s.repeat, autoplay: s.autoplay, volume: s.volume }),
 }));
 

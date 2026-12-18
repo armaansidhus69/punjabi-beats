@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { nonBlockingStorage } from './asyncPersistStorage';
 import type { Song } from '../api/saavn';
 import type { PlaylistSortMode } from './playlistSort';
 
@@ -123,11 +123,17 @@ export const useLibrary = create<LibraryState>()(
     }),
     {
       name: 'pb-library',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => nonBlockingStorage),
       onRehydrateStorage: () => (state) => {
-        if (state && state.likes.length > 0) {
-          state.playlists = syncLikedPlaylist(state.playlists, state.likes);
-        }
+        if (!state || state.likes.length === 0) return;
+        setTimeout(() => {
+          try {
+            const cur = useLibrary.getState();
+            useLibrary.setState({ playlists: syncLikedPlaylist(cur.playlists, cur.likes) });
+          } catch {
+            // ignore rehydration sync errors
+          }
+        }, 0);
       },
     },
   ),
