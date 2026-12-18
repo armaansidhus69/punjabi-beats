@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
@@ -32,6 +32,7 @@ export function GlassPlayer() {
   const playing = usePlayer((s) => s.playing);
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
+  const buffering = usePlayer((s) => s.buffering);
   const from = usePlayer((s) => s.from);
   const volume = usePlayer((s) => s.volume);
   const setVolume = usePlayer((s) => s.setVolume);
@@ -56,6 +57,7 @@ export function GlassPlayer() {
   const bright = useCoverBrightness(current?.artwork);
   const tint = useCoverTint(current?.artwork);
   const [lines, setLines] = useState<Line[]>([]);
+  const lastLyricIdxRef = useRef(-1);
   const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
@@ -71,13 +73,18 @@ export function GlassPlayer() {
 
   useEffect(() => {
     if (!current) return;
+    lastLyricIdxRef.current = -1;
     setLines([]);
     fetchLyricsCached(current).then(({ synced }) => { if (synced) setLines(parseLrc(synced)); }).catch(() => {});
   }, [current?.id]);
 
   if (!current) return null;
 
-  const lyricIdx = activeLineIndex(lines, position, offsetMs);
+  const lyricIdx = activeLineIndex(lines, position, offsetMs, {
+    prevIndex: lastLyricIdxRef.current,
+    buffering,
+  });
+  lastLyricIdxRef.current = lyricIdx;
   const activeLyric = lyricIdx >= 0 ? lines[lyricIdx].text : null;
 
   /** anchor by centre: pct = fraction of player height (0–1), h = element height in base px */

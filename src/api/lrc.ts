@@ -31,13 +31,53 @@ export function parseLrc(lrc: string): Line[] {
   return out.sort((a, b) => a.t - b.t);
 }
 
-export function activeLineIndex(lines: Line[], position: number, offsetMs = 0): number {
-  const effectivePos = position + offsetMs / 1000;
-  let idx = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (effectivePos >= lines[i].t) idx = i;
+export interface ActiveLineOptions {
+  prevIndex?: number;
+  /** Backward jitter tolerance in seconds (default 0.12s when prevIndex is given). */
+  toleranceSec?: number;
+  /** Hold previous line steady while audio is buffering unless position jumped (seek). */
+  buffering?: boolean;
+}
+
+export function activeLineIndex(
+  lines: Line[],
+  position: number,
+  offsetMs = 0,
+  options?: ActiveLineOptions,
+): number {
+  if (!lines.length) return -1;
+  const prevIndex = options?.prevIndex;
+  if (!Number.isFinite(position)) {
+    return typeof prevIndex === 'number' && prevIndex >= -1 && prevIndex < lines.length ? prevIndex : -1;
   }
-  return idx;
+
+  const effectivePos = position + offsetMs / 1000;
+
+  // Binary search for the last line with t <= effectivePos
+  let lo = 0;
+  let hi = lines.length - 1;
+  let rawIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (lines[mid].t <= effectivePos) {
+      rawIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  if (typeof prevIndex === 'number' && prevIndex >= 0 && prevIndex < lines.length) {
+    if (options?.buffering && Math.abs(effectivePos - lines[prevIndex].t) < 0.75) {
+      return prevIndex;
+    }
+    const tol = options?.toleranceSec ?? 0.12;
+    if (rawIdx < prevIndex && effectivePos >= lines[prevIndex].t - tol) {
+      return prevIndex;
+    }
+  }
+
+  return rawIdx;
 }
 
 /** Audio seek position (seconds) corresponding to a lyric line with a per-song offset. */

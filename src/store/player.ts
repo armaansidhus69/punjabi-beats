@@ -81,6 +81,7 @@ let windowOffset = 0;
 let syncingPlaylist = false;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
+let lastSeekTarget: { position: number; untilMs: number } | null = null;
 let prefetchingAutoDj = false;
 const FALLBACK_RADIO_QUERIES = ['Punjabi hits', 'latest Punjabi', 'Punjabi trending', 'bhangra hits', 'romantic Punjabi'];
 let fallbackQueryIdx = 0;
@@ -229,7 +230,14 @@ function ensurePlaylist(): AudioPlaylist {
         ? statusDuration
         : (st.current.duration > 0 ? st.current.duration : st.duration);
       const statusPosition = Number(s.currentTime);
-      const position = Number.isFinite(statusPosition) ? statusPosition : st.position;
+      let position = Number.isFinite(statusPosition) ? statusPosition : st.position;
+      if (lastSeekTarget) {
+        if (Date.now() < lastSeekTarget.untilMs && Math.abs(position - lastSeekTarget.position) > 0.75) {
+          position = st.position;
+        } else {
+          lastSeekTarget = null;
+        }
+      }
       usePlayer.setState({
         position,
         duration,
@@ -285,8 +293,16 @@ function ensurePlaylist(): AudioPlaylist {
         const duration = pollDuration > 0
           ? pollDuration
           : (st.current.duration > 0 ? st.current.duration : st.duration);
+        let nextPos = Number.isFinite(pollPosition) ? pollPosition : st.position;
+        if (lastSeekTarget) {
+          if (Date.now() < lastSeekTarget.untilMs && Math.abs(nextPos - lastSeekTarget.position) > 0.75) {
+            nextPos = st.position;
+          } else {
+            lastSeekTarget = null;
+          }
+        }
         usePlayer.setState({
-          position: Number.isFinite(pollPosition) ? pollPosition : st.position,
+          position: nextPos,
           duration,
           playing: typeof player.playing === 'boolean' ? player.playing : st.playing,
         });
@@ -338,6 +354,7 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
 }
 
 function load(song: Song, url: string) {
+  lastSeekTarget = null;
   if (sleepFadeInterval) {
     clearInterval(sleepFadeInterval);
     sleepFadeInterval = null;
@@ -624,6 +641,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   seek: (seconds) => {
     if (!player) return;
+    lastSeekTarget = { position: seconds, untilMs: Date.now() + 650 };
     player.seekTo(seconds);
     set({ position: seconds });
   },

@@ -19,6 +19,7 @@ export default function Lyrics() {
   const current = usePlayer((s) => s.current);
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
+  const buffering = usePlayer((s) => s.buffering);
   const toggle = usePlayer((s) => s.toggle);
   const seek = usePlayer((s) => s.seek);
   const playing = usePlayer((s) => s.playing);
@@ -32,6 +33,7 @@ export default function Lyrics() {
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const lineYRef = useRef<Record<number, number>>({});
   const viewHRef = useRef(0);
+  const lastActiveIdxRef = useRef(-1);
   const textSize = useUi((s) => s.lyricsTextSize);
   const lineSpacing = useUi((s) => s.lyricsLineSpacing);
   const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
@@ -46,6 +48,7 @@ export default function Lyrics() {
     setPlain(null);
     setNotFound(false);
     lineYRef.current = {};
+    lastActiveIdxRef.current = -1;
     fetchLyricsCached(current)
       .then(({ synced, plain: p }) => {
         if (!alive) return;
@@ -69,7 +72,14 @@ export default function Lyrics() {
     return () => { alive = false; };
   }, [current?.id]);
 
-  const activeIdx = useMemo(() => activeLineIndex(lines, position, offsetMs), [lines, position, offsetMs]);
+  const activeIdx = useMemo(() => {
+    const next = activeLineIndex(lines, position, offsetMs, {
+      prevIndex: lastActiveIdxRef.current,
+      buffering,
+    });
+    lastActiveIdxRef.current = next;
+    return next;
+  }, [lines, position, offsetMs, buffering]);
 
   useEffect(() => {
     if (activeIdx >= 0 && scrollRef.current && lines.length) {
