@@ -108,3 +108,4 @@ npm run test:e2e                            # Playwright E2E tests
 2. **Expo SDK Compatibility:** Check `package.json` (`expo ~58.1.2`) and use `npx expo install <pkg>` when adding Expo/RN dependencies.
 3. **Never Commit Secrets:** Never print or commit API keys, keystores, passwords, or OAuth client secrets.
 4. **Verify Before Finishing:** Always run `npm test` and `npx tsc --noEmit` (checking for 0 errors in `app/` and `src/`) after code changes.
+5. **Keep `AGENTS.md` Updated:** Always update this `AGENTS.md` file after completing work if any screens, stores, APIs, architecture, or build/test commands changed.
