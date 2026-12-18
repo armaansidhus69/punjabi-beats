@@ -1,41 +1,110 @@
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+# Punjabi Beats — AI Developer & Architecture Guide
 
-## Expo has changed — do not trust your training data
+**Punjabi Beats** is a cross-platform music streaming application (Android APK, Windows/Desktop Electron, and Web/GitHub Pages) built with **Expo (SDK 58) + React Native + TypeScript** using **Expo Router** and **Zustand**.
 
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+> **Important:** Do **not** write Java/Kotlin Android source code or manually rewrite `android/` unless explicitly asked for native Android build config. All app screens, UI, playback, and business logic live in `app/` and `src/` in TypeScript/TSX.
 
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+---
 
-## Commands
+## 1. Tech Stack & Targets
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+- **Framework:** Expo `~58.1.2`, React `19.3.0`, React Native `0.88.2`, Expo Router `^58.0.35` (`expo-router/entry`).
+- **State Management:** Zustand `^5.1.0` with AsyncStorage persistence (`src/store/asyncPersistStorage.ts`).
+- **Audio & Media:** `expo-audio`, `expo-image`, `expo-blur`, `expo-linear-gradient`, `react-native-svg`.
+- **Auth & Realtime Jam:** `@supabase/supabase-js` + Supabase Edge Function (`supabase/functions/jam/index.ts` on Deno).
+- **Desktop:** Electron (`electron/main.js`) + `electron-builder` (NSIS installer & portable `.exe`).
+- **Web / Landing Page:** `docs/index.html` + exported web app via `expo export --platform web` (deployed via `.github/workflows/pages.yml`).
+- **Android APK:** Built via GitHub Actions (`.github/workflows/android-release.yml`, `arm64-v8a` release APK with code/resource shrinking).
 
-```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+---
+
+## 2. Directory Structure
+
+```text
+punjabi-beats-react/
+├── app/                         # Expo Router screens (every file is a route)
+│   ├── _layout.tsx              # Root layout, auth gate, MiniPlayer, NavDock, update popup, deep links
+│   ├── +html.tsx                # Web HTML shell
+│   ├── index.tsx                # Home screen
+│   ├── explore.tsx              # Explore / discovery
+│   ├── radio.tsx                # Live Punjabi FM & artist/mood radio mixes
+│   ├── library.tsx              # Liked songs auto-playlist, custom playlists, downloads, Spotify/CSV import
+│   ├── search.tsx               # Search + search history
+│   ├── artist.tsx               # Artist profile, top songs, albums
+│   ├── album.tsx                # Album detail & tracklist
+│   ├── song.tsx                 # Deep-linked song handler (punjabibeats://song?... / https://punjabibeats.app/song?...)
+│   ├── lyrics.tsx               # Synced LRC & plain lyrics viewer
+│   ├── jam.tsx                  # Listen Together (host/join Jam room over WebSocket)
+│   ├── login.tsx                # Google Sign-In via Supabase OAuth
+│   ├── settings.tsx             # Theme (light/dark/default), swipe-to-skip toggle, audio/update/about
+│   ├── auth/callback.tsx        # OAuth redirect callback handler
+│   └── [...missing].tsx         # 404 / fallback route
+├── src/
+│   ├── api/                     # External APIs, matching, lyrics, update & Jam clients
+│   ├── components/              # Reusable UI components & modals
+│   │   └── player/              # Full-screen GlassPlayer & subcomponents
+│   ├── store/                   # Zustand stores & pure state logic
+│   └── theme/                   # Design tokens, glass/light/dark skins, fonts, layout, motion
+├── electron/main.js             # Electron desktop entry point
+├── supabase/functions/jam/      # Deno WebSocket Edge Function for Jam rooms
+├── android/                     # Generated native Android Gradle project (do not hand-edit app logic here)
+├── docs/                        # GitHub Pages site
+├── e2e/                         # Playwright E2E tests
+└── .github/workflows/           # CI/CD: android-release.yml, pages.yml
 ```
 
-Run lint and typecheck before declaring any task done.
+---
 
-## Navigation & Routing
+## 3. Core Architecture & Key Files
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+### Playback & Queue (`src/store/player.ts`, `src/store/queueOrder.ts`)
+- Central playback store (`usePlayer`) backed by `expo-audio`.
+- **Sequential playback chain & debouncing:** `next()` and `prev()` are debounced (`SKIP_DEBOUNCE_MS = 220`); track loads (`startPlaybackWithFallback` -> `loadForCurrentBrowser` -> `load`) run sequentially via `playbackChain` with stale 4-second fallback timers cancelled. Async/native player calls are wrapped in `try/catch`.
+- **Background/lifecycle reconnect:** Reconnects/rehydrates the audio service when returning from background without blocking the main thread.
+- **Stream resolution:** JioSaavn primary (`src/api/saavn.ts`) with InnerTubeX (`src/api/innertubex.ts`), engine fallback (`src/api/engineFallback.ts`), and Audius fallback.
 
-## Building with EAS
+### Library, Playlists & Imports (`src/store/library.ts`, `src/store/spotifyImport.ts`, `src/store/csvImport.ts`)
+- **Liked Songs:** `LIKED_PLAYLIST_ID` (`pl_liked_songs`) automatically syncs with liked tracks.
+- **Spotify & Exportify CSV Import:**
+  - `src/api/spotify.ts`, `src/api/csv.ts`, `src/api/spotifyMatcher.ts`, `src/api/resumableMatcher.ts`, `src/api/libraryDedupe.ts`.
+  - Supports checkpointed/resumable matching and deduplication (`matched`, `needsReview`, `notFound`, `alreadyInLibrary`).
 
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+### Lyrics (`src/api/lyrics.ts`, `src/api/lrc.ts`, `src/store/lyricsCache.ts`)
+- Fetches synced LRC and plain lyrics from LRCLIB (`fetchLyricsFromLrclib`).
+- `src/api/lrc.ts` handles timestamp-based lyric synchronization with jitter/buffering tolerance so lyrics don't jump backward/forward erratically during seek or buffering.
 
-## Rules
+### Jam Together (`src/api/jamClient.ts`, `app/jam.tsx`, `supabase/functions/jam/index.ts`)
+- Real-time shared listening room via Supabase Edge Function WebSocket (`wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam`).
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+### Auth & App Updates (`src/api/supabase.ts`, `src/api/appUpdate.ts`, `src/store/appUpdate.ts`, `src/components/AppUpdateModal.tsx`)
+- Google OAuth via Supabase (`src/api/supabase.ts`, `app/login.tsx`, `app/auth/callback.tsx`).
+- Startup/Settings update check against GitHub Releases (`src/api/appUpdate.ts`).
+
+### UI, Player & Theme (`src/components/`, `src/theme/`)
+- `src/components/player/GlassPlayer.tsx` + `Artwork.tsx`, `Controls.tsx`, `ProgressBar.tsx`, `QueueView.tsx`, `TrackInfo.tsx`, `VolumeBar.tsx`, `BottomActions.tsx`, `Background.tsx`.
+- `MiniPlayer.tsx`, `NavDock.tsx`, `SongListRow.tsx`, `OptionsSheet.tsx`, `AudioOutputSheet.tsx`, `ToastHost.tsx`.
+- `src/theme/useSkin.ts`, `tokens.ts`, `glass.ts`, `layout.ts`, `fonts.ts`, `motionConfig.ts` — supports glass/light/dark/default themes and desktop/mobile responsive layout.
+
+---
+
+## 4. Commands & Verification
+
+Run all commands from `punjabi-beats-react/`:
+
+```bash
+npm test                                    # Node test runner (89 unit tests across src/api/__tests__ & src/theme/__tests__)
+npx tsc --noEmit                            # TypeScript check (note: supabase/functions/jam/index.ts uses Deno globals; ignore its 4 Deno errors)
+npx expo start                              # Start Expo dev server
+npm run desktop                             # Run Electron desktop app
+npm run export                              # Export web build to dist/
+npm run test:e2e                            # Playwright E2E tests
+```
+
+---
+
+## 5. Rules for AI Agents
+
+1. **Stay in TypeScript (`app/` and `src/`):** Never write Java/Kotlin or switch the project to native Android code unless explicitly requested.
+2. **Expo SDK Compatibility:** Check `package.json` (`expo ~58.1.2`) and use `npx expo install <pkg>` when adding Expo/RN dependencies.
+3. **Never Commit Secrets:** Never print or commit API keys, keystores, passwords, or OAuth client secrets.
+4. **Verify Before Finishing:** Always run `npm test` and `npx tsc --noEmit` (checking for 0 errors in `app/` and `src/`) after code changes.
