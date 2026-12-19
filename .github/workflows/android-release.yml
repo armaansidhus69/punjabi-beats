@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   build-apk:
+    if: "!contains(github.event.head_commit.message, '[web-only]')"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -88,6 +89,7 @@ jobs:
           path: android/app/build/outputs/apk/release/PunjabiBeats.apk
 
   build-windows:
+    if: "!contains(github.event.head_commit.message, '[web-only]')"
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -109,6 +111,9 @@ jobs:
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
             cfg.expo.version = '1.4.${{ github.run_number }}';
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2));
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.version = '1.4.${{ github.run_number }}';
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
           "
 
       - name: Export web bundle
@@ -121,7 +126,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: release/PunjabiBeats-Setup-1.0.0.exe
+          path: release/PunjabiBeats-Setup-1.4.${{ github.run_number }}.exe
 
   create-release:
     needs: [build-apk, build-windows]
@@ -158,5 +163,5 @@ jobs:
           body_path: RELEASE_NOTES.md
           files: |
             release-assets/android-apk/PunjabiBeats.apk
-            release-assets/windows-exe/PunjabiBeats-Setup-1.0.0.exe
+            release-assets/windows-exe/PunjabiBeats-Setup-*.exe
           make_latest: true

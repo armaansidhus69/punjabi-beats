@@ -32,14 +32,18 @@ export default function LoginScreen() {
     setLoading(true);
     const isElectronLocal =
       Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hostname === '127.0.0.1';
+    const isGitHubPages =
+      Platform.OS === 'web' && typeof window !== 'undefined' && window.location.hostname.endsWith('github.io');
     const redirectTo =
       Platform.OS !== 'web'
         ? Linking.createURL('auth/callback')
         : isElectronLocal
           ? `${window.location.origin}/auth/callback`
-          : typeof window !== 'undefined'
-            ? `${window.location.origin}${window.location.pathname}`
-            : undefined;
+          : isGitHubPages
+            ? `${window.location.origin}/punjabi-beats/app/`
+            : typeof window !== 'undefined'
+              ? `${window.location.origin}${window.location.pathname}`
+              : undefined;
     const { data, error: authError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: redirectTo ? { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' || isElectronLocal } : undefined,

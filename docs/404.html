@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Redirecting — Punjabi Beats</title>
+    <script>
+      (function () {
+        var l = window.location;
+        var base = '/punjabi-beats';
+        var appBase = base + '/app';
+        var path = l.pathname || '/';
+        var target = appBase + '/';
+        if (path.indexOf(appBase) === 0) {
+          target = path;
+        } else if (path.indexOf(base) === 0) {
+          var rest = path.slice(base.length);
+          target = appBase + (rest && rest !== '/' ? rest : '/');
+        }
+        l.replace(l.origin + target + (l.search || '') + (l.hash || ''));
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>
