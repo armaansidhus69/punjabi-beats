@@ -11,6 +11,7 @@ const path = require('path');
 
 const DIST = path.join(__dirname, '..', 'dist');
 const PORT = 41731;
+let activePort = PORT;
 
 const MIME = {
   '.html': 'text/html',
@@ -149,7 +150,7 @@ async function fetchRemainingSpotifyTracks(kind, id, token, startOffset) {
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {
-      const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+      const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${activePort}`);
       if (reqUrl.pathname === '/api/spotify-playlist') {
         const id = reqUrl.searchParams.get('id') || '';
         const kind = reqUrl.searchParams.get('kind') === 'album' ? 'album' : 'playlist';
@@ -203,7 +204,7 @@ function startServer() {
             const { hash = '', search = '' } = JSON.parse(body || '{}');
             if (win) {
               const sep = search ? '&' : '?';
-              win.loadURL(`http://127.0.0.1:${PORT}/${search}${sep}auth_ts=${Date.now()}${hash}`);
+              win.loadURL(`http://127.0.0.1:${activePort}/${search}${sep}auth_ts=${Date.now()}${hash}`);
               if (win.isMinimized()) win.restore();
               win.focus();
             }
@@ -232,7 +233,16 @@ function startServer() {
         res.end(data);
       });
     });
-    server.listen(0, '127.0.0.1', () => resolve(server));
+    server.once('error', () => {
+      server.listen(0, '127.0.0.1', () => {
+        activePort = server.address().port;
+        resolve(server);
+      });
+    });
+    server.listen(PORT, '127.0.0.1', () => {
+      activePort = server.address().port;
+      resolve(server);
+    });
   });
 }
 
@@ -240,7 +250,6 @@ let win;
 
 async function createWindow() {
   const server = await startServer();
-  const port = server.address().port;
   win = new BrowserWindow({
     width: 1080,
     height: 760,
@@ -253,7 +262,7 @@ async function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
-  win.loadURL(`http://127.0.0.1:${port}`);
+  win.loadURL(`http://127.0.0.1:${activePort}`);
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
