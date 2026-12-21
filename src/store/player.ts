@@ -6,7 +6,6 @@ import {
   type AudioPlaylist,
   type AudioPlaylistLoopMode,
 } from 'expo-audio';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
@@ -88,6 +87,9 @@ let prefetchingAutoDj = false;
 let audioModePromise: Promise<void> | null = null;
 let reconnectingAudio = false;
 let lastSkipAt = 0;
+let lastEndedKey = '';
+let lastEndedAt = 0;
+let userPaused = false;
 let fetchingMoreForNext = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 let playbackChain: Promise<void> = Promise.resolve();
@@ -350,11 +352,17 @@ function ensurePlaylist(): AudioPlaylist {
           ? pollDuration
           : (st.current.duration > 0 ? st.current.duration : st.duration);
         const nextPos = resolveSeekPosition(pollPosition, st.position);
+        const nativePlaying = typeof player.playing === 'boolean' ? player.playing : st.playing;
+        const reachedEndOnWeb =
+          duration > 2 && nextPos >= duration - 0.35 && !nativePlaying && st.playing && !userPaused;
         usePlayer.setState({
           position: nextPos,
           duration,
-          playing: typeof player.playing === 'boolean' ? player.playing : st.playing,
+          playing: nativePlaying,
         });
+        if (reachedEndOnWeb) {
+          usePlayer.getState().onEnded();
+        }
       }, 500);
     }
 
@@ -476,6 +484,7 @@ async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
 }
 
 function startPlaybackWithFallback(song: Song) {
+  userPaused = false;
   const epoch = ++playbackEpoch;
   if (fallbackTimer) {
     clearTimeout(fallbackTimer);
@@ -490,16 +499,20 @@ function startPlaybackWithFallback(song: Song) {
   // Sanity-check the stream shortly after start; fall back to Audius / InnerTubeX on failure.
   fallbackTimer = setTimeout(() => {
     fallbackTimer = null;
-    if (playbackEpoch !== epoch) return;
+    if (playbackEpoch !== epoch || userPaused) return;
     const st = usePlayer.getState();
-    if (st.current?.id === song.id && st.position < 0.3 && st.buffering) {
+    if (st.current?.id === song.id && st.position < 0.3 && (st.buffering || !st.playing)) {
       playbackChain = playbackChain
         .catch(() => {})
         .then(async () => {
           try {
             const alt = await resolveFallbackStream(song);
-            if (playbackEpoch === epoch && alt && usePlayer.getState().current?.id === song.id) {
-              load(song, alt);
+            if (playbackEpoch === epoch && !userPaused && usePlayer.getState().current?.id === song.id) {
+              if (alt) {
+                load(song, alt);
+              } else if (usePlayer.getState().autoplay && usePlayer.getState().queue.length > 1) {
+                usePlayer.getState().onEnded();
+              }
             }
           } catch {
             // ignore fallback errors
@@ -507,6 +520,66 @@ function startPlaybackWithFallback(song: Song) {
         });
     }
   }, 4000);
+}
+
+function advanceNext(bypassDebounce: boolean) {
+  const now = Date.now();
+  if (!bypassDebounce && now - lastSkipAt < SKIP_DEBOUNCE_MS) return;
+  lastSkipAt = now;
+
+  const { queue, index, autoplay, repeat } = usePlayer.getState();
+  if (queue.length === 0) return;
+  const nextIndex = index + 1;
+  if (nextIndex < queue.length) {
+    const song = queue[nextIndex];
+    usePlayer.setState({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
+    useLibrary.getState().pushRecent(song);
+    startPlaybackWithFallback(song);
+    maybePrefetchAutoDj();
+    return;
+  }
+  if (repeat === 'all') {
+    const song = queue[0];
+    usePlayer.setState({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
+    useLibrary.getState().pushRecent(song);
+    startPlaybackWithFallback(song);
+    return;
+  }
+  if (!autoplay) {
+    usePlayer.setState({ playing: false });
+    return;
+  }
+  if (fetchingMoreForNext) return;
+  fetchingMoreForNext = true;
+  const seed = queue[index] ?? queue[0];
+  fetchMoreAutoDjSongs(seed, queue)
+    .then((fresh) => {
+      const st = usePlayer.getState();
+      if (!fresh.length) {
+        const fallbackSong = st.queue[0];
+        if (!fallbackSong) { usePlayer.setState({ playing: false }); return; }
+        usePlayer.setState({ current: fallbackSong, index: 0, playing: true, position: 0, duration: fallbackSong.duration, error: null });
+        useLibrary.getState().pushRecent(fallbackSong);
+        startPlaybackWithFallback(fallbackSong);
+        return;
+      }
+      const q2 = [...st.queue, ...fresh];
+      const song = q2[st.index + 1];
+      usePlayer.setState({ queue: q2, current: song, index: st.index + 1, playing: true, position: 0, duration: song.duration, error: null });
+      useLibrary.getState().pushRecent(song);
+      startPlaybackWithFallback(song);
+    })
+    .catch(() => {
+      const { queue: q } = usePlayer.getState();
+      const song = q[0];
+      if (!song) { usePlayer.setState({ playing: false }); return; }
+      usePlayer.setState({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
+      useLibrary.getState().pushRecent(song);
+      startPlaybackWithFallback(song);
+    })
+    .finally(() => {
+      fetchingMoreForNext = false;
+    });
 }
 
 export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get) => ({
@@ -560,9 +633,11 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       player.volume = get().volume;
     }
     if (get().playing) {
+      userPaused = true;
       player.pause();
       set({ playing: false });
     } else {
+      userPaused = false;
       player.play();
       set({ playing: true, error: null });
     }
@@ -570,82 +645,36 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   onEnded: () => {
     if (get().sleepTimerEndOfTrack) {
+      userPaused = true;
       player?.pause();
       set({ sleepTimerEndOfTrack: false, playing: false });
       return;
     }
-    const { queue, index, repeat } = get();
+    const { queue, index, repeat, current } = get();
+    const now = Date.now();
+    const endKey = `${index}:${current?.id ?? ''}`;
+    if (endKey === lastEndedKey && now - lastEndedAt < 1500) {
+      return;
+    }
+    lastEndedKey = endKey;
+    lastEndedAt = now;
+
     if (repeat === 'one') {
+      userPaused = false;
       lastSeekTarget = null;
       try { player?.seekTo(0); } catch {}
       player?.play();
       set({ position: 0, playing: true });
       return;
     }
-    // Only advance manually when at the end of the native playlist window (AutoDJ / repeat all).
-    if (index >= queue.length - 1 || index >= windowOffset + MAX_PLAYLIST_WINDOW - 1) {
-      get().next();
+    // Advance whenever native playlist stopped playing, or at end of queue/window.
+    if (!player?.playing || index >= queue.length - 1 || index >= windowOffset + MAX_PLAYLIST_WINDOW - 1) {
+      advanceNext(true);
     }
   },
 
   next: () => {
-    const now = Date.now();
-    if (now - lastSkipAt < SKIP_DEBOUNCE_MS) return;
-    lastSkipAt = now;
-
-    const { queue, index, autoplay, repeat } = get();
-    if (queue.length === 0) return;
-    const nextIndex = index + 1;
-    if (nextIndex < queue.length) {
-      const song = queue[nextIndex];
-      set({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
-      useLibrary.getState().pushRecent(song);
-      startPlaybackWithFallback(song);
-      maybePrefetchAutoDj();
-      return;
-    }
-    if (repeat === 'all') {
-      const song = queue[0];
-      set({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
-      useLibrary.getState().pushRecent(song);
-      startPlaybackWithFallback(song);
-      return;
-    }
-    if (!autoplay) {
-      set({ playing: false });
-      return;
-    }
-    if (fetchingMoreForNext) return;
-    fetchingMoreForNext = true;
-    const seed = queue[index] ?? queue[0];
-    fetchMoreAutoDjSongs(seed, queue)
-      .then((fresh) => {
-        const st = get();
-        if (!fresh.length) {
-          const fallbackSong = st.queue[0];
-          if (!fallbackSong) { set({ playing: false }); return; }
-          set({ current: fallbackSong, index: 0, playing: true, position: 0, duration: fallbackSong.duration, error: null });
-          useLibrary.getState().pushRecent(fallbackSong);
-          startPlaybackWithFallback(fallbackSong);
-          return;
-        }
-        const q2 = [...st.queue, ...fresh];
-        const song = q2[st.index + 1];
-        set({ queue: q2, current: song, index: st.index + 1, playing: true, position: 0, duration: song.duration, error: null });
-        useLibrary.getState().pushRecent(song);
-        startPlaybackWithFallback(song);
-      })
-      .catch(() => {
-        const { queue: q } = get();
-        const song = q[0];
-        if (!song) { set({ playing: false }); return; }
-        set({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
-        useLibrary.getState().pushRecent(song);
-        startPlaybackWithFallback(song);
-      })
-      .finally(() => {
-        fetchingMoreForNext = false;
-      });
+    advanceNext(false);
   },
 
   insertNext: (song) => {

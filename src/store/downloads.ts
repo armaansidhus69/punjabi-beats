@@ -2,7 +2,8 @@ import { Platform } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Song } from '../api/saavn';
+import { audiusFallback, type Song } from '../api/saavn';
+import { innerTubeFallbackStream } from '../api/innertubex';
 import { nonBlockingStorage } from './asyncPersistStorage';
 import { useUi } from './ui';
 
@@ -28,6 +29,7 @@ interface DownloadsState {
   downloadingIds: Record<string, boolean>;
   downloadSong: (song: Song) => Promise<boolean>;
   removeDownload: (songId: string) => Promise<void>;
+  clearAllDownloads: () => Promise<void>;
   getLocalUri: (songId: string) => string | null;
   startPlaylistDownload: (playlistId: string, playlistName: string, songs: Song[]) => Promise<void>;
   cancelDownload: () => void;
@@ -44,6 +46,35 @@ function sanitizeName(name: string): string {
       .trim()
       .slice(0, 80) || 'song'
   );
+}
+
+async function resolveFallbackDownloadUrl(song: Song): Promise<string | null> {
+  try {
+    const { innerTubeEnabled, innerTubeUrl } = useUi.getState();
+    if (innerTubeEnabled && innerTubeUrl) {
+      const ytUrl = await innerTubeFallbackStream(song, innerTubeUrl);
+      if (ytUrl) return ytUrl;
+    }
+    return await audiusFallback(song);
+  } catch {
+    return null;
+  }
+}
+
+async function downloadWithFallback(song: Song, localUri: string): Promise<void> {
+  if (song.streamUrl) {
+    try {
+      await FileSystem.downloadAsync(song.streamUrl, localUri);
+      return;
+    } catch {
+      // fall through to backup stream
+    }
+  }
+  const altUrl = await resolveFallbackDownloadUrl(song);
+  if (!altUrl) {
+    throw new Error('No stream URL available');
+  }
+  await FileSystem.downloadAsync(altUrl, localUri);
 }
 
 export const useDownloads = create<DownloadsState>()(
@@ -65,10 +96,6 @@ export const useDownloads = create<DownloadsState>()(
           useUi.getState().showToast('Already downloading this song');
           return false;
         }
-        if (!song.streamUrl) {
-          useUi.getState().showToast('No stream URL available');
-          return false;
-        }
 
         const dir = `${FileSystem.documentDirectory}Downloads/songs/`;
         try {
@@ -84,7 +111,7 @@ export const useDownloads = create<DownloadsState>()(
         try {
           const existing = await FileSystem.getInfoAsync(localUri);
           if (!existing.exists) {
-            await FileSystem.downloadAsync(song.streamUrl, localUri);
+            await downloadWithFallback(song, localUri);
           }
           set((st) => {
             const nextDownloading = { ...st.downloadingIds };
@@ -124,6 +151,19 @@ export const useDownloads = create<DownloadsState>()(
           return { songs: next };
         });
         useUi.getState().showToast('Removed from downloads');
+      },
+
+      clearAllDownloads: async () => {
+        const entries = Object.values(get().songs);
+        for (const entry of entries) {
+          try {
+            await FileSystem.deleteAsync(entry.localUri, { idempotent: true });
+          } catch {
+            // ignore missing file cleanup errors
+          }
+        }
+        set({ songs: {} });
+        useUi.getState().showToast('Cleared all offline downloads');
       },
 
       startPlaylistDownload: async (playlistId, playlistName, songs) => {

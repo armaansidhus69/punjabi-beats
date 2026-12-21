@@ -78,6 +78,20 @@ export function GlassPlayer() {
     fetchLyricsCached(current).then(({ synced }) => { if (synced) setLines(parseLrc(synced)); }).catch(() => {});
   }, [current?.id]);
 
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_evt, g) =>
+          swipeToSkip && !queueOpen && Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
+        onPanResponderRelease: (_evt, g) => {
+          if (!swipeToSkip || queueOpen) return;
+          if (g.dx <= -50) next();
+          else if (g.dx >= 50) prev();
+        },
+      }),
+    [swipeToSkip, queueOpen, next, prev],
+  );
+
   if (!current) return null;
 
   const lyricIdx = activeLineIndex(lines, position, offsetMs, {
@@ -93,20 +107,6 @@ export function GlassPlayer() {
     setExpanded(false);
     router.push('/lyrics');
   };
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_evt, g) =>
-          swipeToSkip && !queueOpen && Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.4,
-        onPanResponderRelease: (_evt, g) => {
-          if (!swipeToSkip || queueOpen) return;
-          if (g.dx <= -50) next();
-          else if (g.dx >= 50) prev();
-        },
-      }),
-    [swipeToSkip, queueOpen, next, prev],
-  );
 
   return (
     <View

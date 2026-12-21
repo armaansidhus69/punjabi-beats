@@ -13,9 +13,24 @@ const BASES = [
 let activeBase: string | null = null;
 
 const MIRROR_TIMEOUT_MS = 6000;
+const MIRROR_COOLDOWN_MS = 120_000;
+const CACHE_TTL_MS = 180_000;
+const MAX_CACHE_ENTRIES = 60;
+
+const mirrorCooldownUntil = new Map<string, number>();
+const responseCache = new Map<string, { data: unknown; expiresAt: number }>();
 
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const bases = activeBase ? [activeBase, ...BASES.filter((b) => b !== activeBase)] : BASES;
+  const now = Date.now();
+  const cached = responseCache.get(path);
+  if (cached && cached.expiresAt > now) {
+    return cached.data as T;
+  }
+
+  const ordered = activeBase ? [activeBase, ...BASES.filter((b) => b !== activeBase)] : [...BASES];
+  const healthy = ordered.filter((b) => (mirrorCooldownUntil.get(b) ?? 0) <= now);
+  const bases = healthy.length > 0 ? healthy : ordered;
+
   let lastErr: unknown = null;
   for (const base of bases) {
     const ac = new AbortController();
@@ -27,14 +42,24 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as T;
       activeBase = base;
+      mirrorCooldownUntil.delete(base);
+      if (responseCache.size >= MAX_CACHE_ENTRIES) {
+        const firstKey = responseCache.keys().next().value;
+        if (firstKey !== undefined) responseCache.delete(firstKey);
+      }
+      responseCache.set(path, { data: json, expiresAt: Date.now() + CACHE_TTL_MS });
       return json;
     } catch (e) {
       if (signal?.aborted) throw e;
+      mirrorCooldownUntil.set(base, Date.now() + MIRROR_COOLDOWN_MS);
       lastErr = e;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onCallerAbort);
     }
+  }
+  if (cached) {
+    return cached.data as T;
   }
   throw lastErr instanceof Error ? lastErr : new Error('ALL_MIRRORS_DOWN');
 }
