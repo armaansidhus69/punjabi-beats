@@ -303,7 +303,16 @@ export async function fetchRemainingSpotifyTracks(
       break;
     }
 
-    if (!res || !res.ok) break;
+    if (!res || !res.ok) {
+      if (res && (res.status === 400 || res.status === 404)) {
+        // Spotify may have rotated its Pathfinder persisted query hash; caller falls back to embed tracks or CSV import.
+        throw new SpotifyImportError(
+          'FORMAT_CHANGED',
+          'Spotify changed its playlist API format. Use CSV import (Exportify) for full playlists.',
+        );
+      }
+      break;
+    }
 
     let body: PathfinderResponse;
     try {

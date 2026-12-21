@@ -36,7 +36,7 @@ punjabi-beats-react/
 │   ├── lyrics.tsx               # Synced LRC & plain lyrics viewer
 │   ├── jam.tsx                  # Listen Together (host/join Jam room over WebSocket)
 │   ├── login.tsx                # Google Sign-In via Supabase OAuth
-│   ├── settings.tsx             # Theme (light/dark/default), swipe-to-skip toggle, audio/update/about
+│   ├── settings.tsx             # Account/Sign Out, theme (light/dark/default), swipe-to-skip, audio/update/about
 │   ├── auth/callback.tsx        # OAuth redirect callback handler
 │   └── [...missing].tsx         # 404 / fallback route
 ├── src/
@@ -64,8 +64,9 @@ punjabi-beats-react/
 - **Background/lifecycle reconnect:** Reconnects/rehydrates the audio service when returning from background without blocking the main thread.
 - **Stream resolution:** JioSaavn primary (`src/api/saavn.ts`) with InnerTubeX (`src/api/innertubex.ts`), engine fallback (`src/api/engineFallback.ts`), and Audius fallback.
 
-### Library, Playlists, Downloads & Imports (`src/store/library.ts`, `src/store/downloads.ts`, `src/store/spotifyImport.ts`, `src/store/csvImport.ts`)
+### Library, Playlists, Cloud Sync, Downloads & Imports (`src/store/library.ts`, `src/store/librarySync.ts`, `src/store/downloads.ts`, `src/store/spotifyImport.ts`, `src/store/csvImport.ts`)
 - **Liked Songs:** `LIKED_PLAYLIST_ID` (`pl_liked_songs`) automatically syncs with liked tracks.
+- **Cloud Sync (`src/store/librarySync.ts`, `supabase/migrations/20261219_user_library.sql`):** Syncs `likes`, `recent`, and `playlists` per authenticated user to Supabase `user_library` with local-remote merge and 2.5s debounced upserts.
 - **Offline Downloads (`src/store/downloads.ts`):** Persists downloaded tracks (`pb-downloads-v1`) for single songs (via `OptionsSheet`) and playlists, shown in Library's **Downloaded Songs** section and resolved offline-first in `src/store/player.ts`.
 - **Spotify & Exportify CSV Import:**
   - `src/api/spotify.ts`, `src/api/csv.ts`, `src/api/spotifyMatcher.ts`, `src/api/resumableMatcher.ts`, `src/api/libraryDedupe.ts`.
@@ -76,7 +77,7 @@ punjabi-beats-react/
 - `src/api/lrc.ts` handles timestamp-based lyric synchronization with jitter/buffering tolerance so lyrics don't jump backward/forward erratically during seek or buffering.
 
 ### Jam Together (`src/api/jamClient.ts`, `app/jam.tsx`, `supabase/functions/jam/index.ts`)
-- Real-time shared listening room via Supabase Edge Function WebSocket (`wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam`).
+- Real-time shared listening room via Supabase Edge Function WebSocket (`wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam`), authenticated via Supabase session JWT (`withJamAuthToken`).
 
 ### Auth & App Updates (`src/api/supabase.ts`, `src/api/appUpdate.ts`, `src/store/appUpdate.ts`, `src/components/AppUpdateModal.tsx`)
 - Google OAuth via Supabase (`src/api/supabase.ts`, `app/login.tsx`, `app/auth/callback.tsx`).
@@ -84,7 +85,7 @@ punjabi-beats-react/
 
 ### UI, Player & Theme (`src/components/`, `src/theme/`)
 - `src/components/player/GlassPlayer.tsx` + `Artwork.tsx`, `Controls.tsx`, `ProgressBar.tsx`, `QueueView.tsx`, `TrackInfo.tsx`, `VolumeBar.tsx`, `BottomActions.tsx`, `Background.tsx`.
-- `MiniPlayer.tsx`, `NavDock.tsx`, `SongListRow.tsx`, `OptionsSheet.tsx`, `AudioOutputSheet.tsx`, `ToastHost.tsx`.
+- `MiniPlayer.tsx`, `NavDock.tsx`, `SongListRow.tsx`, `OptionsSheet.tsx`, `AudioOutputSheet.tsx`, `ToastHost.tsx`, `ErrorBoundary.tsx`.
 - `src/theme/useSkin.ts`, `tokens.ts`, `glass.ts`, `layout.ts`, `fonts.ts`, `motionConfig.ts` — supports glass/light/dark/default themes and desktop/mobile responsive layout.
 
 ---

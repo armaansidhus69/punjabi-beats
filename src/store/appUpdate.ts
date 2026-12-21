@@ -42,7 +42,6 @@ const FALLBACK_RELEASE_URL =
 let activeDownload: FileSystem.DownloadResumable | null = null;
 let activeLocalUri: string | null = null;
 let activeCheckController: AbortController | null = null;
-let downloadRunId = 0;
 let checkRunId = 0;
 
 function isSafeHttpsUrl(url: string): boolean {
@@ -212,7 +211,6 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
     activeCheckController?.abort();
     activeCheckController = null;
 
-    downloadRunId += 1;
     const dl = activeDownload;
     const uri = activeLocalUri;
     activeDownload = null;

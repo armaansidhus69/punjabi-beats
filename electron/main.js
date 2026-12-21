@@ -1,3 +1,4 @@
+/* global __dirname, process */
 /**
  * Punjabi Beats — desktop shell (Windows / Linux / macOS).
  * Serves the exported Expo web bundle from dist/ on a loopback port and
@@ -231,7 +232,7 @@ function startServer() {
         res.end(data);
       });
     });
-    server.listen(PORT, '127.0.0.1', () => resolve(server));
+    server.listen(0, '127.0.0.1', () => resolve(server));
   });
 }
 
@@ -239,6 +240,7 @@ let win;
 
 async function createWindow() {
   const server = await startServer();
+  const port = server.address().port;
   win = new BrowserWindow({
     width: 1080,
     height: 760,
@@ -251,12 +253,24 @@ async function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false },
   });
   win.once('ready-to-show', () => win.show());
-  win.loadURL(`http://127.0.0.1:${PORT}`);
+  win.loadURL(`http://127.0.0.1:${port}`);
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url);
     return { action: 'deny' };
   });
   win.on('closed', () => { server.close(); win = null; });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
 }
 
 app.whenReady().then(() => {
