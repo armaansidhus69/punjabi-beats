@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { checkInnerTubeHealth } from '../src/api/innertubex';
+import { supabase } from '../src/api/supabase';
 import { useAppUpdate } from '../src/store/appUpdate';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
+import { useDownloads } from '../src/store/downloads';
+import { clearLibrarySyncTimer } from '../src/store/librarySync';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type ThemeMode } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
@@ -28,6 +31,8 @@ export default function Settings() {
   const setAutoplay = usePlayer((s) => s.setAutoplay);
   const clearRecent = useLibrary((s) => s.clearRecent);
   const recentCount = useLibrary((s) => s.recent.length);
+  const downloadedCount = useDownloads((s) => Object.keys(s.songs).length);
+  const clearAllDownloads = useDownloads((s) => s.clearAllDownloads);
   const haptics = useUi((s) => s.haptics);
   const setHaptics = useUi((s) => s.setHaptics);
   const swipeToSkip = useUi((s) => s.swipeToSkip);
@@ -46,8 +51,40 @@ export default function Settings() {
   const updatePhase = useAppUpdate((s) => s.phase);
   const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
   const [focusedRow, setFocusedRow] = useState<'jam' | 'update' | null>(null);
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [accountName, setAccountName] = useState<string | null>(null);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
+
+  useEffect(() => {
+    let alive = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return;
+      const u = data.session?.user;
+      setAccountEmail(u?.email ?? null);
+      const metaName = typeof u?.user_metadata?.full_name === 'string' ? u.user_metadata.full_name : null;
+      setAccountName(metaName);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const handleSignOut = async () => {
+    if (!confirmSignOut) {
+      setConfirmSignOut(true);
+      setTimeout(() => setConfirmSignOut(false), 3000);
+      return;
+    }
+    setSigningOut(true);
+    clearLibrarySyncTimer();
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      setSigningOut(false);
+      setConfirmSignOut(false);
+    }
+  };
 
   const testInnerTube = async () => {
     setYtStatus('checking');
@@ -83,6 +120,36 @@ export default function Settings() {
       <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', marginTop: 4 * k, marginBottom: 22 * k }}>
         Playback and appearance preferences
       </Text>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Account</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k, paddingHorizontal: 16 * k, paddingVertical: 14 * k, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k }]}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+            {accountName || accountEmail || 'Signed in'}
+          </Text>
+          <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+            {accountEmail && accountName ? `${accountEmail} · Cloud Sync active` : 'Cloud Sync active · Playlists & Liked Songs'}
+          </Text>
+        </View>
+        <Pressable
+          testID="settings-sign-out"
+          disabled={signingOut}
+          onPress={() => void handleSignOut()}
+          style={({ pressed }) => [
+            {
+              paddingHorizontal: 14 * k,
+              paddingVertical: 8 * k,
+              borderRadius: 999,
+              backgroundColor: confirmSignOut ? '#FF453A' : 'rgba(255,255,255,0.1)',
+              opacity: signingOut ? 0.5 : pressed ? 0.75 : 1,
+            },
+          ]}
+        >
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>
+            {signingOut ? 'Signing out…' : confirmSignOut ? 'Confirm?' : 'Sign out'}
+          </Text>
+        </Pressable>
+      </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Appearance</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k, paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
@@ -331,6 +398,11 @@ export default function Settings() {
               </Text>
             </Pressable>
           </View>
+          {Platform.OS === 'android' && innerTubeEnabled && /^http:\/\//i.test(innerTubeUrl.trim()) && (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#FFD60A' }}>
+              Android requires https:// URLs (cleartext http:// is blocked).
+            </Text>
+          )}
           {ytStatus !== 'idle' && ytStatus !== 'checking' && (
             <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: ytStatus === 'ok' ? '#FFFFFF' : '#FF6961' }}>
               {ytStatus === 'ok' ? 'Connected to InnerTubeX server.' : 'Could not reach InnerTubeX server at this URL.'}
@@ -352,6 +424,26 @@ export default function Settings() {
             testID="settings-clear-history"
             style={({ pressed }) => [s.clearBtn, { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.75 }]}
             onPress={clearRecent}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear</Text>
+          </Pressable>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Offline downloads</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {downloadedCount} {downloadedCount === 1 ? 'song' : 'songs'} saved for offline play
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-clear-downloads"
+            disabled={downloadedCount === 0}
+            style={({ pressed }) => [
+              s.clearBtn,
+              { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k, opacity: downloadedCount === 0 ? 0.4 : pressed ? 0.75 : 1 },
+            ]}
+            onPress={() => void clearAllDownloads()}
           >
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear</Text>
           </Pressable>

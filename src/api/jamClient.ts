@@ -10,6 +10,20 @@
 
 export const DEFAULT_JAM_URL = 'wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam';
 
+export function withJamAuthToken(rawUrl: string, accessToken?: string | null): string {
+  const base = rawUrl.trim() || DEFAULT_JAM_URL;
+  const token = accessToken?.trim();
+  if (!token) return base;
+  try {
+    const parsed = new URL(base);
+    if (!parsed.hostname.endsWith('.supabase.co')) return base;
+    parsed.searchParams.set('token', token);
+    return parsed.toString();
+  } catch {
+    return base;
+  }
+}
+
 export interface JamTrack {
   id: string;
   title: string;

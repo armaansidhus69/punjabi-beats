@@ -67,13 +67,48 @@ function broadcast(room: Room, type: string, payload: unknown, exceptUserId?: st
   }
 }
 
-Deno.serve((req) => {
+const MAX_PARTICIPANTS_PER_ROOM = 25;
+
+async function verifySupabaseJwt(req: Request): Promise<string | null> {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !anonKey) return crypto.randomUUID();
+
+  const authHeader = req.headers.get("authorization") || "";
+  const headerToken = authHeader.toLowerCase().startsWith("bearer ")
+    ? authHeader.slice(7).trim()
+    : "";
+  const queryToken = new URL(req.url).searchParams.get("token")?.trim() || "";
+  const token = queryToken || headerToken;
+  if (!token) return null;
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        apikey: anonKey,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { id?: string };
+    return typeof data.id === "string" && data.id ? data.id : null;
+  } catch {
+    return null;
+  }
+}
+
+Deno.serve(async (req) => {
   if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return new Response("Expected WebSocket", { status: 426 });
   }
 
+  const verifiedUserId = await verifySupabaseJwt(req);
+  if (!verifiedUserId) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+
   const { socket, response } = Deno.upgradeWebSocket(req);
-  const userId = crypto.randomUUID();
+  const userId = verifiedUserId;
   let currentRoom: Room | null = null;
 
   socket.onmessage = (event) => {
@@ -135,6 +170,10 @@ Deno.serve((req) => {
       const room = rooms.get(code);
       if (!room) {
         send(socket, "error", { code: "ROOM_NOT_FOUND", message: "Room not found." });
+        return;
+      }
+      if (room.participants.size >= MAX_PARTICIPANTS_PER_ROOM) {
+        send(socket, "error", { code: "ROOM_FULL", message: "Room is full." });
         return;
       }
       const name = String(payload.name || "Guest");

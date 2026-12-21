@@ -7,14 +7,15 @@ import { useUi } from '../src/store/ui';
 import { FONT_MED } from '../src/theme/fonts';
 
 export default function SongDeepLink() {
-  const params = useLocalSearchParams<{ id?: string; title?: string; artist?: string }>();
+  const params = useLocalSearchParams<{ id?: string; songId?: string; title?: string; artist?: string }>();
   const playSong = usePlayer((s) => s.playSong);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const [status, setStatus] = useState('Opening shared song...');
 
   useEffect(() => {
     let alive = true;
-    const id = typeof params.id === 'string' ? params.id : '';
+    const rawId = typeof params.songId === 'string' ? params.songId : params.id;
+    const id = typeof rawId === 'string' ? rawId : '';
     const title = typeof params.title === 'string' ? params.title : '';
     const artist = typeof params.artist === 'string' ? params.artist : '';
     const query = [title, artist].filter(Boolean).join(' ') || id;
@@ -46,7 +47,7 @@ export default function SongDeepLink() {
       });
 
     return () => { alive = false; };
-  }, [params.id, params.title, params.artist, playSong, setExpanded]);
+  }, [params.id, params.songId, params.title, params.artist, playSong, setExpanded]);
 
   return (
     <View style={{ flex: 1, backgroundColor: '#050805', alignItems: 'center', justifyContent: 'center', gap: 12 }}>

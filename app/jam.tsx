@@ -9,6 +9,7 @@ import {
   connectJam,
   estimatePositionMs,
   jamCommands,
+  withJamAuthToken,
   type JamInbound,
   type JamParticipant,
   type JamPlayback,
@@ -19,6 +20,7 @@ import {
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useUi } from '../src/store/ui';
+import { supabase } from '../src/api/supabase';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import type { Song } from '../src/api/saavn';
 import { fmtTime } from '../src/theme/tokens';
@@ -151,7 +153,7 @@ export default function Jam() {
   }, [socketRef]);
 
   const connect = useCallback(
-    (mode: 'join' | 'create', roomMode: 'host_only' | 'collaborative' = 'host_only') => {
+    async (mode: 'join' | 'create', roomMode: 'host_only' | 'collaborative' = 'host_only') => {
       const trimmedName = name.trim() || `Guest${Math.floor(100 + Math.random() * 900)}`;
       if (mode === 'join' && roomCode.trim().length < 4) {
         setErrorText('Enter the 6-character room code');
@@ -161,8 +163,16 @@ export default function Jam() {
       setStatus('connecting');
       setPhase('connecting');
       socketRef.current?.close();
+      let accessToken: string | null = null;
+      try {
+        const { data } = await supabase.auth.getSession();
+        accessToken = data.session?.access_token ?? null;
+      } catch {
+        accessToken = null;
+      }
+      const targetUrl = withJamAuthToken(serverUrl.trim() || DEFAULT_JAM_URL, accessToken);
       socketRef.current = connectJam(
-        serverUrl.trim() || DEFAULT_JAM_URL,
+        targetUrl,
         handleMessage,
         (s) => {
           setStatus(s);

@@ -13,6 +13,7 @@ import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
 import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { ToastHost } from '../src/components/ToastHost';
 import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
@@ -20,6 +21,12 @@ import { useUi } from '../src/store/ui';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../src/api/supabase';
+import { useLibrary } from '../src/store/library';
+import {
+  clearLibrarySyncTimer,
+  pullAndMergeLibrary,
+  scheduleLibraryPush,
+} from '../src/store/librarySync';
 import LoginScreen from './login';
 
 function WebOnlyNotice() {
@@ -169,6 +176,22 @@ export default function Layout() {
   }, []);
 
   useEffect(() => {
+    const uid = user?.id;
+    if (!uid) {
+      clearLibrarySyncTimer();
+      return;
+    }
+    void pullAndMergeLibrary(uid);
+    const unsubLibrary = useLibrary.subscribe(() => {
+      scheduleLibraryPush(uid);
+    });
+    return () => {
+      unsubLibrary();
+      clearLibrarySyncTimer();
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     if (document.getElementById('pb-dark-scrollbars')) return;
     const style = document.createElement('style');
@@ -242,17 +265,18 @@ export default function Layout() {
     );
   }
   return (
-    <SafeAreaProvider>
-      <StatusBar style={isLight ? 'dark' : 'light'} />
-      {!booted && <BootSplash onDone={() => setBooted(true)} />}
-      <Chrome>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: C.bg },
-            animation: 'fade',
-          }}
-        >
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <StatusBar style={isLight ? 'dark' : 'light'} />
+        {!booted && <BootSplash onDone={() => setBooted(true)} />}
+        <Chrome>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: C.bg },
+              animation: 'fade',
+            }}
+          >
           <Stack.Screen name="index" />
           <Stack.Screen name="search" />
           <Stack.Screen name="artist" />
@@ -266,6 +290,7 @@ export default function Layout() {
         </Stack>
       </Chrome>
     </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }
 

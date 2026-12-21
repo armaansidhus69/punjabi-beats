@@ -3,14 +3,20 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { nonBlockingStorage } from './asyncPersistStorage';
 import type { Song } from '../api/saavn';
 import type { PlaylistSortMode } from './playlistSort';
+import {
+  LIKED_PLAYLIST_ID,
+  syncLikedPlaylist,
+  type LibraryPlaylist,
+  type PlaylistSong,
+} from './librarySyncLogic';
 
-export type PlaylistSong = Song & { addedAt?: number };
-export type { PlaylistSortMode };
+export type { LibraryPlaylist, PlaylistSong, PlaylistSortMode };
+export { LIKED_PLAYLIST_ID, syncLikedPlaylist };
 
 interface LibraryState {
   likes: Song[];
   recent: Song[];
-  playlists: { id: string; name: string; songs: PlaylistSong[]; sortMode?: PlaylistSortMode; pinned?: boolean }[];
+  playlists: LibraryPlaylist[];
   toggleLike: (song: Song) => void;
   togglePin: (playlistId: string) => void;
   pushRecent: (song: Song) => void;
@@ -21,24 +27,6 @@ interface LibraryState {
   setPlaylistSortMode: (playlistId: string, sortMode: PlaylistSortMode) => void;
   deletePlaylist: (playlistId: string) => void;
   clearRecent: () => void;
-}
-
-export const LIKED_PLAYLIST_ID = 'pl_liked_songs';
-
-function syncLikedPlaylist(
-  playlists: LibraryState['playlists'],
-  likes: Song[],
-): LibraryState['playlists'] {
-  const existing = playlists.find((p) => p.id === LIKED_PLAYLIST_ID);
-  const others = playlists.filter((p) => p.id !== LIKED_PLAYLIST_ID);
-  if (likes.length === 0) return others;
-  const likedPl = {
-    ...(existing ?? {}),
-    id: LIKED_PLAYLIST_ID,
-    name: existing?.name ?? 'Liked Songs',
-    songs: likes,
-  };
-  return existing ? playlists.map((p) => (p.id === LIKED_PLAYLIST_ID ? likedPl : p)) : [likedPl, ...others];
 }
 
 export const useLibrary = create<LibraryState>()(
