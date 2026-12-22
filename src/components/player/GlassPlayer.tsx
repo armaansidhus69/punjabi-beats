@@ -99,7 +99,7 @@ export function GlassPlayer() {
     buffering,
   });
   lastLyricIdxRef.current = lyricIdx;
-  const activeLyric = lyricIdx >= 0 ? lines[lyricIdx].text : null;
+  const activeLyric = lyricIdx >= 0 ? (lines[lyricIdx]?.text ?? null) : null;
 
   /** anchor by centre: pct = fraction of player height (0–1), h = element height in base px */
   const A = (pct: number, h: number) => ({ top: pct * H - (h * S) / 2 });

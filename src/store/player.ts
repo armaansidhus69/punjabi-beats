@@ -79,6 +79,7 @@ const MAX_PLAYLIST_WINDOW = 60;
 let player: AudioPlaylist | null = null;
 let lockScreenActivated = false;
 let windowOffset = 0;
+let windowSongIndices: number[] = [];
 let syncingPlaylist = false;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
@@ -132,6 +133,7 @@ function maybePrefetchAutoDj() {
         }
       }
     })
+    .catch(() => {})
     .finally(() => {
       prefetchingAutoDj = false;
     });
@@ -288,80 +290,96 @@ function ensurePlaylist(): AudioPlaylist {
     player.volume = st0.volume;
 
     player.addListener('playlistStatusUpdate', (s) => {
-      const st = usePlayer.getState();
-      if (st.current === null) return;
-      const statusDuration = Number(s.duration);
-      const duration = statusDuration > 0
-        ? statusDuration
-        : (st.current.duration > 0 ? st.current.duration : st.duration);
-      const statusPosition = Number(s.currentTime);
-      const position = resolveSeekPosition(statusPosition, st.position);
-      usePlayer.setState({
-        position,
-        duration,
-        buffering: Boolean(s.isBuffering),
-        playing: typeof s.playing === 'boolean' ? s.playing : st.playing,
-      });
-      if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
-        triggerSleepFadeOut();
-      }
-      if (s.didJustFinish && !syncingPlaylist) {
-        usePlayer.getState().onEnded();
+      try {
+        const st = usePlayer.getState();
+        if (st.current === null) return;
+        const statusDuration = Number(s.duration);
+        const duration = statusDuration > 0
+          ? statusDuration
+          : (st.current.duration > 0 ? st.current.duration : st.duration);
+        const statusPosition = Number(s.currentTime);
+        const position = resolveSeekPosition(statusPosition, st.position);
+        usePlayer.setState({
+          position,
+          duration,
+          buffering: Boolean(s.isBuffering),
+          playing: typeof s.playing === 'boolean' ? s.playing : st.playing,
+        });
+        if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
+          triggerSleepFadeOut();
+        }
+        if (s.didJustFinish && !syncingPlaylist) {
+          setTimeout(() => {
+            try { usePlayer.getState().onEnded(); } catch {}
+          }, 0);
+        }
+      } catch {
+        // never crash on transient native playback status events
       }
     });
 
     player.addListener('trackChanged', ({ currentIndex }) => {
-      if (syncingPlaylist || typeof currentIndex !== 'number' || currentIndex < 0) return;
-      const st = usePlayer.getState();
-      if (st.sleepTimerEndOfTrack) {
-        player?.pause();
-        usePlayer.setState({ sleepTimerEndOfTrack: false, playing: false });
-        return;
-      }
-      const queueIdx = windowOffset + currentIndex;
-      const song = st.queue[queueIdx];
-      if (!song) return;
-      if (queueIdx !== st.index || st.current?.id !== song.id) {
-        usePlayer.setState({
-          current: song,
-          index: queueIdx,
-          position: 0,
-          duration: song.duration,
-          error: null,
-        });
-        useLibrary.getState().pushRecent(song);
-        try { updateLockScreen(song); } catch {}
-        if (Platform.OS === 'web' && typeof document !== 'undefined') {
-          const probe = document.createElement('audio');
-          if (!probe.canPlayType('audio/mp4; codecs="mp4a.40.2"')) {
-            startPlaybackWithFallback(song);
-          }
+      try {
+        if (syncingPlaylist || typeof currentIndex !== 'number' || currentIndex < 0) return;
+        const st = usePlayer.getState();
+        if (st.sleepTimerEndOfTrack) {
+          setTimeout(() => {
+            try { player?.pause(); } catch {}
+            usePlayer.setState({ sleepTimerEndOfTrack: false, playing: false });
+          }, 0);
+          return;
         }
-        maybePrefetchAutoDj();
+        const queueIdx = windowSongIndices[currentIndex] ?? (windowOffset + currentIndex);
+        const song = st.queue[queueIdx];
+        if (!song) return;
+        if (queueIdx !== st.index || st.current?.id !== song.id) {
+          usePlayer.setState({
+            current: song,
+            index: queueIdx,
+            position: 0,
+            duration: song.duration,
+            error: null,
+          });
+          useLibrary.getState().pushRecent(song);
+          try { updateLockScreen(song); } catch {}
+          if (Platform.OS === 'web' && typeof document !== 'undefined') {
+            const probe = document.createElement('audio');
+            if (!probe.canPlayType('audio/mp4; codecs="mp4a.40.2"')) {
+              startPlaybackWithFallback(song);
+            }
+          }
+          maybePrefetchAutoDj();
+        }
+      } catch {
+        // never crash on native trackChanged events
       }
     });
 
     if (Platform.OS === 'web' && progressTimer === null) {
       progressTimer = setInterval(() => {
-        if (!player) return;
-        const st = usePlayer.getState();
-        if (!st.current) return;
-        const pollPosition = Number(player.currentTime);
-        const pollDuration = Number(player.duration);
-        const duration = pollDuration > 0
-          ? pollDuration
-          : (st.current.duration > 0 ? st.current.duration : st.duration);
-        const nextPos = resolveSeekPosition(pollPosition, st.position);
-        const nativePlaying = typeof player.playing === 'boolean' ? player.playing : st.playing;
-        const reachedEndOnWeb =
-          duration > 2 && nextPos >= duration - 0.35 && !nativePlaying && st.playing && !userPaused;
-        usePlayer.setState({
-          position: nextPos,
-          duration,
-          playing: nativePlaying,
-        });
-        if (reachedEndOnWeb) {
-          usePlayer.getState().onEnded();
+        try {
+          if (!player) return;
+          const st = usePlayer.getState();
+          if (!st.current) return;
+          const pollPosition = Number(player.currentTime);
+          const pollDuration = Number(player.duration);
+          const duration = pollDuration > 0
+            ? pollDuration
+            : (st.current.duration > 0 ? st.current.duration : st.duration);
+          const nextPos = resolveSeekPosition(pollPosition, st.position);
+          const nativePlaying = typeof player.playing === 'boolean' ? player.playing : st.playing;
+          const reachedEndOnWeb =
+            duration > 2 && nextPos >= duration - 0.35 && !nativePlaying && st.playing && !userPaused;
+          usePlayer.setState({
+            position: nextPos,
+            duration,
+            playing: nativePlaying,
+          });
+          if (reachedEndOnWeb) {
+            usePlayer.getState().onEnded();
+          }
+        } catch {
+          // ignore transient web progress polling errors
         }
       }, 500);
     }
@@ -401,6 +419,7 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
   syncingPlaylist = true;
   try {
     p.clear();
+    windowSongIndices = [];
     let added = 0;
     let mappedActive = 0;
     for (let i = start; i < end; i++) {
@@ -409,6 +428,7 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
       if (!uri) continue;
       if (i === activeIndex) mappedActive = added;
       p.add({ uri, name: s.title });
+      windowSongIndices.push(i);
       added++;
     }
     if (added > 0 && mappedActive < added) {
