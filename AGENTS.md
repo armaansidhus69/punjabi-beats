@@ -32,7 +32,7 @@ punjabi-beats-react/
 │   ├── search.tsx               # Search + search history
 │   ├── artist.tsx               # Artist profile, top songs, albums
 │   ├── album.tsx                # Album detail & tracklist
-│   ├── song.tsx                 # Deep-linked song handler (punjabibeats://song?... / https://punjabibeats.app/song?...)
+│   ├── song.tsx                 # Deep-linked song handler + deepLinks.ts (song, jam, artist, album)
 │   ├── lyrics.tsx               # Synced LRC & plain lyrics viewer
 │   ├── jam.tsx                  # Listen Together (host/join Jam room over WebSocket)
 │   ├── login.tsx                # Google Sign-In via Supabase OAuth
@@ -76,8 +76,8 @@ punjabi-beats-react/
 - Fetches synced LRC and plain lyrics from LRCLIB (`fetchLyricsFromLrclib`).
 - `src/api/lrc.ts` handles timestamp-based lyric synchronization with jitter/buffering tolerance so lyrics don't jump backward/forward erratically during seek or buffering.
 
-### Jam Together (`src/api/jamClient.ts`, `app/jam.tsx`, `supabase/functions/jam/index.ts`)
-- Real-time shared listening room via Supabase Edge Function WebSocket (`wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam`), authenticated via Supabase session JWT (`withJamAuthToken`).
+### Jam Together (`src/api/jamClient.ts`, `src/store/jam.ts`, `app/jam.tsx`, `supabase/functions/jam/index.ts`)
+- Real-time shared listening room via Supabase Edge Function WebSocket (`wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam`), authenticated via Supabase session JWT (`withJamAuthToken`), with persistent `useJam` session state and Spotify-style drift/playback sync.
 
 ### Auth & App Updates (`src/api/supabase.ts`, `src/api/appUpdate.ts`, `src/store/appUpdate.ts`, `src/components/AppUpdateModal.tsx`)
 - Google OAuth via Supabase (`src/api/supabase.ts`, `app/login.tsx`, `app/auth/callback.tsx`).

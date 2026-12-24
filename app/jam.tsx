@@ -1,26 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, TextInput, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path, Polygon, Rect } from 'react-native-svg';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  DEFAULT_JAM_URL,
-  connectJam,
-  estimatePositionMs,
-  jamCommands,
-  withJamAuthToken,
-  type JamInbound,
-  type JamParticipant,
-  type JamPlayback,
-  type JamSocket,
-  type JamSyncState,
-  type JamTrack,
-} from '../src/api/jamClient';
+import { estimatePositionMs } from '../src/api/jamClient';
+import { jamShareUrl } from '../src/api/deepLinks';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useUi } from '../src/store/ui';
-import { supabase } from '../src/api/supabase';
+import { songToJamTrack, useJam } from '../src/store/jam';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import type { Song } from '../src/api/saavn';
 import { fmtTime } from '../src/theme/tokens';
@@ -29,196 +17,49 @@ import { UI } from '../src/theme/glass';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 
 /**
- * Jam — Listen Together, same layout as the original app's Jam screen:
- * lobby ("Jam together", Host a room / Join with a code, Recent rooms),
- * room (Room CODE header, participants row, now-playing card with host
- * controls, Shared Queue with search-to-add). No chat — matching the
- * original UI. Works with any LastWave-Jam compatible server.
+ * Jam — Spotify-style Listen Together room backed by persistent useJam store
+ * so the room stays connected when browsing other screens.
  */
-
-type Phase = 'menu' | 'connecting' | 'room';
-const RECENT_KEY = 'pb-jam-recent';
-
 export default function Jam() {
+  const params = useLocalSearchParams<{ code?: string }>();
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
-  const [phase, setPhase] = useState<Phase>('menu');
+  const phase = useJam((st) => st.phase);
+  const errorText = useJam((st) => st.errorText);
+  const state = useJam((st) => st.state);
+  const playback = useJam((st) => st.playback);
+  const recent = useJam((st) => st.recent);
+  const serverUrl = useJam((st) => st.serverUrl);
+  const setServerUrl = useJam((st) => st.setServerUrl);
+  const loadRecent = useJam((st) => st.loadRecent);
+  const connectRoom = useJam((st) => st.connectRoom);
+  const leaveRoom = useJam((st) => st.leaveRoom);
+  const hostAction = useJam((st) => st.hostAction);
+  const playTrackInRoom = useJam((st) => st.playTrackInRoom);
+  const suggestTrackInRoom = useJam((st) => st.suggestTrackInRoom);
+  const publishQueue = useJam((st) => st.publishQueue);
+
+  const playlists = useLibrary((st) => st.playlists);
+  const playing = usePlayer((st) => st.playing);
+
   const [name, setName] = useState('');
   const [roomCode, setRoomCode] = useState('');
-  const [recent, setRecent] = useState<string[]>([]);
-  const [status, setStatus] = useState<'connecting' | 'open' | 'closed' | 'error'>('closed');
-  const [errorText, setErrorText] = useState<string | null>(null);
-  const [state, setState] = useState<JamSyncState | null>(null);
-  const [playback, setPlayback] = useState<JamPlayback | null>(null);
-  const [serverUrl, setServerUrl] = useState(DEFAULT_JAM_URL);
+  const [roomMode, setRoomMode] = useState<'collaborative' | 'host_only'>('collaborative');
   const [queueQuery, setQueueQuery] = useState('');
   const [queueResults, setQueueResults] = useState<Song[]>([]);
   const [queueSearching, setQueueSearching] = useState(false);
 
-  const socketRef = useRefSocket();
-  const roomQueueRef = useRef<JamTrack[]>([]);
-  const myIdRef = useRef<string | null>(null);
-  const phaseRef = useRef<Phase>('menu');
   useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
+    loadRecent();
+  }, [loadRecent]);
 
   useEffect(() => {
-    AsyncStorage.getItem(RECENT_KEY)
-      .then((v) => v && setRecent(JSON.parse(v)))
-      .catch(() => {});
-  }, []);
-
-  const rememberRoom = useCallback((code: string) => {
-    setRecent((prev) => {
-      const next = [code, ...prev.filter((c) => c !== code)].slice(0, 5);
-      AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
-
-  const playSong = usePlayer((s) => s.playSong);
-  const playlists = useLibrary((s) => s.playlists);
-  const toggle = usePlayer((s) => s.toggle);
-  const next = usePlayer((s) => s.next);
-  const position = usePlayer((s) => s.position);
-  const playing = usePlayer((s) => s.playing);
-
-  const resolveAndPlay = useCallback(
-    async (track: { title: string; artist: string }, queueFrom: string) => {
-      const res = await searchSongsWithFallback(`${track.title} ${track.artist}`, 10).catch(() => []);
-      const match =
-        res.find((s) => s.title.toLowerCase() === track.title.toLowerCase()) ??
-        res.find((s) => s.title.toLowerCase().includes(track.title.toLowerCase().slice(0, 12))) ??
-        res[0];
-      if (match) playSong(match, [match], queueFrom);
-      else useUi.getState().showToast(`Couldn't find "${track.title}" locally`);
-    },
-    [playSong],
-  );
-
-  const handleMessage = useCallback(
-    (msg: JamInbound) => {
-      switch (msg.type) {
-        case 'sync_state': {
-          const st = msg.payload as JamSyncState;
-          setState(st);
-          setPlayback(st.playback);
-          myIdRef.current = st.user_id;
-          rememberRoom(st.room_code);
-          setPhase('room');
-          break;
-        }
-        case 'sync_playback': {
-          const pb = msg.payload as JamPlayback & { action?: string };
-          setPlayback(pb);
-          if (pb.queue) roomQueueRef.current = pb.queue;
-          const track = pb.current_track;
-          if (track) resolveAndPlay(track, 'Jam');
-          break;
-        }
-        case 'queue_updated': {
-          const { queue } = msg.payload as { queue: JamTrack[] };
-          roomQueueRef.current = queue ?? [];
-          setPlayback((prev) => (prev ? { ...prev, queue: queue ?? [] } : prev));
-          break;
-        }
-        case 'participant_joined': {
-          const joined = msg.payload as JamParticipant;
-          setState((prev) => (prev && !prev.participants.some((p) => p.user_id === joined.user_id)
-            ? { ...prev, participants: [...prev.participants, joined] }
-            : prev));
-          break;
-        }
-        case 'participant_left': {
-          const left = msg.payload as { user_id: string };
-          setState((prev) => (prev ? { ...prev, participants: prev.participants.filter((p) => p.user_id !== left.user_id) } : prev));
-          break;
-        }
-        case 'error': {
-          const err = msg.payload as { code: string; message?: string };
-          useUi.getState().showToast(err.code === 'rate_limited' ? 'Slow down — try again in a minute' : err.message || err.code);
-          break;
-        }
-        default:
-          break;
-      }
-    },
-    [resolveAndPlay, rememberRoom],
-  );
-
-  const send = useCallback((type: string, payload?: unknown) => {
-    socketRef.current?.send(type, payload);
-  }, [socketRef]);
-
-  const connect = useCallback(
-    async (mode: 'join' | 'create', roomMode: 'host_only' | 'collaborative' = 'host_only') => {
-      const trimmedName = name.trim() || `Guest${Math.floor(100 + Math.random() * 900)}`;
-      if (mode === 'join' && roomCode.trim().length < 4) {
-        setErrorText('Enter the 6-character room code');
-        return;
-      }
-      setErrorText(null);
-      setStatus('connecting');
-      setPhase('connecting');
-      socketRef.current?.close();
-      let accessToken: string | null = null;
-      try {
-        const { data } = await supabase.auth.getSession();
-        accessToken = data.session?.access_token ?? null;
-      } catch {
-        accessToken = null;
-      }
-      const targetUrl = withJamAuthToken(serverUrl.trim() || DEFAULT_JAM_URL, accessToken);
-      socketRef.current = connectJam(
-        targetUrl,
-        handleMessage,
-        (s) => {
-          setStatus(s);
-          if (s === 'open') {
-            if (mode === 'create') send('create_room', { name: trimmedName, room_mode: roomMode });
-            else send('join_room', { room_code: roomCode.trim().toUpperCase(), name: trimmedName });
-          }
-          if (s === 'closed' || s === 'error') {
-            if (phaseRef.current === 'room') useUi.getState().showToast('Jam room disconnected');
-            setPhase('menu');
-            setStatus('error');
-            setErrorText('Could not reach the Jam server. Retry or change the server URL.');
-          }
-        },
-      );
-    },
-    [name, roomCode, serverUrl, handleMessage, send, socketRef],
-  );
-
-  const leaveRoom = useCallback(() => {
-    socketRef.current?.close();
-    socketRef.current = null;
-    setPhase('menu');
-    setState(null);
-    setPlayback(null);
-  }, [socketRef]);
-
-  // Keepalive ping every 20s so Supabase Edge Function WebSocket doesn't idle-timeout.
-  useEffect(() => {
-    if (phase !== 'room') return;
-    const t = setInterval(() => {
-      send('ping', Date.now());
-    }, 20_000);
-    return () => clearInterval(t);
-  }, [phase, send]);
-
-  // Host heartbeat: keep the room informed of the local position.
-  useEffect(() => {
-    if (phase !== 'room' || !state?.is_host || !playing) return;
-    const t = setInterval(() => {
-      send('playback_action', { action: 'sync_position', position_ms: Math.round(position * 1000), client_time_ms: Date.now() });
-    }, 5000);
-    return () => clearInterval(t);
-  }, [phase, playing, position, send, state?.is_host]);
-
-  useEffect(() => () => socketRef.current?.close(), [socketRef]);
+    const incoming = typeof params.code === 'string' ? params.code.trim().toUpperCase() : '';
+    if (incoming.length >= 4) {
+      setRoomCode(incoming);
+    }
+  }, [params.code]);
 
   // Queue search — debounced.
   useEffect(() => {
@@ -238,49 +79,25 @@ export default function Jam() {
   }, [queueQuery]);
 
   const amHost = !!state?.is_host;
-  const roomPos = playback ? estimatePositionMs({ position_ms: playback.position_ms, server_time_ms: playback.server_time_ms, is_playing: playback.is_playing }) : 0;
+  const canControl = amHost || state?.room_mode === 'collaborative';
+  const roomPos = playback
+    ? estimatePositionMs({
+        position_ms: playback.position_ms,
+        server_time_ms: playback.server_time_ms,
+        is_playing: playback.is_playing,
+      })
+    : 0;
   const durationS = playback?.current_track ? playback.current_track.duration_ms / 1000 : 0;
   const fmtPos = (ms: number) => fmtTime(Math.floor(ms / 1000));
 
-  const hostAction = (action: 'play' | 'pause' | 'skip_next' | 'skip_prev') => {
-    if (!amHost) {
-      useUi.getState().showToast('Only the host controls playback');
-      return;
-    }
-    send('playback_action', { action, position_ms: Math.round(position * 1000), client_time_ms: Date.now() });
-    if (action === 'play' && !playing) toggle();
-    if (action === 'pause' && playing) toggle();
-    if (action === 'skip_next') next();
-  };
-
-  /** Publish the accumulated shared queue (host only). */
-  const publishQueue = useCallback(
-    (tracks: JamTrack[]) => {
-      if (!amHost) return;
-      setPlayback((prev) => (prev ? { ...prev, queue: tracks } : prev));
-      send('queue_update', { tracks });
-    },
-    [amHost, send],
-  );
-
-  const toJamTrack = (song: Song): JamTrack => ({
-    id: song.id,
-    title: song.title,
-    artist: song.artist,
-    duration_ms: Math.round((song.duration || 0) * 1000),
-    artwork: song.artwork ?? null,
-    stream_url: song.streamUrl ?? null,
-  });
-
   const addToQueue = (song: Song) => {
-    const track = toJamTrack(song);
-    if (amHost) {
-      roomQueueRef.current = [...roomQueueRef.current, track];
-      publishQueue(roomQueueRef.current);
+    const track = songToJamTrack(song);
+    if (canControl) {
+      const nextQueue = [...(playback?.queue ?? []), track];
+      publishQueue(nextQueue);
       useUi.getState().showToast('Added to the shared queue');
     } else {
-      send('suggest_track', { track });
-      useUi.getState().showToast('Suggested to the host');
+      suggestTrackInRoom(song);
     }
   };
 
@@ -289,14 +106,12 @@ export default function Jam() {
       useUi.getState().showToast(`"${playlistName}" is empty`);
       return;
     }
-    const tracks = songs.map(toJamTrack);
-    if (amHost) {
-      roomQueueRef.current = [...roomQueueRef.current, ...tracks];
-      publishQueue(roomQueueRef.current);
+    const tracks = songs.map(songToJamTrack);
+    if (canControl) {
+      publishQueue([...(playback?.queue ?? []), ...tracks]);
       useUi.getState().showToast(`Shared "${playlistName}" (${tracks.length} songs)`);
     } else {
-      tracks.forEach((track) => send('suggest_track', { track }));
-      useUi.getState().showToast(`Suggested "${playlistName}" to the host`);
+      songs.forEach((song) => suggestTrackInRoom(song));
     }
   };
 
@@ -312,7 +127,7 @@ export default function Jam() {
       <View style={[s.card, { marginTop: 10 * k }]}>
         <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: UI.text }}>Host a room</Text>
         <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: UI.muted, marginTop: 2 * k, marginBottom: 12 * k }}>
-          Start a room and share the code with friends.
+          Start a room and share the code or invite link with friends.
         </Text>
         <TextInput
           testID="jam-name-input"
@@ -323,9 +138,28 @@ export default function Jam() {
           maxLength={32}
           style={[s.input, { marginBottom: 10 * k }]}
         />
+        <View style={{ flexDirection: 'row', gap: 8 * k, marginBottom: 10 * k }}>
+          {(['collaborative', 'host_only'] as const).map((m) => {
+            const active = roomMode === m;
+            return (
+              <Pressable
+                key={m}
+                onPress={() => setRoomMode(m)}
+                style={[
+                  { flex: 1, paddingVertical: 8 * k, borderRadius: 999, alignItems: 'center' },
+                  active ? { backgroundColor: UI.primaryBg } : s.secondaryPill,
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? UI.primaryText : UI.text }}>
+                  {m === 'collaborative' ? 'Everyone controls' : 'Host only'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <Pressable
           testID="jam-create"
-          onPress={() => connect('create', 'host_only')}
+          onPress={() => void connectRoom({ mode: 'create', name, roomMode })}
           style={({ pressed }) => [s.primaryPill, { paddingHorizontal: 20 * k, paddingVertical: 11 * k, alignItems: 'center' }, pressed && { opacity: 0.85 }]}
         >
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: UI.primaryText }}>Create Room</Text>
@@ -349,8 +183,8 @@ export default function Jam() {
           style={[s.input, { marginBottom: 10 * k, letterSpacing: 4 * k, textAlign: 'center' }]}
         />
         <Pressable
-          testID="jam-join"
-          onPress={() => connect('join')}
+          onPress={() => void connectRoom({ mode: 'join', name, roomCode })}
+          disabled={!roomCode.trim()}
           style={({ pressed }) => [s.primaryPill, { paddingHorizontal: 20 * k, paddingVertical: 11 * k, alignItems: 'center' }, pressed && { opacity: 0.85 }, !roomCode.trim() && { opacity: 0.4 }]}
         >
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: UI.primaryText }}>Join Room</Text>
@@ -359,49 +193,58 @@ export default function Jam() {
 
       {/* Recent rooms */}
       {recent.length > 0 && (
-        <View style={s.card}>
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: UI.text, marginBottom: 8 * k }}>Recent rooms</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k }}>
-            {recent.map((code) => (
-              <Pressable
-                key={code}
-                testID={`jam-recent-${code}`}
-                onPress={() => { setRoomCode(code); connect('join'); }}
-                style={({ pressed }) => [s.secondaryPill, { paddingHorizontal: 14 * k, paddingVertical: 7 * k }, pressed && { opacity: 0.75 }]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: UI.text }}>{code}</Text>
-              </Pressable>
-            ))}
-          </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k }}>
+          {recent.map((code) => (
+            <Pressable
+              key={code}
+              onPress={() => {
+                setRoomCode(code);
+                void connectRoom({ mode: 'join', name, roomCode: code });
+              }}
+              style={[s.secondaryPill, { paddingHorizontal: 14 * k, paddingVertical: 7 * k }]}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: UI.text }}>{code}</Text>
+            </Pressable>
+          ))}
         </View>
       )}
 
+      {/* Server URL */}
       <TextInput
-        testID="jam-server-input"
         value={serverUrl}
         onChangeText={setServerUrl}
-        placeholder="Jam server URL"
+        placeholder="wss://..."
         placeholderTextColor="rgba(255,255,255,0.3)"
         autoCapitalize="none"
-        style={[s.input, { fontSize: 11 }]}
+        autoCorrect={false}
+        style={[s.input, { fontSize: 11 * k, opacity: 0.7 }]}
       />
 
-      {phase === 'connecting' && <ActivityIndicator color="#FFFFFF" style={{ marginTop: 10 }} />}
-      {errorText && <Text testID="jam-error" style={{ fontFamily: FONT_MED, fontSize: 13, color: UI.danger }}>{errorText}</Text>}
+      {errorText && <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FF6B6B' }}>{errorText}</Text>}
     </View>
   );
 
-  if (phase !== 'room') {
+  if (phase === 'menu') {
     return (
       <View style={s.root}>
-        <BackHeader k={k} />
-        <FlatList
-          data={[] as number[]}
-          keyExtractor={(i) => String(i)}
-          renderItem={() => null}
-          ListHeaderComponent={lobby}
-          contentContainerStyle={{ paddingBottom: bottomPad }}
-        />
+        <ScrollView contentContainerStyle={{ paddingTop: 14 * k, paddingBottom: bottomPad }}>
+          <View style={{ paddingHorizontal: 20 * k }}>
+            <BackHeader k={k} />
+          </View>
+          {lobby}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  if (phase === 'connecting') {
+    return (
+      <View style={[s.root, { padding: 20 * k }]}>
+        <BackHeader k={k} label="Cancel" onBack={leaveRoom} />
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14 * k }}>
+          <ActivityIndicator color="#FFFFFF" size="large" />
+          <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: UI.muted }}>Connecting to Jam room…</Text>
+        </View>
       </View>
     );
   }
@@ -411,19 +254,50 @@ export default function Jam() {
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <FlatList
           data={queueResults}
-          keyExtractor={(s) => s.id}
+          keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }}
           ListHeaderComponent={
             <View style={{ marginBottom: 16 * k }}>
-              {/* Room header */}
-              <BackHeader k={k} label="Leave" onBack={leaveRoom} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                <BackHeader k={k} label="Back" />
+                <Pressable
+                  onPress={leaveRoom}
+                  style={({ pressed }) => [
+                    s.secondaryPill,
+                    { height: 36, paddingHorizontal: 14, justifyContent: 'center', marginBottom: 14 },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13, color: '#FF6B6B' }}>Leave</Text>
+                </Pressable>
+              </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
                 <Text testID="jam-room-code" style={{ fontFamily: FONT_BOLD, fontSize: 26 * k, color: UI.text, letterSpacing: 2 * k, flex: 1 }}>
                   Room {state?.room_code ?? roomCode}
                 </Text>
+                <Pressable
+                  testID="jam-share-invite"
+                  onPress={() => {
+                    const code = state?.room_code ?? roomCode;
+                    if (!code) return;
+                    const url = jamShareUrl(code);
+                    const msg = `Join my Punjabi Beats Jam room (${code}): ${url}`;
+                    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                      navigator.clipboard.writeText(url).then(() => useUi.getState().showToast('Jam invite link copied')).catch(() => {});
+                    } else {
+                      Share.share({ title: 'Join Punjabi Beats Jam', message: msg }).catch(() => {});
+                    }
+                  }}
+                  style={({ pressed }) => [
+                    { paddingHorizontal: 14 * k, paddingVertical: 8 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)' },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: UI.text }}>Share Invite</Text>
+                </Pressable>
               </View>
               <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: UI.muted, marginTop: 4 * k }}>
-                {amHost ? 'You are the host 👑' : 'Guest mode'}
+                {amHost ? 'You are the host 👑' : state?.room_mode === 'collaborative' ? 'Collaborative Jam · Everyone can control' : 'Guest mode'}
               </Text>
 
               {/* Participants row */}
@@ -447,7 +321,7 @@ export default function Jam() {
                   {playback?.current_track?.title ?? 'Nothing playing'}
                 </Text>
                 <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: UI.muted, marginTop: 2 * k }}>
-                  {playback?.current_track?.artist ?? 'Start a song from your player'}
+                  {playback?.current_track?.artist ?? 'Search below to play a song'}
                 </Text>
                 {durationS > 0 && (
                   <View style={{ marginTop: 10 * k }}>
@@ -460,7 +334,7 @@ export default function Jam() {
                     </View>
                   </View>
                 )}
-                {amHost && (
+                {canControl && (
                   <View style={{ flexDirection: 'row', gap: 18, alignItems: 'center', marginTop: 14 }}>
                     <Pressable testID="jam-skip-prev" onPress={() => hostAction('skip_prev')} hitSlop={8}>
                       <Svg width={20} height={20} viewBox="0 0 24 24">
@@ -518,7 +392,7 @@ export default function Jam() {
                 testID="jam-queue-search"
                 value={queueQuery}
                 onChangeText={setQueueQuery}
-                placeholder="Add a song to the shared queue…"
+                placeholder="Search a song to play or add…"
                 placeholderTextColor="rgba(255,255,255,0.35)"
                 style={[s.input, { marginBottom: 8 }]}
               />
@@ -534,9 +408,9 @@ export default function Jam() {
                         <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5, color: UI.text }}>{t.title}</Text>
                         <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.muted }}>{t.artist}</Text>
                       </View>
-                      {amHost && (
+                      {canControl && (
                         <Pressable
-                          onPress={() => send('playback_action', { action: 'change_track', track: t })}
+                          onPress={() => playTrackInRoom({ id: t.id, title: t.title, artist: t.artist, album: 'Jam', duration: Math.round((t.duration_ms || 0) / 1000), artwork: t.artwork || '', streamUrl: t.stream_url || '' })}
                           style={({ pressed }) => [s.secondaryPill, { paddingHorizontal: 12, paddingVertical: 6 }, pressed && { opacity: 0.75 }]}
                         >
                           <Text style={{ fontFamily: FONT_SEMI, fontSize: 12, color: UI.text }}>Play</Text>
@@ -557,6 +431,14 @@ export default function Jam() {
                 <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14, color: UI.text }}>{item.title}</Text>
                 <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.muted, marginTop: 1 }}>{item.artist}</Text>
               </View>
+              {canControl && (
+                <Pressable
+                  onPress={() => playTrackInRoom(item)}
+                  style={({ pressed }) => [s.primaryPill, { paddingHorizontal: 12, paddingVertical: 6 }, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12, color: UI.primaryText }}>Play</Text>
+                </Pressable>
+              )}
               <Pressable
                 testID={`jam-add-${item.id}`}
                 onPress={() => addToQueue(item)}
@@ -571,17 +453,6 @@ export default function Jam() {
     </View>
   );
 }
-
-function useRefSocket() {
-  const ref = useStableRef<JamSocket | null>(null);
-  return ref;
-}
-function useStableRef<T>(initial: T) {
-  const ref = useRef<T>(initial);
-  return ref;
-}
-void useRefSocket;
-void useStableRef;
 
 function BackHeader({ k, label = 'Back', onBack }: { k: number; label?: string; onBack?: () => void }) {
   return (

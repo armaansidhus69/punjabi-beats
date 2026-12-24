@@ -52,6 +52,7 @@ interface PlayerState {
 interface PlayerActions {
   playSong: (song: Song, queue?: Song[], from?: string) => void;
   toggle: () => void;
+  setPlaying: (playing: boolean) => void;
   next: () => void;
   prev: () => void;
   seek: (seconds: number) => void;
@@ -660,6 +661,19 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       userPaused = false;
       player.play();
       set({ playing: true, error: null });
+    }
+  },
+
+  setPlaying: (wantPlaying) => {
+    if (!player) return;
+    if (wantPlaying) {
+      userPaused = false;
+      try { player.play(); } catch {}
+      set({ playing: true, error: null });
+    } else {
+      userPaused = true;
+      try { player.pause(); } catch {}
+      set({ playing: false });
     }
   },
 

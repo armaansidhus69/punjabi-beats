@@ -232,7 +232,6 @@ Deno.serve(async (req) => {
       currentRoom.playback.server_time_ms = Date.now();
       currentRoom.playback.revision += 1;
       broadcast(currentRoom, "queue_updated", { queue: currentRoom.playback.queue });
-      broadcast(currentRoom, "sync_playback", { ...currentRoom.playback, action: "suggest_track" });
       return;
     }
 
@@ -241,7 +240,6 @@ Deno.serve(async (req) => {
       currentRoom.playback.server_time_ms = Date.now();
       currentRoom.playback.revision += 1;
       broadcast(currentRoom, "queue_updated", { queue: currentRoom.playback.queue });
-      broadcast(currentRoom, "sync_playback", { ...currentRoom.playback, action: "queue_update" });
       return;
     }
 
@@ -250,17 +248,19 @@ Deno.serve(async (req) => {
       if (action === "change_track" && (payload.track || payload.current_track)) {
         currentRoom.playback.current_track = (payload.track ?? payload.current_track) as JamTrack;
         currentRoom.playback.is_playing = true;
-        currentRoom.playback.position_ms = 0;
+        currentRoom.playback.position_ms = typeof payload.position_ms === "number" ? payload.position_ms : 0;
       } else if (action === "play") {
         currentRoom.playback.is_playing = true;
       } else if (action === "pause") {
         currentRoom.playback.is_playing = false;
+      } else if (action === "seek") {
+        // position_ms updated below
       } else if (action === "skip_next" && currentRoom.playback.queue.length > 0) {
         currentRoom.playback.current_track = currentRoom.playback.queue.shift() ?? null;
         currentRoom.playback.is_playing = true;
         currentRoom.playback.position_ms = 0;
       }
-      if (typeof payload.position_ms === "number") {
+      if (typeof payload.position_ms === "number" && action !== "skip_next") {
         currentRoom.playback.position_ms = payload.position_ms;
       }
       currentRoom.playback.server_time_ms = Date.now();
