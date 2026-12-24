@@ -15,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { type Song } from '../src/api/saavn';
+import { artistShareUrl } from '../src/api/deepLinks';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
@@ -119,10 +120,11 @@ export default function Artist() {
   };
 
   const handleShare = async () => {
-    const text = `${rawName || 'Artist'} on Punjabi Beats`;
+    const url = artistShareUrl(rawName || 'Artist');
+    const text = `${rawName || 'Artist'} on Punjabi Beats\n${url}`;
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(text).catch(() => {});
-      showToast('Artist copied');
+      await navigator.clipboard.writeText(url).catch(() => {});
+      showToast('Artist link copied');
       return;
     }
     Share.share({ title: rawName || 'Artist', message: text }).catch(() => {});

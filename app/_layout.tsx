@@ -1,4 +1,4 @@
-import { Stack, usePathname } from 'expo-router';
+import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
@@ -19,6 +19,7 @@ import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
+import { parseDeepLink } from '../src/api/deepLinks';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../src/api/supabase';
 import { useLibrary } from '../src/store/library';
@@ -88,22 +89,26 @@ export default function Layout() {
         await supabase.auth.setSession({ access_token, refresh_token });
       }
     };
-    const handleSongDeepLink = async (url: string | null) => {
+    const handleAppDeepLink = async (url: string | null) => {
       if (!url) return;
       try {
-        const parsed = Linking.parse(url);
-        const qp = parsed.queryParams ?? {};
-        const isSongPath =
-          parsed.path === 'song' ||
-          parsed.hostname === 'song' ||
-          typeof qp.songId === 'string';
-        if (!isSongPath) return;
+        const target = parseDeepLink(url);
+        if (!target) return;
 
-        const id = String(qp.songId ?? qp.id ?? '');
-        const title = String(qp.title ?? '');
-        const artist = String(qp.artist ?? '');
-        if (!id && !title) return;
+        if (target.kind === 'jam') {
+          router.push({ pathname: '/jam', params: { code: target.code } });
+          return;
+        }
+        if (target.kind === 'artist') {
+          router.push({ pathname: '/artist', params: { name: target.name } });
+          return;
+        }
+        if (target.kind === 'album') {
+          router.push({ pathname: '/album', params: { name: target.name } });
+          return;
+        }
 
+        const { id, title, artist } = target;
         const query = `${title} ${artist}`.trim();
         let resolved = null;
         if (query) {
@@ -134,11 +139,11 @@ export default function Layout() {
           await applyTokensFromUrl(window.location.href);
           window.history.replaceState(null, '', window.location.pathname + window.location.search);
         }
-        await handleSongDeepLink(window.location.href);
+        await handleAppDeepLink(window.location.href);
       } else if (Platform.OS !== 'web') {
         const initialUrl = await Linking.getInitialURL();
         await applyTokensFromUrl(initialUrl);
-        await handleSongDeepLink(initialUrl);
+        await handleAppDeepLink(initialUrl);
       }
       try {
         const { data: sessionData } = await supabase.auth.getSession();
@@ -162,7 +167,7 @@ export default function Layout() {
     const linkSub = Platform.OS !== 'web'
       ? Linking.addEventListener('url', ({ url }) => {
           applyTokensFromUrl(url);
-          handleSongDeepLink(url);
+          handleAppDeepLink(url);
         })
       : null;
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {

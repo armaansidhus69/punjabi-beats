@@ -17,6 +17,7 @@ import { BlurView } from 'expo-blur';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { type Song } from '../api/saavn';
+import { songShareUrl } from '../api/deepLinks';
 import { type IconName, panelFill, RowIcon } from './options/OptionsIcons';
 import { usePlayer } from '../store/player';
 import { useLibrary } from '../store/library';
@@ -39,12 +40,7 @@ interface RowItem {
 }
 
 function shareUrlForSong(song: Song): string {
-  const params = new URLSearchParams({
-    id: song.id,
-    title: song.title,
-    artist: song.artist || '',
-  });
-  return `https://punjabibeats.app/song?${params.toString()}`;
+  return songShareUrl(song);
 }
 
 function streamHost(url: string): string {

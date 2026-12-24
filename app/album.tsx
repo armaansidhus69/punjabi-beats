@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { type Song } from '../src/api/saavn';
+import { albumShareUrl } from '../src/api/deepLinks';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { usePlayer } from '../src/store/player';
+import { useUi } from '../src/store/ui';
 import { SongListRow } from '../src/components/SongListRow';
 import { OptionsSheet } from '../src/components/OptionsSheet';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
@@ -87,21 +89,42 @@ export default function Album() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={{ marginBottom: 14 * k }}>
-            <Pressable
-              hitSlop={10}
-              accessibilityLabel="Back"
-              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-              style={({ pressed }) => [
-                s.backBtn,
-                { height: 36 * k, paddingHorizontal: 12 * k, borderRadius: 999, gap: 4 * k, marginBottom: 14 * k },
-                pressed && { opacity: 0.75 },
-              ]}
-            >
-              <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
-                <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-              <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: UI.text }}>Back</Text>
-            </Pressable>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 * k }}>
+              <Pressable
+                hitSlop={10}
+                accessibilityLabel="Back"
+                onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+                style={({ pressed }) => [
+                  s.backBtn,
+                  { height: 36 * k, paddingHorizontal: 12 * k, borderRadius: 999, gap: 4 * k },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
+                  <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: UI.text }}>Back</Text>
+              </Pressable>
+
+              <Pressable
+                testID="album-share-btn"
+                onPress={() => {
+                  const url = albumShareUrl(queryName);
+                  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(url).then(() => useUi.getState().showToast('Album link copied')).catch(() => {});
+                  } else {
+                    Share.share({ title: queryName, message: `${queryName} on Punjabi Beats\n${url}` }).catch(() => {});
+                  }
+                }}
+                style={({ pressed }) => [
+                  s.backBtn,
+                  { height: 36 * k, paddingHorizontal: 14 * k, borderRadius: 999 },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: UI.text }}>Share</Text>
+              </Pressable>
+            </View>
 
             <View style={{ flexDirection: 'row', gap: 14 * k, alignItems: 'center' }}>
               <View
