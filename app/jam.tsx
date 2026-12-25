@@ -26,6 +26,7 @@ export default function Jam() {
   const bottomPad = useBottomInsetPadding();
 
   const phase = useJam((st) => st.phase);
+  const reconnecting = useJam((st) => st.reconnecting);
   const errorText = useJam((st) => st.errorText);
   const state = useJam((st) => st.state);
   const playback = useJam((st) => st.playback);
@@ -296,8 +297,14 @@ export default function Jam() {
                   <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: UI.text }}>Share Invite</Text>
                 </Pressable>
               </View>
-              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: UI.muted, marginTop: 4 * k }}>
-                {amHost ? 'You are the host 👑' : state?.room_mode === 'collaborative' ? 'Collaborative Jam · Everyone can control' : 'Guest mode'}
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: reconnecting ? '#FFD60A' : UI.muted, marginTop: 4 * k }}>
+                {reconnecting
+                  ? 'Reconnecting to Jam…'
+                  : amHost
+                    ? 'You are the host 👑'
+                    : state?.room_mode === 'collaborative'
+                      ? 'Collaborative Jam · Everyone can control'
+                      : 'Guest mode'}
               </Text>
 
               {/* Participants row */}

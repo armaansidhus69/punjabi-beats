@@ -36,6 +36,27 @@ const SPOTIFY_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function elog(level, event, context) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    level,
+    env: app.isPackaged ? 'production' : 'development',
+    service: 'electron-main',
+    event,
+    ...(context || {}),
+  });
+  if (level === 'error' || level === 'fatal') console.error(line);
+  else if (level === 'warn') console.warn(line);
+  else console.info(line);
+}
+
+process.on('uncaughtException', (err) => {
+  elog('fatal', 'process.uncaught_exception', { message: err?.message, stack: err?.stack });
+});
+process.on('unhandledRejection', (reason) => {
+  elog('error', 'process.unhandled_rejection', { reason: String(reason) });
+});
+
 function extractEmbedToken(html) {
   try {
     const m = html.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
@@ -78,6 +99,7 @@ async function fetchRemainingSpotifyTracks(kind, id, token, startOffset) {
 
       if (attemptRes.status === 429) {
         rateAttempts++;
+        elog('warn', 'spotify.rate_limited', { kind, id, attempt: rateAttempts });
         if (rateAttempts >= 3) {
           res = null;
           break;
@@ -150,12 +172,19 @@ async function fetchRemainingSpotifyTracks(kind, id, token, startOffset) {
 function startServer() {
   return new Promise((resolve) => {
     const server = http.createServer(async (req, res) => {
+      const reqId = (typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id'].trim()) || `el_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       const reqUrl = new URL(req.url || '/', `http://127.0.0.1:${activePort}`);
+      if (reqUrl.pathname === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'X-Request-ID': reqId });
+        res.end(JSON.stringify({ status: 'ok', service: 'electron-main', port: activePort, uptimeSec: Math.round(process.uptime()) }));
+        return;
+      }
       if (reqUrl.pathname === '/api/spotify-playlist') {
         const id = reqUrl.searchParams.get('id') || '';
         const kind = reqUrl.searchParams.get('kind') === 'album' ? 'album' : 'playlist';
         if (!/^[A-Za-z0-9]{10,40}$/.test(id)) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
+          elog('warn', 'spotify.invalid_id', { requestId: reqId, kind });
+          res.writeHead(400, { 'Content-Type': 'application/json', 'X-Request-ID': reqId });
           res.end(JSON.stringify({ error: 'Invalid Spotify playlist or album ID.' }));
           return;
         }
@@ -181,10 +210,11 @@ function startServer() {
               }
             } catch { /* fallback to embed tracks */ }
           }
-          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.writeHead(200, { 'Content-Type': 'application/json', 'X-Request-ID': reqId });
           res.end(JSON.stringify({ status: upstream.status, html, extraTracks }));
-        } catch {
-          res.writeHead(502, { 'Content-Type': 'application/json' });
+        } catch (err) {
+          elog('error', 'spotify.upstream_failed', { requestId: reqId, kind, id, message: err?.message });
+          res.writeHead(502, { 'Content-Type': 'application/json', 'X-Request-ID': reqId });
           res.end(JSON.stringify({ error: 'Could not reach Spotify.' }));
         }
         return;
@@ -218,7 +248,12 @@ function startServer() {
       let urlPath = decodeURIComponent(reqUrl.pathname);
       if (urlPath === '/') urlPath = '/index.html';
       const file = path.join(DIST, urlPath);
-      if (!file.startsWith(DIST)) { res.writeHead(403); res.end(); return; }
+      if (!file.startsWith(DIST)) {
+        elog('warn', 'static.forbidden_path', { urlPath });
+        res.writeHead(403);
+        res.end();
+        return;
+      }
       fs.readFile(file, (err, data) => {
         if (err) {
           // SPA fallback
@@ -241,6 +276,7 @@ function startServer() {
     });
     server.listen(PORT, '127.0.0.1', () => {
       activePort = server.address().port;
+      elog('info', 'server.listening', { port: activePort });
       resolve(server);
     });
   });
@@ -296,6 +332,9 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); });
+app.on('will-quit', () => {
+  elog('info', 'app.will_quit');
+  globalShortcut.unregisterAll();
+});
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

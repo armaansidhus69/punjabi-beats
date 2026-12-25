@@ -1,3 +1,5 @@
+import { createRequestId, logger } from '../utils/logger.ts';
+
 /**
  * JioSaavn catalogue + streams via the public saavn.dev-format API — the same
  * primary source chain the Android app uses (StreamResolver: source-first).
@@ -31,14 +33,19 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const healthy = ordered.filter((b) => (mirrorCooldownUntil.get(b) ?? 0) <= now);
   const bases = healthy.length > 0 ? healthy : ordered;
 
+  const requestId = createRequestId('saavn');
   let lastErr: unknown = null;
   for (const base of bases) {
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), MIRROR_TIMEOUT_MS);
     const onCallerAbort = () => ac.abort();
     signal?.addEventListener('abort', onCallerAbort, { once: true });
+    const start = Date.now();
     try {
-      const res = await fetch(base + path, { signal: ac.signal });
+      const res = await fetch(base + path, {
+        signal: ac.signal,
+        headers: { 'X-Request-ID': requestId },
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as T;
       activeBase = base;
@@ -52,6 +59,12 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
     } catch (e) {
       if (signal?.aborted) throw e;
       mirrorCooldownUntil.set(base, Date.now() + MIRROR_COOLDOWN_MS);
+      logger.warn('saavn', 'mirror.failed', {
+        requestId,
+        durationMs: Date.now() - start,
+        context: { base, cooldownMs: MIRROR_COOLDOWN_MS },
+        error: e,
+      });
       lastErr = e;
     } finally {
       clearTimeout(timer);
@@ -61,6 +74,7 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   if (cached) {
     return cached.data as T;
   }
+  logger.error('saavn', 'all_mirrors_down', { requestId, error: lastErr });
   throw lastErr instanceof Error ? lastErr : new Error('ALL_MIRRORS_DOWN');
 }
 

@@ -50,7 +50,7 @@
     "desktop:build": "electron-builder",
     "export": "expo export --platform web",
     "desktop:pack": "npm run export && electron-builder --dir",
-    "test": "node --test src/api/__tests__/*.test.ts src/store/__tests__/*.test.ts src/theme/__tests__/*.test.ts",
+    "test": "node --test src/api/__tests__/*.test.ts src/store/__tests__/*.test.ts src/theme/__tests__/*.test.ts src/utils/__tests__/*.test.ts",
     "test:e2e": "playwright test",
     "lint": "expo lint"
   },

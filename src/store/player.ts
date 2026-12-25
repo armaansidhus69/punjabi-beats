@@ -18,6 +18,7 @@ import { useDownloads } from './downloads';
 import { useUi } from './ui';
 import { nonBlockingStorage } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
+import { logger } from '../utils/logger';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -129,12 +130,14 @@ function maybePrefetchAutoDj() {
         const spaceLeft = windowOffset + MAX_PLAYLIST_WINDOW - cur.queue.length;
         for (const s of deduped.slice(0, Math.max(0, spaceLeft))) {
           if (s.streamUrl) {
-            try { player.add({ uri: s.streamUrl, name: s.title }); } catch {}
+            try { player.add({ uri: s.streamUrl, name: s.title }); } catch (err) { logger.warn('audio', 'autodj.add_failed', { error: err }); }
           }
         }
       }
     })
-    .catch(() => {})
+    .catch((err) => {
+      logger.warn('audio', 'autodj.prefetch_failed', { error: err });
+    })
     .finally(() => {
       prefetchingAutoDj = false;
     });
@@ -223,7 +226,9 @@ function ensureAudioMode(): Promise<void> {
     shouldPlayInBackground: true,
     interruptionMode: 'doNotMix',
   })
-    .catch(() => {})
+    .catch((err) => {
+      logger.warn('audio', 'audio_mode.failed', { error: err });
+    })
     .finally(() => {
       audioModePromise = null;
     });
@@ -730,7 +735,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (player && current) {
       const localInsert = targetPos - windowOffset;
       if (localInsert >= 0 && localInsert <= MAX_PLAYLIST_WINDOW) {
-        try { player.insert({ uri: song.streamUrl, name: song.title }, localInsert); } catch {}
+        try { player.insert({ uri: song.streamUrl, name: song.title }, localInsert); } catch (err) { logger.warn('audio', 'queue.insert_failed', { error: err }); }
       }
     }
   },
@@ -740,7 +745,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (queue.some((q) => q.id === song.id)) return;
     set({ queue: [...queue, song] });
     if (player && queue.length < windowOffset + MAX_PLAYLIST_WINDOW) {
-      try { player.add({ uri: song.streamUrl, name: song.title }); } catch {}
+      try { player.add({ uri: song.streamUrl, name: song.title }); } catch (err) { logger.warn('audio', 'queue.add_failed', { error: err }); }
     }
   },
 

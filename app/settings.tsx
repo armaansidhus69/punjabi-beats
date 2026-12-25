@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -11,6 +11,7 @@ import { useLibrary } from '../src/store/library';
 import { useDownloads } from '../src/store/downloads';
 import { clearLibrarySyncTimer } from '../src/store/librarySync';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type ThemeMode } from '../src/store/ui';
+import { exportDiagnostics } from '../src/utils/logger';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
@@ -503,6 +504,35 @@ export default function Settings() {
             </Text>
           </View>
           <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>{`v${APP_VERSION}`}</Text>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Path d="M9 6l6 6-6 6" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          </Svg>
+        </Pressable>
+        <View style={s.divider} />
+        <Pressable
+          testID="settings-export-diagnostics"
+          accessibilityRole="button"
+          accessibilityLabel="Export diagnostic logs"
+          onPress={() => {
+            const payload = JSON.stringify({ appVersion: APP_VERSION, platform: Platform.OS, ...exportDiagnostics(100) }, null, 2);
+            if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+              navigator.clipboard.writeText(payload).then(() => useUi.getState().showToast('Diagnostic logs copied')).catch(() => {});
+            } else {
+              Share.share({ title: 'Punjabi Beats Diagnostics', message: payload }).catch(() => {});
+            }
+          }}
+          style={({ pressed }) => [
+            s.row,
+            { paddingHorizontal: 16 * k, paddingVertical: 13 * k, gap: 12 * k, minHeight: 48 * k },
+            pressed && { opacity: 0.78 },
+          ]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Export diagnostic logs</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Share redacted error & sync logs for debugging
+            </Text>
+          </View>
           <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
             <Path d="M9 6l6 6-6 6" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </Svg>

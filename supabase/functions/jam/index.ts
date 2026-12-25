@@ -68,6 +68,21 @@ function broadcast(room: Room, type: string, payload: unknown, exceptUserId?: st
 }
 
 const MAX_PARTICIPANTS_PER_ROOM = 25;
+const STARTED_AT = Date.now();
+
+function logEdge(level: "info" | "warn" | "error", event: string, context?: Record<string, unknown>) {
+  const line = JSON.stringify({
+    timestamp: new Date().toISOString(),
+    level,
+    env: Deno.env.get("DENO_DEPLOYMENT_ID") ? "production" : "development",
+    service: "jam-edge",
+    event,
+    ...(context ?? {}),
+  });
+  if (level === "error") console.error(line);
+  else if (level === "warn") console.warn(line);
+  else console.info(line);
+}
 
 async function verifySupabaseJwt(req: Request): Promise<string | null> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -98,13 +113,22 @@ async function verifySupabaseJwt(req: Request): Promise<string | null> {
 }
 
 Deno.serve(async (req) => {
+  const reqId = req.headers.get("x-request-id")?.trim() || crypto.randomUUID().slice(0, 8);
+  const url = new URL(req.url);
+  if (url.pathname.endsWith("/health")) {
+    return new Response(
+      JSON.stringify({ status: "ok", service: "jam-edge", rooms: rooms.size, uptime_ms: Date.now() - STARTED_AT }),
+      { status: 200, headers: { "Content-Type": "application/json", "X-Request-ID": reqId } },
+    );
+  }
   if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-    return new Response("Expected WebSocket", { status: 426 });
+    return new Response("Expected WebSocket", { status: 426, headers: { "X-Request-ID": reqId } });
   }
 
   const verifiedUserId = await verifySupabaseJwt(req);
   if (!verifiedUserId) {
-    return new Response("Unauthorized", { status: 401 });
+    logEdge("warn", "auth.unauthorized", { requestId: reqId });
+    return new Response("Unauthorized", { status: 401, headers: { "X-Request-ID": reqId } });
   }
 
   const { socket, response } = Deno.upgradeWebSocket(req);
@@ -116,6 +140,7 @@ Deno.serve(async (req) => {
     try {
       msg = JSON.parse(String(event.data));
     } catch {
+      logEdge("warn", "ws.invalid_json", { requestId: reqId, userId });
       return;
     }
 
@@ -131,20 +156,45 @@ Deno.serve(async (req) => {
     }
 
     if (type === "create_room") {
-      const code = makeCode();
+      const requestedCode = String(payload.room_code || "").trim().toUpperCase();
+      const validRequested = /^[A-Z0-9]{4,8}$/.test(requestedCode) ? requestedCode : "";
+      const existingRoom = validRequested ? rooms.get(validRequested) : undefined;
       const name = String(payload.name || "Host");
       const mode = payload.room_mode === "collaborative" ? "collaborative" : "host_only";
       const participant: JamParticipant = { user_id: userId, name, is_host: true };
+
+      if (existingRoom) {
+        existingRoom.participants.set(userId, { info: participant, ws: socket });
+        currentRoom = existingRoom;
+        logEdge("info", "audit.room_restored", { requestId: reqId, userId, roomCode: existingRoom.code, mode: existingRoom.mode });
+        send(socket, "sync_state", {
+          room_code: existingRoom.code,
+          user_id: userId,
+          name,
+          is_host: true,
+          room_mode: existingRoom.mode,
+          playback: existingRoom.playback,
+          participants: Array.from(existingRoom.participants.values()).map((p) => p.info),
+          chat_history: existingRoom.chat_history,
+        });
+        return;
+      }
+
+      const code = validRequested || makeCode();
+      logEdge("info", "audit.room_created", { requestId: reqId, userId, roomCode: code, mode, restoredFromClient: Boolean(validRequested) });
+      const seedPb = (payload.playback && typeof payload.playback === "object")
+        ? (payload.playback as Partial<Room["playback"]>)
+        : null;
       const room: Room = {
         code,
         mode,
         participants: new Map([[userId, { info: participant, ws: socket }]]),
         playback: {
-          current_track: null,
-          position_ms: 0,
+          current_track: seedPb?.current_track ?? null,
+          position_ms: typeof seedPb?.position_ms === "number" ? seedPb.position_ms : 0,
           server_time_ms: Date.now(),
-          is_playing: false,
-          queue: [],
+          is_playing: Boolean(seedPb?.is_playing),
+          queue: Array.isArray(seedPb?.queue) ? seedPb.queue : [],
           revision: 0,
         },
         chat_history: [],
@@ -180,6 +230,7 @@ Deno.serve(async (req) => {
       const participant: JamParticipant = { user_id: userId, name, is_host: false };
       room.participants.set(userId, { info: participant, ws: socket });
       currentRoom = room;
+      logEdge("info", "audit.room_joined", { requestId: reqId, userId, roomCode: room.code });
 
       send(socket, "sync_state", {
         room_code: room.code,
@@ -297,6 +348,7 @@ Deno.serve(async (req) => {
   socket.onclose = () => {
     if (!currentRoom) return;
     currentRoom.participants.delete(userId);
+    logEdge("info", "audit.room_left", { requestId: reqId, userId, roomCode: currentRoom.code, remaining: currentRoom.participants.size });
     broadcast(currentRoom, "participant_left", { user_id: userId });
     if (currentRoom.participants.size === 0) {
       rooms.delete(currentRoom.code);

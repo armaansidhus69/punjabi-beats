@@ -1,3 +1,5 @@
+import { createRequestId, logger } from '../utils/logger.ts';
+
 export type UpdatePlatform = 'android' | 'ios' | 'windows' | 'web' | 'macos' | 'linux';
 
 export interface AppUpdateInfo {
@@ -160,6 +162,9 @@ export async function fetchLatestReleaseStatus(
         res.status === 403 || res.status === 429
           ? 'GitHub rate limit reached. Please try again later.'
           : `Update check failed (HTTP ${res.status}).`;
+      logger.warn('update', 'release_check.http_error', {
+        context: { status: res.status, platform, currentVersion },
+      });
       return { status: 'error', message };
     }
 
@@ -217,6 +222,11 @@ export async function fetchLatestReleaseStatus(
     if (signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
       return { status: 'error', message: 'Update check cancelled.' };
     }
+    logger.warn('update', 'release_check.failed', {
+      requestId: createRequestId('upd'),
+      context: { platform, currentVersion },
+      error: err,
+    });
     return {
       status: 'error',
       message:

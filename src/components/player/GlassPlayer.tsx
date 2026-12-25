@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
+import { fmtTime } from '../../theme/tokens';
+import { AnimatedHeart } from '../AnimatedHeart';
+import { PillBox } from './Pill';
 import { usePlayer } from '../../store/player';
 import { useUi } from '../../store/ui';
 import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
@@ -53,6 +57,8 @@ export function GlassPlayer() {
   const toggleShuffle = usePlayer((s) => s.toggleShuffle);
   const cycleRepeat = usePlayer((s) => s.cycleRepeat);
   const moveQueue = usePlayer((s) => s.moveQueue);
+  const isLiked = usePlayer((s) => (current ? s.isLiked(current.id) : false));
+  const toggleLike = usePlayer((s) => s.toggleLike);
 
   const bright = useCoverBrightness(current?.artwork);
   const tint = useCoverTint(current?.artwork);
@@ -62,10 +68,13 @@ export function GlassPlayer() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [desktopTab, setDesktopTab] = useState<'lyrics' | 'queue'>('queue');
 
-  // Desktop web: centred 9:20 frame that fits the window. Phones fill the full (dvh) screen.
+  // Desktop web (>= 780px): full-window 2-column Liquid Glass layout (no black bars).
+  // Medium web (600–779px): full-bleed blurred background with centered 9:20 glass card.
   const { width: winW, height: winH } = useWindowDimensions();
-  const framed = Platform.OS === 'web' && winW >= 600;
+  const isDesktop = Platform.OS === 'web' && winW >= 780;
+  const framed = Platform.OS === 'web' && !isDesktop && winW >= 600;
   const H = framed ? Math.min(winH, (winW * 20) / 9) : winH;
   const W = framed ? (H * 9) / 20 : winW;
   const S = Math.min(W / 358, H / 795);
@@ -107,6 +116,309 @@ export function GlassPlayer() {
     setExpanded(false);
     router.push('/lyrics');
   };
+
+  if (isDesktop) {
+    const colW = Math.min(430, Math.max(320, winW * 0.4));
+    const artSize = Math.min(colW - 16, Math.max(200, winH - 390));
+    const ds = Math.min(1.05, Math.max(0.84, colW / 380));
+    return (
+      <View style={StyleSheet.absoluteFill} testID="glass-desktop-player">
+        <Background uri={current.artwork} bright={bright} />
+        <LinearGradient
+          colors={[
+            bright ? 'rgba(0,0,0,0.42)' : 'rgba(0,0,0,0.30)',
+            bright ? 'rgba(0,0,0,0.68)' : 'rgba(0,0,0,0.56)',
+          ]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        {/* Top bar */}
+        <View style={{ height: 60, paddingHorizontal: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Pressable
+              hitSlop={10}
+              accessibilityLabel="Minimize player"
+              onPress={() => setExpanded(false)}
+              style={({ pressed }) => [
+                {
+                  width: 34,
+                  height: 34,
+                  borderRadius: 17,
+                  backgroundColor: 'rgba(255,255,255,0.10)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.18)',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Svg width={16} height={16} viewBox="0 0 24 24">
+                <Path d="M6 9l6 6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </Pressable>
+            <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13, color: 'rgba(255,255,255,0.86)' }}>
+              Playing from {from}
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <SleepTimerBadge scale={0.95} />
+            <Pressable
+              testID="player-this-device"
+              onPress={() => setAudioOpen(true)}
+              style={({ pressed }) => [
+                {
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(255,255,255,0.08)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.14)',
+                },
+                pressed && { opacity: 0.75 },
+              ]}
+            >
+              <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.84)', maxWidth: 180 }}>
+                {outputDeviceName}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* 2-Column Body */}
+        <View style={{ flex: 1, flexDirection: 'row', gap: 36, paddingHorizontal: 36, paddingBottom: 28, alignItems: 'center', justifyContent: 'center' }}>
+          {/* Left Column: Artwork + Info + Controls */}
+          <View style={{ width: colW, alignItems: 'center', gap: 14 }}>
+            <View
+              style={{
+                width: artSize,
+                height: artSize,
+                borderRadius: 20,
+                overflow: 'hidden',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.18)',
+                backgroundColor: 'rgba(255,255,255,0.05)',
+              }}
+            >
+              {current.artwork ? (
+                <Image source={{ uri: current.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              ) : null}
+            </View>
+
+            <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={1} style={{ fontFamily: FONT_BOLD, fontSize: 20, color: '#FFFFFF' }}>
+                  {current.title}
+                </Text>
+                <Pressable
+                  onPress={() => {
+                    const name = current.artist.trim();
+                    if (!name) return;
+                    setExpanded(false);
+                    router.push({ pathname: '/artist', params: { name } });
+                  }}
+                >
+                  <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 15, color: 'rgba(255,220,190,0.78)', marginTop: 2 }}>
+                    {current.artist}
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-heart">
+                  <Pressable onPress={() => toggleLike(current)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+                    <AnimatedHeart liked={isLiked} size={18} trackKey={current.id} unlikedColor="#FFFFFF" />
+                  </Pressable>
+                </PillBox>
+                <PillBox radius={18} style={{ width: 36, height: 36 }}>
+                  <Pressable onPress={() => setOptionsOpen(true)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 17, color: '#FFFFFF', marginTop: -3 }}>⋯</Text>
+                  </Pressable>
+                </PillBox>
+              </View>
+            </View>
+
+            <View style={{ width: '100%', gap: 6 }}>
+              <ProgressBar position={position} duration={duration} onSeek={seek} scale={ds} />
+              <ProgressTimes position={position} duration={duration} scale={ds} />
+            </View>
+
+            <View style={{ width: '100%' }}>
+              <Controls playing={playing} canPrev={queue.length > 1} onPrev={prev} onToggle={toggle} onNext={next} scale={ds} width={colW} />
+            </View>
+
+            <View style={{ width: '100%', alignItems: 'center', gap: 10 }}>
+              <VolumeBar volume={volume} onVolume={setVolume} scale={ds} />
+              <BottomActions
+                onLyrics={() => setDesktopTab('lyrics')}
+                onOutput={() => setAudioOpen(true)}
+                onQueue={() => setDesktopTab('queue')}
+                queueActive={desktopTab === 'queue'}
+                scale={ds}
+                width={colW}
+                bright={bright}
+              />
+            </View>
+          </View>
+
+          {/* Right Column: Glass Panel (Lyrics / Queue) */}
+          <View
+            style={{
+              flex: 1,
+              maxWidth: 520,
+              height: '100%',
+              maxHeight: Math.max(360, winH - 110),
+              backgroundColor: 'rgba(255,255,255,0.06)',
+              borderRadius: 22,
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.14)',
+              overflow: 'hidden',
+            }}
+          >
+            {/* Panel Header Tabs */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.10)' }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                {(['queue', 'lyrics'] as const).map((tab) => {
+                  const active = desktopTab === tab;
+                  return (
+                    <Pressable
+                      key={tab}
+                      onPress={() => setDesktopTab(tab)}
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 7,
+                        borderRadius: 999,
+                        backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                      }}
+                    >
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13, color: active ? '#111111' : '#FFFFFF' }}>
+                        {tab === 'queue' ? `Up Next (${queue.length})` : `Lyrics${lines.length ? ` (${lines.length})` : ''}`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {desktopTab === 'queue' ? (
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  <Pressable
+                    onPress={toggleShuffle}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                      backgroundColor: shuffle ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                    }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5, color: shuffle ? '#111111' : '#FFFFFF' }}>Shuffle</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={cycleRepeat}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                      backgroundColor: repeat !== 'off' ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                    }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5, color: repeat !== 'off' ? '#111111' : '#FFFFFF' }}>
+                      {repeat === 'one' ? 'Repeat 1' : repeat === 'all' ? 'Repeat All' : 'Repeat'}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable onPress={openLyrics}>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 12.5, color: 'rgba(255,255,255,0.72)' }}>Full screen ›</Text>
+                </Pressable>
+              )}
+            </View>
+
+            {/* Panel Content */}
+            {desktopTab === 'lyrics' ? (
+              <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} showsVerticalScrollIndicator={false}>
+                {lines.length === 0 ? (
+                  <View style={{ paddingVertical: 40, alignItems: 'center', gap: 10 }}>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15, color: 'rgba(255,255,255,0.7)' }}>
+                      No synced lyrics loaded
+                    </Text>
+                    <Pressable
+                      onPress={openLyrics}
+                      style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: '#FFFFFF' }}
+                    >
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13, color: '#111111' }}>Open Lyrics View</Text>
+                    </Pressable>
+                  </View>
+                ) : (
+                  lines.map((line, idx) => {
+                    const active = idx === lyricIdx;
+                    return (
+                      <Pressable key={`${line.t}-${idx}`} onPress={() => seek(line.t)}>
+                        <Text
+                          style={{
+                            fontFamily: active ? FONT_BOLD : FONT_MED,
+                            fontSize: active ? 20 : 16,
+                            lineHeight: active ? 28 : 24,
+                            color: active ? '#FFFFFF' : 'rgba(255,255,255,0.45)',
+                          }}
+                        >
+                          {line.text || '♪'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })
+                )}
+              </ScrollView>
+            ) : (
+              <ScrollView contentContainerStyle={{ padding: 12, gap: 4 }} showsVerticalScrollIndicator={false}>
+                {queue.map((item, idx) => {
+                  const isCurr = idx === queueIndex;
+                  return (
+                    <Pressable
+                      key={`${item.id}-${idx}`}
+                      onPress={() => jumpTo(idx)}
+                      style={({ pressed }) => [
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingHorizontal: 10,
+                          paddingVertical: 8,
+                          borderRadius: 12,
+                          backgroundColor: isCurr ? 'rgba(255,255,255,0.14)' : 'transparent',
+                        },
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Image
+                        source={item.artwork ? { uri: item.artwork } : undefined}
+                        style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)' }}
+                        contentFit="cover"
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text numberOfLines={1} style={{ fontFamily: isCurr ? FONT_BOLD : FONT_SEMI, fontSize: 13.5, color: '#FFFFFF' }}>
+                          {item.title}
+                        </Text>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12, color: 'rgba(255,255,255,0.62)', marginTop: 1 }}>
+                          {item.artist}
+                        </Text>
+                      </View>
+                      <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
+                        {fmtTime(item.duration)}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+
+        <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={winW} height={winH} tint={tint} />
+        <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
+        <ToastHost insidePlayer />
+      </View>
+    );
+  }
 
   return (
     <View

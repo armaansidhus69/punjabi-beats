@@ -20,6 +20,7 @@ import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { parseDeepLink } from '../src/api/deepLinks';
+import { installGlobalErrorHandlers, logger } from '../src/utils/logger';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../src/api/supabase';
 import { useLibrary } from '../src/store/library';
@@ -78,6 +79,8 @@ export default function Layout() {
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
 
   useEffect(() => {
+    installGlobalErrorHandlers();
+    logger.info('app', 'layout.mounted', { context: { platform: Platform.OS } });
     const applyTokensFromUrl = async (url: string | null) => {
       if (!url) return;
       const hashIdx = url.indexOf('#');
@@ -155,11 +158,15 @@ export default function Layout() {
             if (data.user) {
               setUser(data.user);
             } else if (error && (error.status === 401 || error.status === 403)) {
+              logger.warn('auth', 'session.rejected', { context: { status: error.status } });
               setUser(null);
             }
-          }).catch(() => {});
+          }).catch((err) => {
+            logger.warn('auth', 'user_refresh.failed', { error: err });
+          });
         }
-      } catch {
+      } catch (err) {
+        logger.warn('auth', 'init.failed', { error: err });
         setAuthChecked(true);
       }
     };
@@ -170,7 +177,10 @@ export default function Layout() {
           handleAppDeepLink(url);
         })
       : null;
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      logger.info('auth', 'state.changed', {
+        context: { event, authenticated: Boolean(session?.user) },
+      });
       setUser(session?.user ?? null);
       setAuthChecked(true);
     });

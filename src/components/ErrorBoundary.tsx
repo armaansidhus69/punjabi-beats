@@ -2,6 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
+import { logger } from '../utils/logger';
 
 interface State {
   hasError: boolean;
@@ -14,6 +15,13 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   static getDerivedStateFromError(error: unknown): State {
     const message = error instanceof Error && error.message ? error.message : 'Unexpected error occurred.';
     return { hasError: true, message };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+    logger.fatal('ui', 'error_boundary.caught', {
+      context: { componentStack: errorInfo?.componentStack?.slice(0, 1500) },
+      error,
+    });
   }
 
   private handleReload = () => {

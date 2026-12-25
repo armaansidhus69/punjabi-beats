@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
+import { logger } from '../utils/logger';
 import {
   DEFAULT_JAM_URL,
   connectJam,
@@ -22,12 +24,27 @@ export type JamPhase = 'menu' | 'connecting' | 'room';
 
 const RECENT_KEY = 'pb-jam-recent';
 const DRIFT_THRESHOLD_MS = 2500;
+const KEEPALIVE_MS = 10_000;
+const MAX_RECONNECT_ATTEMPTS = 6;
+
+interface SavedRoomSession {
+  roomCode: string;
+  name: string;
+  isHost: boolean;
+  roomMode: 'host_only' | 'collaborative';
+  serverUrl: string;
+}
 
 let activeSocket: JamSocket | null = null;
 let keepaliveTimer: ReturnType<typeof setInterval> | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSyncedTrackId: string | null = null;
 let pendingSeekTimer: ReturnType<typeof setTimeout> | null = null;
+let userLeft = false;
+let reconnectAttempt = 0;
+let savedSession: SavedRoomSession | null = null;
+let appStateListenerAttached = false;
 
 function clearTimers() {
   if (keepaliveTimer) {
@@ -37,6 +54,10 @@ function clearTimers() {
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
+  }
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
   }
   if (pendingSeekTimer) {
     clearTimeout(pendingSeekTimer);
@@ -137,6 +158,7 @@ function applyJamPlayback(pb: JamPlayback, isHost: boolean) {
 interface JamStoreState {
   phase: JamPhase;
   status: 'connecting' | 'open' | 'closed' | 'error';
+  reconnecting: boolean;
   errorText: string | null;
   state: JamSyncState | null;
   playback: JamPlayback | null;
@@ -173,10 +195,11 @@ export const useJam = create<JamStoreState>((set, get) => {
   };
 
   const startTimers = (isHost: boolean) => {
-    clearTimers();
+    if (keepaliveTimer) clearInterval(keepaliveTimer);
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
     keepaliveTimer = setInterval(() => {
       send('ping', Date.now());
-    }, 20_000);
+    }, KEEPALIVE_MS);
 
     if (isHost) {
       heartbeatTimer = setInterval(() => {
@@ -191,12 +214,20 @@ export const useJam = create<JamStoreState>((set, get) => {
     }
   };
 
-  const handleMessage = (msg: JamInbound, isCreateMode: boolean) => {
+  const handleMessage = (msg: JamInbound, isCreateMode: boolean, sessionName: string, sessionMode: 'host_only' | 'collaborative', sessionUrl: string) => {
     switch (msg.type) {
       case 'sync_state': {
         const st = msg.payload as JamSyncState;
         lastSyncedTrackId = null;
-        set({ state: st, playback: st.playback, phase: 'room', errorText: null });
+        reconnectAttempt = 0;
+        savedSession = {
+          roomCode: st.room_code,
+          name: sessionName,
+          isHost: st.is_host,
+          roomMode: st.room_mode,
+          serverUrl: sessionUrl,
+        };
+        set({ state: st, playback: st.playback, phase: 'room', reconnecting: false, errorText: null });
         rememberRoom(st.room_code);
         startTimers(st.is_host);
 
@@ -275,9 +306,126 @@ export const useJam = create<JamStoreState>((set, get) => {
     }
   };
 
+  const openSocket = async (opts: {
+    mode: 'create' | 'join';
+    name: string;
+    roomCode: string;
+    roomMode: 'host_only' | 'collaborative';
+    baseUrl: string;
+    isReconnect: boolean;
+  }) => {
+    if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null; }
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    if (activeSocket) {
+      const prev = activeSocket;
+      activeSocket = null;
+      try { prev.close(); } catch {}
+    }
+
+    let accessToken: string | null = null;
+    try {
+      const { data } = await supabase.auth.getSession();
+      accessToken = data.session?.access_token ?? null;
+    } catch {
+      accessToken = null;
+    }
+
+    if (userLeft) return;
+    const targetUrl = withJamAuthToken(opts.baseUrl, accessToken);
+    const sock = connectJam(
+      targetUrl,
+      (msg) => handleMessage(msg, opts.mode === 'create' && !opts.isReconnect, opts.name, opts.roomMode, opts.baseUrl),
+      (s) => {
+        if (activeSocket !== sock) return;
+        set({ status: s });
+        if (s === 'open') {
+          logger.info('jam', 'socket.open', {
+            context: { mode: opts.mode, isReconnect: Boolean(opts.isReconnect), roomCode: opts.roomCode },
+          });
+          if (opts.mode === 'create') {
+            send('create_room', {
+              name: opts.name,
+              room_mode: opts.roomMode,
+              ...(opts.isReconnect && opts.roomCode ? { room_code: opts.roomCode, playback: get().playback } : {}),
+            });
+          } else {
+            send('join_room', { room_code: opts.roomCode, name: opts.name });
+          }
+        }
+        if (s === 'closed' || s === 'error') {
+          if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null; }
+          if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+          if (userLeft) return;
+
+          if (get().phase === 'room' && savedSession && reconnectAttempt < MAX_RECONNECT_ATTEMPTS) {
+            const delay = Math.min(8000, 1000 * 2 ** reconnectAttempt);
+            reconnectAttempt += 1;
+            logger.warn('jam', 'socket.reconnecting', {
+              context: { status: s, attempt: reconnectAttempt, delayMs: delay, roomCode: savedSession.roomCode },
+            });
+            set({ reconnecting: true });
+            if (reconnectTimer) clearTimeout(reconnectTimer);
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              if (userLeft || !savedSession) return;
+              void openSocket({
+                mode: savedSession.isHost ? 'create' : 'join',
+                name: savedSession.name,
+                roomCode: savedSession.roomCode,
+                roomMode: savedSession.roomMode,
+                baseUrl: savedSession.serverUrl,
+                isReconnect: true,
+              });
+            }, delay);
+            return;
+          }
+
+          if (get().phase === 'room') {
+            logger.error('jam', 'socket.disconnected', {
+              context: { status: s, attempts: reconnectAttempt, roomCode: savedSession?.roomCode },
+            });
+            useUi.getState().showToast('Jam room disconnected');
+          }
+          savedSession = null;
+          set({
+            phase: 'menu',
+            status: 'error',
+            reconnecting: false,
+            state: null,
+            playback: null,
+            errorText: 'Could not reach the Jam server. Retry or change the server URL.',
+          });
+        }
+      },
+    );
+    activeSocket = sock;
+  };
+
+  if (Platform.OS !== 'web' && !appStateListenerAttached) {
+    appStateListenerAttached = true;
+    try {
+      AppState.addEventListener('change', (nextState) => {
+        if (nextState === 'active' && !userLeft && savedSession && get().phase === 'room' && get().status !== 'open') {
+          reconnectAttempt = 0;
+          void openSocket({
+            mode: savedSession.isHost ? 'create' : 'join',
+            name: savedSession.name,
+            roomCode: savedSession.roomCode,
+            roomMode: savedSession.roomMode,
+            baseUrl: savedSession.serverUrl,
+            isReconnect: true,
+          });
+        }
+      });
+    } catch {
+      // ignore unsupported AppState runtimes
+    }
+  }
+
   return {
     phase: 'menu',
     status: 'closed',
+    reconnecting: false,
     errorText: null,
     state: null,
     playback: null,
@@ -303,56 +451,34 @@ export const useJam = create<JamStoreState>((set, get) => {
       }
 
       clearTimers();
-      activeSocket?.close();
-      activeSocket = null;
+      userLeft = false;
+      reconnectAttempt = 0;
+      savedSession = null;
       lastSyncedTrackId = null;
 
-      set({ errorText: null, status: 'connecting', phase: 'connecting' });
+      set({ errorText: null, status: 'connecting', phase: 'connecting', reconnecting: false });
 
-      let accessToken: string | null = null;
-      try {
-        const { data } = await supabase.auth.getSession();
-        accessToken = data.session?.access_token ?? null;
-      } catch {
-        accessToken = null;
-      }
-
-      const targetUrl = withJamAuthToken((serverUrl ?? get().serverUrl).trim() || DEFAULT_JAM_URL, accessToken);
-      activeSocket = connectJam(
-        targetUrl,
-        (msg) => handleMessage(msg, mode === 'create'),
-        (s) => {
-          set({ status: s });
-          if (s === 'open') {
-            if (mode === 'create') {
-              send('create_room', { name: trimmedName, room_mode: roomMode });
-            } else {
-              send('join_room', { room_code: cleanCode, name: trimmedName });
-            }
-          }
-          if (s === 'closed' || s === 'error') {
-            clearTimers();
-            if (get().phase === 'room') {
-              useUi.getState().showToast('Jam room disconnected');
-            }
-            set({
-              phase: 'menu',
-              status: 'error',
-              state: null,
-              playback: null,
-              errorText: 'Could not reach the Jam server. Retry or change the server URL.',
-            });
-          }
-        },
-      );
+      const baseUrl = (serverUrl ?? get().serverUrl).trim() || DEFAULT_JAM_URL;
+      await openSocket({
+        mode,
+        name: trimmedName,
+        roomCode: cleanCode,
+        roomMode,
+        baseUrl,
+        isReconnect: false,
+      });
     },
 
     leaveRoom: () => {
+      userLeft = true;
+      savedSession = null;
+      reconnectAttempt = 0;
       clearTimers();
-      activeSocket?.close();
+      const sock = activeSocket;
       activeSocket = null;
+      try { sock?.close(); } catch {}
       lastSyncedTrackId = null;
-      set({ phase: 'menu', status: 'closed', state: null, playback: null, errorText: null });
+      set({ phase: 'menu', status: 'closed', reconnecting: false, state: null, playback: null, errorText: null });
     },
 
     send,

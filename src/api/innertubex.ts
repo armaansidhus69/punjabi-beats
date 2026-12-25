@@ -1,4 +1,5 @@
 import { searchSongs, type Song } from './saavn.ts';
+import { createRequestId, logger } from '../utils/logger.ts';
 
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
 const HEALTH_TIMEOUT_MS = 2500;
@@ -74,10 +75,13 @@ export async function searchInnerTubeSongs(
   const onCallerAbort = () => ac.abort();
   options.signal?.addEventListener('abort', onCallerAbort, { once: true });
 
+  const requestId = createRequestId('yt');
+  const start = Date.now();
   try {
     const filterParam = options.filter ? `&filter=${encodeURIComponent(options.filter)}` : '';
     const res = await fetchImpl(`${base}/api/search?q=${encodeURIComponent(q)}${filterParam}`, {
       signal: ac.signal,
+      headers: { 'X-Request-ID': requestId },
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = (await res.json()) as SearchResponseDto;
@@ -105,6 +109,16 @@ export async function searchInnerTubeSongs(
         artwork: it.thumbnail || '',
         streamUrl: `${base}/api/audio/${encodeURIComponent(it.id)}`,
       }));
+  } catch (err) {
+    if (!options.signal?.aborted) {
+      logger.warn('innertubex', 'search.failed', {
+        requestId,
+        durationMs: Date.now() - start,
+        context: { base },
+        error: err,
+      });
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener('abort', onCallerAbort);

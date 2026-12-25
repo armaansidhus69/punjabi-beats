@@ -7,6 +7,7 @@ import {
   type LibrarySnapshot,
 } from './librarySyncLogic';
 import type { Song } from '../api/saavn';
+import { createRequestId, logger } from '../utils/logger';
 
 const PUSH_DEBOUNCE_MS = 2500;
 
@@ -26,6 +27,8 @@ function getLocalSnapshot(): LibrarySnapshot {
 async function upsertSnapshot(userId: string, snapshot: LibrarySnapshot): Promise<void> {
   const sig = buildSyncSignature(snapshot);
   if (sig === lastPushedSig) return;
+  const requestId = createRequestId('sync');
+  const start = Date.now();
   const { error } = await supabase.from('user_library').upsert(
     {
       user_id: userId,
@@ -38,11 +41,23 @@ async function upsertSnapshot(userId: string, snapshot: LibrarySnapshot): Promis
   );
   if (!error) {
     lastPushedSig = sig;
+    logger.info('db', 'library_sync.upsert_ok', {
+      requestId,
+      durationMs: Date.now() - start,
+    });
+  } else {
+    logger.error('db', 'library_sync.upsert_failed', {
+      requestId,
+      durationMs: Date.now() - start,
+      context: { code: error.code, message: error.message },
+    });
   }
 }
 
 export async function pullAndMergeLibrary(userId: string): Promise<void> {
   if (!userId) return;
+  const requestId = createRequestId('sync');
+  const start = Date.now();
   try {
     const { data, error } = await supabase
       .from('user_library')
@@ -50,7 +65,14 @@ export async function pullAndMergeLibrary(userId: string): Promise<void> {
       .eq('user_id', userId)
       .maybeSingle();
 
-    if (error) return;
+    if (error) {
+      logger.error('db', 'library_sync.pull_failed', {
+        requestId,
+        durationMs: Date.now() - start,
+        context: { code: error.code, message: error.message },
+      });
+      return;
+    }
 
     const local = getLocalSnapshot();
     if (!data) {
@@ -89,8 +111,13 @@ export async function pullAndMergeLibrary(userId: string): Promise<void> {
     } else {
       lastPushedSig = mergedSig;
     }
-  } catch {
+  } catch (err) {
     // offline or transient Supabase error; keep local state intact
+    logger.warn('db', 'library_sync.exception', {
+      requestId,
+      durationMs: Date.now() - start,
+      error: err,
+    });
   }
 }
 
