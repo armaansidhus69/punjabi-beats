@@ -254,7 +254,7 @@ function ensureAudioMode(): Promise<void> {
   if (audioModePromise) return audioModePromise;
   audioModePromise = setAudioModeAsync({
     playsInSilentMode: true,
-    shouldPlayInBackground: true,
+    shouldPlayInBackground: false,
     interruptionMode: 'doNotMix',
   })
     .catch((err) => {
@@ -431,13 +431,18 @@ function ensurePlaylist(): AudioPlaylist {
               void reconnectAudioService();
             }, 0);
           } else if (nextState === 'background') {
-            const st = usePlayer.getState();
-            if (!st.playing && player && lockScreenActivated) {
+            userPaused = true;
+            if (usePlayer.getState().ytEmbedVideoId && ytBridge) {
+              ytBridge.pause();
+            }
+            if (player) {
+              try { player.pause(); } catch {}
               try {
                 (player as unknown as { clearLockScreenControls?: () => void }).clearLockScreenControls?.();
               } catch {}
               lockScreenActivated = false;
             }
+            usePlayer.setState({ playing: false });
           }
         });
       } catch {

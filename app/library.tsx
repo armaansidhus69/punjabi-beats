@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Modal, Platform, Pressable, type PressableProps, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { BackHandler, FlatList, Modal, Platform, Pressable, type PressableProps, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -10,6 +10,8 @@ import { useDownloads } from '../src/store/downloads';
 import { PLAYLIST_SORT_OPTIONS, sortPlaylistSongs, type PlaylistSortMode } from '../src/store/playlistSort';
 import { blendPlaylists } from '../src/store/playlistBlend';
 import { groupRecentByDay } from '../src/store/recentGrouping';
+import { useSharedBlend } from '../src/store/sharedBlend';
+import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { SongListRow } from '../src/components/SongListRow';
@@ -65,9 +67,24 @@ export default function Library() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
   const [blendOpen, setBlendOpen] = useState(false);
+  const [blendTab, setBlendTab] = useState<'shared' | 'join' | 'local'>('shared');
   const [blendIdA, setBlendIdA] = useState('__likes__');
   const [blendIdB, setBlendIdB] = useState('__recent__');
-  const [blendName, setBlendName] = useState('My Blend');
+  const [blendName, setBlendName] = useState('Friends Blend');
+  const [blendMyName, setBlendMyName] = useState('');
+  const [blendJoinCode, setBlendJoinCode] = useState('');
+  const [blendBusy, setBlendBusy] = useState(false);
+  const [blendSearchQ, setBlendSearchQ] = useState('');
+  const [blendSearchRes, setBlendSearchRes] = useState<Song[]>([]);
+
+  const sharedBlends = useSharedBlend((s) => s.blends);
+  const storedBlendName = useSharedBlend((s) => s.myName);
+  const createSharedBlend = useSharedBlend((s) => s.createSharedBlend);
+  const joinSharedBlend = useSharedBlend((s) => s.joinSharedBlend);
+  const refreshSharedBlend = useSharedBlend((s) => s.refreshSharedBlend);
+  const addSongToSharedBlend = useSharedBlend((s) => s.addSongToSharedBlend);
+  const removeSongFromSharedBlend = useSharedBlend((s) => s.removeSongFromSharedBlend);
+  const leaveSharedBlend = useSharedBlend((s) => s.leaveSharedBlend);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
@@ -159,7 +176,201 @@ export default function Library() {
       sortedDetailSongs.forEach((s2) => usePlayer.getState().appendQueue(s2));
       toast(`Added ${sortedDetailSongs.length} songs to the queue`);
     } else if (action === 'download') {
-      if (detailPlaylistId === '__recent__') {
+      const activeBlendCode = detailPlaylistId?.startsWith('blend:') ? detailPlaylistId.slice(6) : null;
+  const activeBlend = activeBlendCode ? sharedBlends.find((b) => b.code === activeBlendCode) ?? null : null;
+
+  useEffect(() => {
+    if (!activeBlendCode) return;
+    void refreshSharedBlend(activeBlendCode);
+    const id = setInterval(() => {
+      void refreshSharedBlend(activeBlendCode);
+    }, 4000);
+    return () => clearInterval(id);
+  }, [activeBlendCode, refreshSharedBlend]);
+
+  useEffect(() => {
+    if (!activeBlendCode || !blendSearchQ.trim()) {
+      setBlendSearchRes([]);
+      return;
+    }
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      void searchSongsWithFallback(blendSearchQ.trim(), 12, ac.signal)
+        .then((res) => { if (!ac.signal.aborted) setBlendSearchRes(res); })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [activeBlendCode, blendSearchQ]);
+
+  if (activeBlend) {
+    const blendCover = activeBlend.songs.find((song) => song.artwork)?.artwork;
+    const shareBlendInvite = () => {
+      const msg = `Join my Punjabi Beats Shared Blend "${activeBlend.name}"!\nCode: ${activeBlend.code}`;
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(activeBlend.code).then(() => useUi.getState().showToast(`Copied Blend code: ${activeBlend.code}`)).catch(() => {});
+      } else {
+        Share.share({ title: activeBlend.name, message: msg }).catch(() => {});
+      }
+    };
+    return (
+      <View style={s.scroll} testID="shared-blend-detail-view">
+        {blendCover ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: blendCover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * k }}>
+            <Pressable
+              hitSlop={10}
+              onPress={() => { setBlendSearchQ(''); setDetailPlaylistId(null); }}
+              style={({ pressed }) => [
+                s.detailBackBtn,
+                { width: 42 * k, height: 42 * k, borderRadius: 21 * k },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+                <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 * k }}>
+              <Pressable
+                onPress={() => void refreshSharedBlend(activeBlend.code).then(() => useUi.getState().showToast('Synced'))}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.10)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Sync</Text>
+              </Pressable>
+              <Pressable
+                onPress={shareBlendInvite}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,196,106,0.2)', borderWidth: 1, borderColor: 'rgba(255,196,106,0.4)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>{`Code: ${activeBlend.code}`}</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k, marginBottom: 14 * k }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>{activeBlend.name}</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFE08A', marginTop: 2 * k }}>
+                {`Shared with ${activeBlend.members.join(' & ')} · ${activeBlend.songs.length} songs`}
+              </Text>
+            </View>
+            {activeBlend.songs.length > 0 && (
+              <Pressable
+                onPress={() => playSong(activeBlend.songs[0], activeBlend.songs, activeBlend.name)}
+                style={({ pressed }) => [
+                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 18 * k, height: 40 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Play</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* Add song directly to shared blend */}
+          <TextInput
+            value={blendSearchQ}
+            onChangeText={setBlendSearchQ}
+            placeholder="Search a song to add for both of you…"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            style={{
+              fontFamily: FONT_MED,
+              fontSize: 14 * k,
+              color: '#FFFFFF',
+              paddingHorizontal: 14 * k,
+              height: 42 * k,
+              borderRadius: 12 * k,
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.14)',
+              marginBottom: 12 * k,
+            }}
+          />
+
+          {blendSearchRes.length > 0 && (
+            <View style={{ marginBottom: 16 * k, gap: 6 * k, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14 * k, padding: 10 * k }}>
+              {blendSearchRes.map((item) => (
+                <View key={`bs-${item.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, paddingVertical: 4 * k }}>
+                  <Image source={item.artwork ? { uri: item.artwork } : undefined} style={{ width: 38 * k, height: 38 * k, borderRadius: 8 * k }} contentFit="cover" />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>{item.title}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93' }}>{item.artist}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      void addSongToSharedBlend(activeBlend.code, item).then(
+                        () => { setBlendSearchQ(''); useUi.getState().showToast(`Added "${item.title}" for both!`); },
+                        () => useUi.getState().showToast('Could not add song'),
+                      );
+                    }}
+                    style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 12 * k, paddingVertical: 6 * k, borderRadius: 999 }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#111111' }}>Add</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {activeBlend.songs.length === 0 ? (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', marginTop: 28 * k }}>
+              No songs yet — search above or use ⋯ → Add to playlist from anywhere!
+            </Text>
+          ) : (
+            activeBlend.songs.map((song) => (
+              <View key={`sb-${song.id}`} style={{ marginBottom: 4 * k }}>
+                <SongListRow song={song} queue={activeBlend.songs} from={activeBlend.name} onOptions={setSelectedSong} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 64 * k, marginTop: -4 * k, marginBottom: 6 * k }}>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: 'rgba(255,224,138,0.72)' }}>
+                    {song.addedBy ? `Added by ${song.addedBy}` : 'Shared track'}
+                  </Text>
+                  <Pressable onPress={() => void removeSongFromSharedBlend(activeBlend.code, song.id)}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#FF6961' }}>Remove</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          )}
+
+          <Pressable
+            onPress={() => {
+              leaveSharedBlend(activeBlend.code);
+              setDetailPlaylistId(null);
+              useUi.getState().showToast('Removed shared blend from device');
+            }}
+            style={{ marginTop: 24 * k, alignSelf: 'center', paddingHorizontal: 16 * k, paddingVertical: 8 * k, borderRadius: 999, backgroundColor: 'rgba(255,69,58,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FF6961' }}>Leave Shared Blend</Text>
+          </Pressable>
+        </ScrollView>
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
+
+  if (detailPlaylistId === '__recent__') {
     const recentGroups = groupRecentByDay(recent, recentSort);
     const flatRecent = recentGroups.flatMap((g) => g.songs);
     const recentCover = flatRecent.find((song) => song.artwork)?.artwork;
@@ -271,7 +482,201 @@ export default function Library() {
           .startPlaylistDownload(detailPlaylist.id, detailPlaylist.name, sortedDetailSongs);
       }
     } else if (action === 'pin') {
-      if (detailPlaylistId === '__recent__') {
+      const activeBlendCode = detailPlaylistId?.startsWith('blend:') ? detailPlaylistId.slice(6) : null;
+  const activeBlend = activeBlendCode ? sharedBlends.find((b) => b.code === activeBlendCode) ?? null : null;
+
+  useEffect(() => {
+    if (!activeBlendCode) return;
+    void refreshSharedBlend(activeBlendCode);
+    const id = setInterval(() => {
+      void refreshSharedBlend(activeBlendCode);
+    }, 4000);
+    return () => clearInterval(id);
+  }, [activeBlendCode, refreshSharedBlend]);
+
+  useEffect(() => {
+    if (!activeBlendCode || !blendSearchQ.trim()) {
+      setBlendSearchRes([]);
+      return;
+    }
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      void searchSongsWithFallback(blendSearchQ.trim(), 12, ac.signal)
+        .then((res) => { if (!ac.signal.aborted) setBlendSearchRes(res); })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [activeBlendCode, blendSearchQ]);
+
+  if (activeBlend) {
+    const blendCover = activeBlend.songs.find((song) => song.artwork)?.artwork;
+    const shareBlendInvite = () => {
+      const msg = `Join my Punjabi Beats Shared Blend "${activeBlend.name}"!\nCode: ${activeBlend.code}`;
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(activeBlend.code).then(() => useUi.getState().showToast(`Copied Blend code: ${activeBlend.code}`)).catch(() => {});
+      } else {
+        Share.share({ title: activeBlend.name, message: msg }).catch(() => {});
+      }
+    };
+    return (
+      <View style={s.scroll} testID="shared-blend-detail-view">
+        {blendCover ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: blendCover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * k }}>
+            <Pressable
+              hitSlop={10}
+              onPress={() => { setBlendSearchQ(''); setDetailPlaylistId(null); }}
+              style={({ pressed }) => [
+                s.detailBackBtn,
+                { width: 42 * k, height: 42 * k, borderRadius: 21 * k },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+                <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 * k }}>
+              <Pressable
+                onPress={() => void refreshSharedBlend(activeBlend.code).then(() => useUi.getState().showToast('Synced'))}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.10)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Sync</Text>
+              </Pressable>
+              <Pressable
+                onPress={shareBlendInvite}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,196,106,0.2)', borderWidth: 1, borderColor: 'rgba(255,196,106,0.4)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>{`Code: ${activeBlend.code}`}</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k, marginBottom: 14 * k }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>{activeBlend.name}</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFE08A', marginTop: 2 * k }}>
+                {`Shared with ${activeBlend.members.join(' & ')} · ${activeBlend.songs.length} songs`}
+              </Text>
+            </View>
+            {activeBlend.songs.length > 0 && (
+              <Pressable
+                onPress={() => playSong(activeBlend.songs[0], activeBlend.songs, activeBlend.name)}
+                style={({ pressed }) => [
+                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 18 * k, height: 40 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Play</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* Add song directly to shared blend */}
+          <TextInput
+            value={blendSearchQ}
+            onChangeText={setBlendSearchQ}
+            placeholder="Search a song to add for both of you…"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            style={{
+              fontFamily: FONT_MED,
+              fontSize: 14 * k,
+              color: '#FFFFFF',
+              paddingHorizontal: 14 * k,
+              height: 42 * k,
+              borderRadius: 12 * k,
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.14)',
+              marginBottom: 12 * k,
+            }}
+          />
+
+          {blendSearchRes.length > 0 && (
+            <View style={{ marginBottom: 16 * k, gap: 6 * k, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14 * k, padding: 10 * k }}>
+              {blendSearchRes.map((item) => (
+                <View key={`bs-${item.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, paddingVertical: 4 * k }}>
+                  <Image source={item.artwork ? { uri: item.artwork } : undefined} style={{ width: 38 * k, height: 38 * k, borderRadius: 8 * k }} contentFit="cover" />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>{item.title}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93' }}>{item.artist}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      void addSongToSharedBlend(activeBlend.code, item).then(
+                        () => { setBlendSearchQ(''); useUi.getState().showToast(`Added "${item.title}" for both!`); },
+                        () => useUi.getState().showToast('Could not add song'),
+                      );
+                    }}
+                    style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 12 * k, paddingVertical: 6 * k, borderRadius: 999 }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#111111' }}>Add</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {activeBlend.songs.length === 0 ? (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', marginTop: 28 * k }}>
+              No songs yet — search above or use ⋯ → Add to playlist from anywhere!
+            </Text>
+          ) : (
+            activeBlend.songs.map((song) => (
+              <View key={`sb-${song.id}`} style={{ marginBottom: 4 * k }}>
+                <SongListRow song={song} queue={activeBlend.songs} from={activeBlend.name} onOptions={setSelectedSong} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 64 * k, marginTop: -4 * k, marginBottom: 6 * k }}>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: 'rgba(255,224,138,0.72)' }}>
+                    {song.addedBy ? `Added by ${song.addedBy}` : 'Shared track'}
+                  </Text>
+                  <Pressable onPress={() => void removeSongFromSharedBlend(activeBlend.code, song.id)}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#FF6961' }}>Remove</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          )}
+
+          <Pressable
+            onPress={() => {
+              leaveSharedBlend(activeBlend.code);
+              setDetailPlaylistId(null);
+              useUi.getState().showToast('Removed shared blend from device');
+            }}
+            style={{ marginTop: 24 * k, alignSelf: 'center', paddingHorizontal: 16 * k, paddingVertical: 8 * k, borderRadius: 999, backgroundColor: 'rgba(255,69,58,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FF6961' }}>Leave Shared Blend</Text>
+          </Pressable>
+        </ScrollView>
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
+
+  if (detailPlaylistId === '__recent__') {
     const recentGroups = groupRecentByDay(recent, recentSort);
     const flatRecent = recentGroups.flatMap((g) => g.songs);
     const recentCover = flatRecent.find((song) => song.artwork)?.artwork;
@@ -393,6 +798,200 @@ export default function Library() {
   const tileGap = 12 * k;
   const tileWidth = Math.floor((Math.min(width, 960) - 40 * k - tileGap * (cols - 1)) / cols);
   const detailArtwork = detailSongs.find((song) => song.artwork)?.artwork;
+
+  const activeBlendCode = detailPlaylistId?.startsWith('blend:') ? detailPlaylistId.slice(6) : null;
+  const activeBlend = activeBlendCode ? sharedBlends.find((b) => b.code === activeBlendCode) ?? null : null;
+
+  useEffect(() => {
+    if (!activeBlendCode) return;
+    void refreshSharedBlend(activeBlendCode);
+    const id = setInterval(() => {
+      void refreshSharedBlend(activeBlendCode);
+    }, 4000);
+    return () => clearInterval(id);
+  }, [activeBlendCode, refreshSharedBlend]);
+
+  useEffect(() => {
+    if (!activeBlendCode || !blendSearchQ.trim()) {
+      setBlendSearchRes([]);
+      return;
+    }
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      void searchSongsWithFallback(blendSearchQ.trim(), 12, ac.signal)
+        .then((res) => { if (!ac.signal.aborted) setBlendSearchRes(res); })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [activeBlendCode, blendSearchQ]);
+
+  if (activeBlend) {
+    const blendCover = activeBlend.songs.find((song) => song.artwork)?.artwork;
+    const shareBlendInvite = () => {
+      const msg = `Join my Punjabi Beats Shared Blend "${activeBlend.name}"!\nCode: ${activeBlend.code}`;
+      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(activeBlend.code).then(() => useUi.getState().showToast(`Copied Blend code: ${activeBlend.code}`)).catch(() => {});
+      } else {
+        Share.share({ title: activeBlend.name, message: msg }).catch(() => {});
+      }
+    };
+    return (
+      <View style={s.scroll} testID="shared-blend-detail-view">
+        {blendCover ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 320 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: blendCover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 * k }}>
+            <Pressable
+              hitSlop={10}
+              onPress={() => { setBlendSearchQ(''); setDetailPlaylistId(null); }}
+              style={({ pressed }) => [
+                s.detailBackBtn,
+                { width: 42 * k, height: 42 * k, borderRadius: 21 * k },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+                <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 * k }}>
+              <Pressable
+                onPress={() => void refreshSharedBlend(activeBlend.code).then(() => useUi.getState().showToast('Synced'))}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.10)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Sync</Text>
+              </Pressable>
+              <Pressable
+                onPress={shareBlendInvite}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,196,106,0.2)', borderWidth: 1, borderColor: 'rgba(255,196,106,0.4)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>{`Code: ${activeBlend.code}`}</Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k, marginBottom: 14 * k }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>{activeBlend.name}</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFE08A', marginTop: 2 * k }}>
+                {`Shared with ${activeBlend.members.join(' & ')} · ${activeBlend.songs.length} songs`}
+              </Text>
+            </View>
+            {activeBlend.songs.length > 0 && (
+              <Pressable
+                onPress={() => playSong(activeBlend.songs[0], activeBlend.songs, activeBlend.name)}
+                style={({ pressed }) => [
+                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 18 * k, height: 40 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Play</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* Add song directly to shared blend */}
+          <TextInput
+            value={blendSearchQ}
+            onChangeText={setBlendSearchQ}
+            placeholder="Search a song to add for both of you…"
+            placeholderTextColor="rgba(255,255,255,0.4)"
+            style={{
+              fontFamily: FONT_MED,
+              fontSize: 14 * k,
+              color: '#FFFFFF',
+              paddingHorizontal: 14 * k,
+              height: 42 * k,
+              borderRadius: 12 * k,
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.14)',
+              marginBottom: 12 * k,
+            }}
+          />
+
+          {blendSearchRes.length > 0 && (
+            <View style={{ marginBottom: 16 * k, gap: 6 * k, backgroundColor: 'rgba(255,255,255,0.04)', borderRadius: 14 * k, padding: 10 * k }}>
+              {blendSearchRes.map((item) => (
+                <View key={`bs-${item.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, paddingVertical: 4 * k }}>
+                  <Image source={item.artwork ? { uri: item.artwork } : undefined} style={{ width: 38 * k, height: 38 * k, borderRadius: 8 * k }} contentFit="cover" />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>{item.title}</Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93' }}>{item.artist}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      void addSongToSharedBlend(activeBlend.code, item).then(
+                        () => { setBlendSearchQ(''); useUi.getState().showToast(`Added "${item.title}" for both!`); },
+                        () => useUi.getState().showToast('Could not add song'),
+                      );
+                    }}
+                    style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 12 * k, paddingVertical: 6 * k, borderRadius: 999 }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#111111' }}>Add</Text>
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {activeBlend.songs.length === 0 ? (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', marginTop: 28 * k }}>
+              No songs yet — search above or use ⋯ → Add to playlist from anywhere!
+            </Text>
+          ) : (
+            activeBlend.songs.map((song) => (
+              <View key={`sb-${song.id}`} style={{ marginBottom: 4 * k }}>
+                <SongListRow song={song} queue={activeBlend.songs} from={activeBlend.name} onOptions={setSelectedSong} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 64 * k, marginTop: -4 * k, marginBottom: 6 * k }}>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: 'rgba(255,224,138,0.72)' }}>
+                    {song.addedBy ? `Added by ${song.addedBy}` : 'Shared track'}
+                  </Text>
+                  <Pressable onPress={() => void removeSongFromSharedBlend(activeBlend.code, song.id)}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#FF6961' }}>Remove</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))
+          )}
+
+          <Pressable
+            onPress={() => {
+              leaveSharedBlend(activeBlend.code);
+              setDetailPlaylistId(null);
+              useUi.getState().showToast('Removed shared blend from device');
+            }}
+            style={{ marginTop: 24 * k, alignSelf: 'center', paddingHorizontal: 16 * k, paddingVertical: 8 * k, borderRadius: 999, backgroundColor: 'rgba(255,69,58,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FF6961' }}>Leave Shared Blend</Text>
+          </Pressable>
+        </ScrollView>
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
 
   if (detailPlaylistId === '__recent__') {
     const recentGroups = groupRecentByDay(recent, recentSort);
@@ -1183,6 +1782,52 @@ export default function Library() {
                   </View>
                 )}
 
+                {sharedBlends.map((bl) => {
+                  const cover = bl.songs.find((song) => song.artwork)?.artwork;
+                  return (
+                    <View key={`blend-tile-${bl.code}`} style={{ width: tileWidth }}>
+                      <View style={{ width: tileWidth, height: tileWidth }}>
+                        <Pressable
+                          testID={`shared-blend-tile-${bl.code}`}
+                          onPress={() => {
+                            setConfirmDeleteId(null);
+                            setDetailPlaylistId(`blend:${bl.code}`);
+                          }}
+                          style={({ pressed }) => [
+                            s.tileSquare,
+                            { width: tileWidth, height: tileWidth, borderRadius: 16 * k, borderColor: 'rgba(255,196,106,0.38)' },
+                            pressed && { opacity: 0.85 },
+                          ]}
+                        >
+                          {cover ? (
+                            <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+                          ) : (
+                            <Text style={{ fontSize: 28 * k, color: '#FFE08A' }}>✦</Text>
+                          )}
+                        </Pressable>
+                        {bl.songs.length > 0 && (
+                          <Pressable
+                            hitSlop={8}
+                            accessibilityLabel={`Play ${bl.name}`}
+                            onPress={() => playSong(bl.songs[0], bl.songs, bl.name)}
+                            style={[s.tilePlayFab, { width: 34 * k, height: 34 * k, borderRadius: 17 * k, right: 8 * k, bottom: 8 * k }]}
+                          >
+                            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#111111' }}>▶</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                      <View style={{ marginTop: 8 * k }}>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFE08A' }}>
+                          {`✦ ${bl.name}`}
+                        </Text>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                          {`Shared · ${bl.code} · ${bl.songs.length} songs`}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
+
                 {orderedPlaylists.map((p) => {
                   const cover = p.songs.find((song) => song.artwork)?.artwork;
                   const confirming = confirmDeleteId === p.id;
@@ -1330,16 +1975,148 @@ export default function Library() {
         </View>
       </Modal>
 
-      {/* Playlist Blender Modal */}
+      {/* Playlist Blender Modal (Shared with Friend / Join / Local Mix) */}
       <Modal visible={blendOpen} transparent animationType="fade" onRequestClose={() => setBlendOpen(false)}>
         <View style={s.detailDialogBackdrop}>
-          <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.9, maxHeight: '82%' }]}>
+          <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.9, maxHeight: '85%' }]}>
             <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>Playlist Blender</Text>
-            <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 4 * k }}>
-              Mix two playlists evenly into a new deduplicated playlist
-            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 * k, marginTop: 12 * k, marginBottom: 14 * k }}>
+              {(
+                [
+                  ['shared', 'Share with Friend'],
+                  ['join', 'Join Code'],
+                  ['local', 'Local Mix'],
+                ] as const
+              ).map(([tab, label]) => {
+                const active = blendTab === tab;
+                return (
+                  <Pressable
+                    key={tab}
+                    onPress={() => setBlendTab(tab)}
+                    style={{
+                      paddingHorizontal: 12 * k,
+                      paddingVertical: 7 * k,
+                      borderRadius: 999,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                    }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? '#111111' : '#FFFFFF' }}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
 
-            {(() => {
+            {blendTab === 'join' ? (
+              <View style={{ gap: 10 * k }}>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>
+                  Enter your friend's 6-character Blend code so both of you share one live playlist.
+                </Text>
+                <TextInput
+                  value={blendMyName || storedBlendName}
+                  onChangeText={setBlendMyName}
+                  placeholder="Your name (e.g. Arman)"
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF', paddingHorizontal: 14 * k, height: 42 * k, borderRadius: 12 * k, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}
+                />
+                <TextInput
+                  value={blendJoinCode}
+                  onChangeText={(v) => setBlendJoinCode(v.toUpperCase())}
+                  placeholder="Blend Code (e.g. ABC123)"
+                  autoCapitalize="characters"
+                  placeholderTextColor="rgba(255,255,255,0.35)"
+                  style={{ fontFamily: FONT_BOLD, fontSize: 16 * k, letterSpacing: 2, color: '#FFE08A', paddingHorizontal: 14 * k, height: 44 * k, borderRadius: 12 * k, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}
+                />
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 * k, marginTop: 6 * k }}>
+                  <Pressable onPress={() => setBlendOpen(false)} style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+                  </Pressable>
+                  <Pressable
+                    disabled={blendBusy || blendJoinCode.trim().length < 4}
+                    onPress={() => {
+                      setBlendBusy(true);
+                      void joinSharedBlend(blendJoinCode, blendMyName || storedBlendName)
+                        .then((bl) => {
+                          setBlendOpen(false);
+                          setDetailPlaylistId(`blend:${bl.code}`);
+                          useUi.getState().showToast(`Joined "${bl.name}"!`);
+                        })
+                        .catch((e) => useUi.getState().showToast(e instanceof Error ? e.message : 'Blend not found'))
+                        .finally(() => setBlendBusy(false));
+                    }}
+                    style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 16 * k, height: 36 * k, borderRadius: 999, justifyContent: 'center', opacity: blendBusy ? 0.5 : 1 }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>{blendBusy ? 'Joining…' : 'Join Blend'}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : blendTab === 'shared' ? (
+              (() => {
+                const sources = [
+                  { id: '__likes__', name: `Liked Songs (${likes.length})`, songs: likes },
+                  { id: '__recent__', name: `Recently Played (${recent.length})`, songs: recent },
+                  ...playlists.map((p) => ({ id: p.id, name: `${p.name} (${p.songs.length})`, songs: p.songs })),
+                ];
+                const srcA = sources.find((x) => x.id === blendIdA) ?? sources[0];
+                return (
+                  <View style={{ gap: 10 * k }}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>
+                      Create a shared playlist and send the code to your friend. Any song either of you adds syncs to both!
+                    </Text>
+                    <TextInput
+                      value={blendMyName || storedBlendName}
+                      onChangeText={setBlendMyName}
+                      placeholder="Your name"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF', paddingHorizontal: 14 * k, height: 42 * k, borderRadius: 12 * k, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}
+                    />
+                    <TextInput
+                      value={blendName}
+                      onChangeText={setBlendName}
+                      placeholder="Shared Blend Name"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF', paddingHorizontal: 14 * k, height: 42 * k, borderRadius: 12 * k, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}
+                    />
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: 'rgba(255,255,255,0.75)' }}>Start with songs from:</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                      {sources.map((src) => {
+                        const active = src.id === srcA?.id;
+                        return (
+                          <Pressable
+                            key={`sh-${src.id}`}
+                            onPress={() => setBlendIdA(src.id)}
+                            style={{ paddingHorizontal: 12 * k, paddingVertical: 7 * k, borderRadius: 999, backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)' }}
+                          >
+                            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? '#111111' : '#FFFFFF' }}>{src.name}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 * k, marginTop: 6 * k }}>
+                      <Pressable onPress={() => setBlendOpen(false)} style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}>
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+                      </Pressable>
+                      <Pressable
+                        disabled={blendBusy}
+                        onPress={() => {
+                          setBlendBusy(true);
+                          void createSharedBlend(blendName, blendMyName || storedBlendName, srcA?.songs ?? [])
+                            .then((bl) => {
+                              setBlendOpen(false);
+                              setDetailPlaylistId(`blend:${bl.code}`);
+                              useUi.getState().showToast(`Shared Blend created! Code: ${bl.code}`);
+                            })
+                            .catch((e) => useUi.getState().showToast(e instanceof Error ? e.message : 'Could not create Blend'))
+                            .finally(() => setBlendBusy(false));
+                        }}
+                        style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 16 * k, height: 36 * k, borderRadius: 999, justifyContent: 'center', opacity: blendBusy ? 0.5 : 1 }}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>{blendBusy ? 'Creating…' : 'Create & Get Code'}</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })()
+            ) : (() => {
               const sources = [
                 { id: '__likes__', name: `Liked Songs (${likes.length})`, songs: likes },
                 { id: '__recent__', name: `Recently Played (${recent.length})`, songs: recent },

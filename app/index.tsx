@@ -6,6 +6,7 @@ import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { router } from 'expo-router';
 import { fetchHome, searchSongs, type SearchSection, type Song } from '../src/api/saavn';
 import { OptionsSheet } from '../src/components/OptionsSheet';
+import { NowPlayingBars } from '../src/components/NowPlayingBars';
 import { usePlayer } from '../src/store/player';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
@@ -85,6 +86,9 @@ function MoodCard({ k }: { k: number }) {
 
 function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[]; from: string; k: number; onOptions: (s: Song) => void }) {
   const playSong = usePlayer((s) => s.playSong);
+  const current = usePlayer((s) => s.current);
+  const playing = usePlayer((s) => s.playing);
+  const isCurrent = current?.id === song.id;
   return (
     <Pressable
       onPress={() => playSong(song, queue, from)}
@@ -92,8 +96,13 @@ function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[];
       delayLongPress={280}
       style={({ pressed }) => [{ width: 163 * k }, pressed && { opacity: 0.8 }]}
     >
-      <View style={{ width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
+      <View style={{ width: 163 * k, height: 163 * k, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: isCurrent ? 1.5 : 0, borderColor: '#FFE08A' }}>
         {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} /> : null}
+        {isCurrent && (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' }]} pointerEvents="none">
+            <NowPlayingBars playing={playing} size={24 * k} />
+          </View>
+        )}
         <Pressable
           hitSlop={8}
           accessibilityLabel={`Options for ${song.title}`}
@@ -125,8 +134,8 @@ function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[];
           </Svg>
         </Pressable>
       </View>
-      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF', marginTop: 8 * k }}>{song.title}</Text>
-      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
+      <Text numberOfLines={1} style={{ fontFamily: isCurrent ? FONT_BOLD : FONT_MED, fontSize: 14 * k, color: isCurrent ? '#FFE08A' : '#FFFFFF', marginTop: 8 * k }}>{song.title}</Text>
+      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,224,138,0.8)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
     </Pressable>
   );
 }
@@ -149,6 +158,9 @@ export default function Home() {
   const [nostalgia, setNostalgia] = useState<SearchSection[]>([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Song | null>(null);
+  const current = usePlayer((s) => s.current);
+  const playing = usePlayer((s) => s.playing);
+  const setExpanded = usePlayer((s) => s.setExpanded);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
@@ -184,16 +196,44 @@ export default function Home() {
           <Image source={require('../assets/icon.png')} style={{ width: 32 * k, height: 32 * k, borderRadius: 8 * k }} />
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFFFFF' }}>Punjabi Beats</Text>
         </View>
-        <Pressable
-          onPress={() => router.push('/settings')}
-          accessibilityLabel="Settings"
-          style={({ pressed }) => [{ width: 40 * k, height: 40 * k, borderRadius: 20 * k, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
-        >
-          <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-            <Circle cx="12" cy="8" r="4" stroke="#FFFFFF" strokeWidth={1.8} fill="none" />
-            <Path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="#FFFFFF" strokeWidth={1.8} fill="none" strokeLinecap="round" />
-          </Svg>
-        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+          {current && (
+            <Pressable
+              testID="home-open-player"
+              onPress={() => setExpanded(true)}
+              style={({ pressed }) => [
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 6 * k,
+                  paddingHorizontal: 12 * k,
+                  height: 36 * k,
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(255,196,106,0.16)',
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,196,106,0.38)',
+                  maxWidth: 165 * k,
+                },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <NowPlayingBars playing={playing} size={13 * k} />
+              <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFE08A', flexShrink: 1 }}>
+                {current.title}
+              </Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={() => router.push('/settings')}
+            accessibilityLabel="Settings"
+            style={({ pressed }) => [{ width: 40 * k, height: 40 * k, borderRadius: 20 * k, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}
+          >
+            <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+              <Circle cx="12" cy="8" r="4" stroke="#FFFFFF" strokeWidth={1.8} fill="none" />
+              <Path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke="#FFFFFF" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+            </Svg>
+          </Pressable>
+        </View>
       </View>
 
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 14 * k }}>Home</Text>

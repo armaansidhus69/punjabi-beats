@@ -27,6 +27,7 @@ import { formatOffsetMs, useLyricsOffsets } from '../store/lyricsCache';
 import { useSleepCountdown } from './SleepTimerBadge';
 import { ShareCardModal } from './ShareCardModal';
 import { useJam } from '../store/jam';
+import { useSharedBlend } from '../store/sharedBlend';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
@@ -95,6 +96,8 @@ export function OptionsSheet({
   const setExpanded = usePlayer((s) => s.setExpanded);
   const playlists = useLibrary((s) => s.playlists);
   const addToPlaylist = useLibrary((s) => s.addToPlaylist);
+  const sharedBlends = useSharedBlend((s) => s.blends);
+  const addSongToSharedBlend = useSharedBlend((s) => s.addSongToSharedBlend);
   const isDownloaded = useDownloads((s) => (song ? Boolean(s.songs[song.id]) : false));
   const isDownloading = useDownloads((s) => (song ? Boolean(s.downloadingIds[song.id]) : false));
   const downloadSong = useDownloads((s) => s.downloadSong);
@@ -509,12 +512,54 @@ export function OptionsSheet({
               testID="options-playlist-picker"
               style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 10 * k, borderRadius: 14 * k, gap: 6 * k }]}
             >
-              {playlists.length === 0 ? (
+              {playlists.length === 0 && sharedBlends.length === 0 ? (
                 <Text style={[s.infoLine, { fontSize: 12 * k }]}>
                   No playlists yet. Create one in Library first.
                 </Text>
               ) : (
-                playlists.map((pl) => {
+                <>
+                  {sharedBlends.map((bl) => {
+                    const alreadyIn = bl.songs.some((x) => x.id === song.id);
+                    return (
+                      <Pressable
+                        key={`blend-${bl.code}`}
+                        testID={`options-add-blend-${bl.code}`}
+                        onPress={() => {
+                          if (!alreadyIn) {
+                            void addSongToSharedBlend(bl.code, song).then(
+                              () => showToast(`Added to Shared Blend "${bl.name}"`),
+                              () => showToast('Could not sync to Shared Blend'),
+                            );
+                          } else {
+                            showToast(`Already in ${bl.name}`);
+                          }
+                          onClose();
+                        }}
+                        style={({ pressed }) => [
+                          {
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingHorizontal: 10 * k,
+                            paddingVertical: 8 * k,
+                            borderRadius: 10 * k,
+                            backgroundColor: 'rgba(255,196,106,0.14)',
+                            borderWidth: 1,
+                            borderColor: 'rgba(255,196,106,0.28)',
+                          },
+                          pressed && { opacity: 0.75 },
+                        ]}
+                      >
+                        <Text numberOfLines={1} style={[s.infoLine, { fontSize: 13 * k, flex: 1, color: '#FFE08A' }]}>
+                          ✦ {bl.name} (Shared)
+                        </Text>
+                        <Text style={{ fontSize: 11 * k, color: '#FFE08A', fontFamily: FONT_MED }}>
+                          {alreadyIn ? 'Added' : `+ ${bl.songs.length}`}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  {playlists.map((pl) => {
                   const alreadyIn = pl.songs.some((x) => x.id === song.id);
                   return (
                     <Pressable
@@ -546,7 +591,8 @@ export function OptionsSheet({
                       </Text>
                     </Pressable>
                   );
-                })
+                })}
+                </>
               )}
             </View>
           )}
