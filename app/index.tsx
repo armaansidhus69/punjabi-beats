@@ -8,6 +8,7 @@ import { fetchHome, searchSongs, type SearchSection, type Song } from '../src/ap
 import { OptionsSheet } from '../src/components/OptionsSheet';
 import { NowPlayingBars } from '../src/components/NowPlayingBars';
 import { usePlayer } from '../src/store/player';
+import { useLibrary } from '../src/store/library';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
@@ -161,6 +162,7 @@ export default function Home() {
   const current = usePlayer((s) => s.current);
   const playing = usePlayer((s) => s.playing);
   const setExpanded = usePlayer((s) => s.setExpanded);
+  const recent = useLibrary((s) => s.recent);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
@@ -175,7 +177,7 @@ export default function Home() {
 
   useEffect(() => {
     let alive = true;
-    Promise.allSettled(NOSTALGIA.map((n) => searchSongs(n.query, 8))).then((rs) => {
+    Promise.allSettled(NOSTALGIA.map((n) => searchSongs(n.query, 14))).then((rs) => {
       if (!alive) return;
       setNostalgia(
         rs.map((r, i) => (r.status === 'fulfilled' && r.value.length ? { label: NOSTALGIA[i].label, songs: r.value } : null)).filter(Boolean) as SearchSection[],
@@ -241,6 +243,10 @@ export default function Home() {
       <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
         <MoodCard k={k} />
       </View>
+
+      {recent.length > 0 && (
+        <Row label="Recently Played" songs={recent.slice(0, 18)} k={k} onOptions={setSelected} />
+      )}
 
       {nostalgia.map((sec) => (
         <Row key={sec.label} label={sec.label} songs={sec.songs} k={k} onOptions={setSelected} />

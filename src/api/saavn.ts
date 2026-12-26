@@ -160,12 +160,18 @@ export async function searchSongs(query: string, limit = 20, signal?: AbortSigna
 export async function fetchHome(signal?: AbortSignal): Promise<SearchSection[]> {
   const seeds: [string, string][] = [
     ['[PUNJABI_HITS]', 'punjabi hits'],
+    ['[TRENDING_NOW]', 'latest punjabi songs'],
     ['[DILJIT]', 'diljit dosanjh'],
-    ['[AP_DHILLON]', 'ap dhillon'],
     ['[KARAN_AUJLA]', 'karan aujla'],
+    ['[SIDHU_MOOSE_WALA]', 'sidhu moose wala'],
+    ['[AP_DHILLON]', 'ap dhillon'],
+    ['[SHUBH]', 'shubh punjabi'],
+    ['[ARJAN_DHILLON]', 'arjan dhillon'],
+    ['[PUNJABI_HIP_HOP]', 'punjabi trap hip hop'],
+    ['[ROMANTIC_PUNJABI]', 'punjabi romantic songs'],
     ['[CHARTBUSTERS]', 'punjabi top songs'],
   ];
-  const settled = await Promise.allSettled(seeds.map(([, q]) => searchSongs(q, 10, signal)));
+  const settled = await Promise.allSettled(seeds.map(([, q]) => searchSongs(q, 18, signal)));
   return settled
     .map((r, i) => (r.status === 'fulfilled' && r.value.length ? { label: seeds[i][0], songs: r.value } : null))
     .filter(Boolean) as SearchSection[];
