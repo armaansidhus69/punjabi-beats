@@ -22,6 +22,36 @@ import { logger } from '../utils/logger';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
+export interface WebYouTubeBridgeApi {
+  play: () => void;
+  pause: () => void;
+  seekTo: (seconds: number) => void;
+  setVolume: (volume: number) => void;
+}
+
+let ytBridge: WebYouTubeBridgeApi | null = null;
+export function registerWebYouTubeBridge(api: WebYouTubeBridgeApi | null): void {
+  ytBridge = api;
+}
+
+export interface JamSyncHook {
+  onPlaySong: (song: Song) => void;
+  onAction: (action: 'play' | 'pause' | 'seek', positionSec?: number) => void;
+}
+
+let jamSyncHook: JamSyncHook | null = null;
+export function registerJamSyncHook(hook: JamSyncHook | null): void {
+  jamSyncHook = hook;
+}
+
+function isCloudYouTubeTrack(song: Song): boolean {
+  return (
+    Platform.OS === 'web' &&
+    song.id.startsWith('yt:') &&
+    (song.streamUrl.includes('/functions/v1/yt-music/stream') || !song.streamUrl)
+  );
+}
+
 /**
  * Global playback engine — single Expo AudioPlaylist for the whole app so
  * lock-screen Play/Pause/Next/Previous controls work natively on Android/iOS and Web.
@@ -36,6 +66,7 @@ interface PlayerState {
   duration: number;
   buffering: boolean;
   error: string | null;
+  ytEmbedVideoId: string | null;
   expanded: boolean; // full player deck open
   from: string; // "Search" | "Home" | … for the deck caption
   autoplay: boolean; // AutoDJ — endless queue from related artists
@@ -269,8 +300,10 @@ async function reconnectAudioService(): Promise<void> {
       } catch {
         // ignore transient native player read errors on resume
       }
-      lockScreenActivated = false;
-      updateLockScreen(st.current);
+      // Keep existing lock-screen session metadata updated without re-activating a duplicate session
+      if (lockScreenActivated) {
+        updateLockScreen(st.current);
+      }
     }
   } catch {
     // never let audio lifecycle reconnection freeze the UI
@@ -397,6 +430,14 @@ function ensurePlaylist(): AudioPlaylist {
             setTimeout(() => {
               void reconnectAudioService();
             }, 0);
+          } else if (nextState === 'background') {
+            const st = usePlayer.getState();
+            if (!st.playing && player && lockScreenActivated) {
+              try {
+                (player as unknown as { clearLockScreenControls?: () => void }).clearLockScreenControls?.();
+              } catch {}
+              lockScreenActivated = false;
+            }
           }
         });
       } catch {
@@ -517,6 +558,24 @@ function startPlaybackWithFallback(song: Song) {
     fallbackTimer = null;
   }
 
+  if (isCloudYouTubeTrack(song)) {
+    try { player?.pause(); } catch {}
+    const videoId = song.id.replace(/^yt:/, '');
+    usePlayer.setState({
+      ytEmbedVideoId: videoId,
+      playing: true,
+      buffering: true,
+      position: 0,
+      duration: song.duration,
+      error: null,
+    });
+    return;
+  }
+
+  if (usePlayer.getState().ytEmbedVideoId) {
+    usePlayer.setState({ ytEmbedVideoId: null });
+  }
+
   playbackChain = playbackChain
     .catch(() => {})
     .then(() => loadForCurrentBrowser(song, epoch))
@@ -617,6 +676,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   duration: 0,
   buffering: false,
   error: null,
+  ytEmbedVideoId: null,
   expanded: false,
   from: 'Home',
   autoplay: true,
@@ -642,14 +702,31 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
+    if (from !== 'Jam') {
+      jamSyncHook?.onPlaySong(song);
+    }
   },
 
   toggle: () => {
-    if (!player) {
-      const cur = get().current;
-      if (cur) {
+    const { playing, current, ytEmbedVideoId } = get();
+    if (ytEmbedVideoId && ytBridge) {
+      if (playing) {
+        userPaused = true;
+        ytBridge.pause();
+        set({ playing: false });
+        jamSyncHook?.onAction('pause', get().position);
+      } else {
+        userPaused = false;
+        ytBridge.play();
         set({ playing: true, error: null });
-        startPlaybackWithFallback(cur);
+        jamSyncHook?.onAction('play', get().position);
+      }
+      return;
+    }
+    if (!player) {
+      if (current) {
+        set({ playing: true, error: null });
+        startPlaybackWithFallback(current);
       }
       return;
     }
@@ -658,18 +735,32 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       sleepFadeInterval = null;
       player.volume = get().volume;
     }
-    if (get().playing) {
+    if (playing) {
       userPaused = true;
       player.pause();
       set({ playing: false });
+      jamSyncHook?.onAction('pause', get().position);
     } else {
       userPaused = false;
       player.play();
       set({ playing: true, error: null });
+      jamSyncHook?.onAction('play', get().position);
     }
   },
 
   setPlaying: (wantPlaying) => {
+    if (get().ytEmbedVideoId && ytBridge) {
+      if (wantPlaying) {
+        userPaused = false;
+        ytBridge.play();
+        set({ playing: true, error: null });
+      } else {
+        userPaused = true;
+        ytBridge.pause();
+        set({ playing: false });
+      }
+      return;
+    }
     if (!player) return;
     if (wantPlaying) {
       userPaused = false;
@@ -685,6 +776,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   onEnded: () => {
     if (get().sleepTimerEndOfTrack) {
       userPaused = true;
+      if (get().ytEmbedVideoId && ytBridge) ytBridge.pause();
       player?.pause();
       set({ sleepTimerEndOfTrack: false, playing: false });
       return;
@@ -701,13 +793,19 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (repeat === 'one') {
       userPaused = false;
       lastSeekTarget = null;
+      if (get().ytEmbedVideoId && ytBridge) {
+        ytBridge.seekTo(0);
+        ytBridge.play();
+        set({ position: 0, playing: true });
+        return;
+      }
       try { player?.seekTo(0); } catch {}
       player?.play();
       set({ position: 0, playing: true });
       return;
     }
     // Advance whenever native playlist stopped playing, or at end of queue/window.
-    if (!player?.playing || index >= queue.length - 1 || index >= windowOffset + MAX_PLAYLIST_WINDOW - 1) {
+    if (get().ytEmbedVideoId || !player?.playing || index >= queue.length - 1 || index >= windowOffset + MAX_PLAYLIST_WINDOW - 1) {
       advanceNext(true);
     }
   },
@@ -774,8 +872,10 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   setAutoplay: (v) => set({ autoplay: v }),
 
   setVolume: (v) => {
-    if (player) player.volume = Math.max(0, Math.min(1, v));
-    set({ volume: Math.max(0, Math.min(1, v)) });
+    const clamped = Math.max(0, Math.min(1, v));
+    if (player) player.volume = clamped;
+    if (get().ytEmbedVideoId && ytBridge) ytBridge.setVolume(clamped);
+    set({ volume: clamped });
   },
 
   toggleShuffle: () => {
@@ -813,8 +913,17 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   seek: (seconds) => {
-    if (!player || !Number.isFinite(seconds)) return;
+    if (!Number.isFinite(seconds)) return;
     const st = get();
+    if (st.ytEmbedVideoId && ytBridge) {
+      const mediaDuration = st.duration > 0 ? st.duration : (st.current?.duration ?? 0);
+      const target = mediaDuration > 0 ? Math.max(0, Math.min(seconds, mediaDuration)) : Math.max(0, seconds);
+      ytBridge.seekTo(target);
+      set({ position: target });
+      jamSyncHook?.onAction('seek', target);
+      return;
+    }
+    if (!player) return;
     const nativeDuration = Number(player.duration);
     const mediaDuration = nativeDuration > 0
       ? nativeDuration
@@ -825,6 +934,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
     lastSeekTarget = { position: target, untilMs: Date.now() + 650 };
     set({ position: target });
+    jamSyncHook?.onAction('seek', target);
 
     const syncActualPosition = () => {
       if (!player) return;

@@ -15,6 +15,7 @@ import { PlayerDeck } from '../src/components/PlayerDeck';
 import { BootSplash } from '../src/components/BootSplash';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { ToastHost } from '../src/components/ToastHost';
+import { WebYouTubeBridge } from '../src/components/WebYouTubeBridge';
 import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
@@ -64,6 +65,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
       <SpotifyImportModal />
       <AppUpdateModal />
       <PlayerDeck />
+      {Platform.OS === 'web' && <WebYouTubeBridge />}
       <ToastHost />
     </View>
   );

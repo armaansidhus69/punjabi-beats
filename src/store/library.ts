@@ -15,11 +15,13 @@ export { LIKED_PLAYLIST_ID, syncLikedPlaylist };
 
 interface LibraryState {
   likes: Song[];
-  recent: Song[];
+  recent: PlaylistSong[];
+  recentSort: 'last_played' | 'first_played';
   playlists: LibraryPlaylist[];
   toggleLike: (song: Song) => void;
   togglePin: (playlistId: string) => void;
   pushRecent: (song: Song) => void;
+  setRecentSort: (sort: 'last_played' | 'first_played') => void;
   createPlaylist: (name: string, songs?: PlaylistSong[]) => void;
   addToPlaylist: (playlistId: string, song: PlaylistSong) => void;
   removeFromPlaylist: (playlistId: string, songId: string) => void;
@@ -34,6 +36,7 @@ export const useLibrary = create<LibraryState>()(
     (set, get) => ({
       likes: [],
       recent: [],
+      recentSort: 'last_played',
       playlists: [],
 
       toggleLike: (song) => {
@@ -48,8 +51,11 @@ export const useLibrary = create<LibraryState>()(
       },
 
       pushRecent: (song) => {
-        set({ recent: [song, ...get().recent.filter((s) => s.id !== song.id)].slice(0, 50) });
+        const stamped: PlaylistSong = { ...song, addedAt: Date.now() };
+        set({ recent: [stamped, ...get().recent.filter((s) => s.id !== song.id)].slice(0, 100) });
       },
+
+      setRecentSort: (recentSort) => set({ recentSort }),
 
       createPlaylist: (name, songs = []) => {
         set({

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BackHandler, FlatList, Modal, Platform, Pressable, type PressableProps, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { BackHandler, FlatList, Modal, Platform, Pressable, type PressableProps, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,6 +8,8 @@ import type { Song } from '../src/api/saavn';
 import { useLibrary } from '../src/store/library';
 import { useDownloads } from '../src/store/downloads';
 import { PLAYLIST_SORT_OPTIONS, sortPlaylistSongs, type PlaylistSortMode } from '../src/store/playlistSort';
+import { blendPlaylists } from '../src/store/playlistBlend';
+import { groupRecentByDay } from '../src/store/recentGrouping';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { SongListRow } from '../src/components/SongListRow';
@@ -36,6 +38,8 @@ function Section({ title, k, children }: { title: string; k: number; children: R
 export default function Library() {
   const likes = useLibrary((s) => s.likes);
   const recent = useLibrary((s) => s.recent);
+  const recentSort = useLibrary((s) => s.recentSort);
+  const setRecentSort = useLibrary((s) => s.setRecentSort);
   const playlists = useLibrary((s) => s.playlists);
   const createPlaylist = useLibrary((s) => s.createPlaylist);
   const deletePlaylist = useLibrary((s) => s.deletePlaylist);
@@ -60,6 +64,10 @@ export default function Library() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [blendOpen, setBlendOpen] = useState(false);
+  const [blendIdA, setBlendIdA] = useState('__likes__');
+  const [blendIdB, setBlendIdB] = useState('__recent__');
+  const [blendName, setBlendName] = useState('My Blend');
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
@@ -151,13 +159,225 @@ export default function Library() {
       sortedDetailSongs.forEach((s2) => usePlayer.getState().appendQueue(s2));
       toast(`Added ${sortedDetailSongs.length} songs to the queue`);
     } else if (action === 'download') {
-      if (detailPlaylist) {
+      if (detailPlaylistId === '__recent__') {
+    const recentGroups = groupRecentByDay(recent, recentSort);
+    const flatRecent = recentGroups.flatMap((g) => g.songs);
+    const recentCover = flatRecent.find((song) => song.artwork)?.artwork;
+    return (
+      <View style={s.scroll} testID="recent-detail-view">
+        {recentCover ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 340 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: recentCover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+          <Pressable
+            hitSlop={10}
+            testID="recent-detail-back"
+            onPress={() => setDetailPlaylistId(null)}
+            style={({ pressed }) => [
+              s.detailBackBtn,
+              { width: 42 * k, height: 42 * k, borderRadius: 21 * k, marginBottom: 16 * k },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+              <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            </Svg>
+          </Pressable>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k, marginBottom: 14 * k }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>Recently Played</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                {`${flatRecent.length} ${flatRecent.length === 1 ? 'song' : 'songs'} · Day-wise history`}
+              </Text>
+            </View>
+            {flatRecent.length > 0 && (
+              <Pressable
+                onPress={() => playSong(flatRecent[0], flatRecent, 'Recently Played')}
+                style={({ pressed }) => [
+                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 18 * k, height: 40 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Play</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* First played / Last played sort pills */}
+          <View style={{ flexDirection: 'row', gap: 8 * k, marginBottom: 20 * k }}>
+            {(
+              [
+                ['last_played', 'Last played'],
+                ['first_played', 'First played'],
+              ] as const
+            ).map(([mode, label]) => {
+              const active = recentSort === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  testID={`recent-sort-${mode}`}
+                  onPress={() => setRecentSort(mode)}
+                  style={{
+                    paddingHorizontal: 14 * k,
+                    paddingVertical: 8 * k,
+                    borderRadius: 999,
+                    backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                  }}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: active ? '#111111' : '#FFFFFF' }}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {recentGroups.length === 0 ? (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', marginTop: 32 * k }}>
+              Play any song to build your listening history.
+            </Text>
+          ) : (
+            recentGroups.map((group) => (
+              <View key={group.key} style={{ marginBottom: 22 * k }}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFE08A', marginBottom: 8 * k }}>
+                  {group.label} ({group.songs.length})
+                </Text>
+                {group.songs.map((song) => (
+                  <SongListRow key={`${group.key}-${song.id}`} song={song} queue={flatRecent} from="Recently Played" onOptions={setSelectedSong} />
+                ))}
+              </View>
+            ))
+          )}
+        </ScrollView>
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
+
+  if (detailPlaylist) {
         useDownloads
           .getState()
           .startPlaylistDownload(detailPlaylist.id, detailPlaylist.name, sortedDetailSongs);
       }
     } else if (action === 'pin') {
-      if (detailPlaylist) {
+      if (detailPlaylistId === '__recent__') {
+    const recentGroups = groupRecentByDay(recent, recentSort);
+    const flatRecent = recentGroups.flatMap((g) => g.songs);
+    const recentCover = flatRecent.find((song) => song.artwork)?.artwork;
+    return (
+      <View style={s.scroll} testID="recent-detail-view">
+        {recentCover ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 340 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: recentCover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+          <Pressable
+            hitSlop={10}
+            testID="recent-detail-back"
+            onPress={() => setDetailPlaylistId(null)}
+            style={({ pressed }) => [
+              s.detailBackBtn,
+              { width: 42 * k, height: 42 * k, borderRadius: 21 * k, marginBottom: 16 * k },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+              <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            </Svg>
+          </Pressable>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k, marginBottom: 14 * k }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>Recently Played</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                {`${flatRecent.length} ${flatRecent.length === 1 ? 'song' : 'songs'} · Day-wise history`}
+              </Text>
+            </View>
+            {flatRecent.length > 0 && (
+              <Pressable
+                onPress={() => playSong(flatRecent[0], flatRecent, 'Recently Played')}
+                style={({ pressed }) => [
+                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 18 * k, height: 40 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Play</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* First played / Last played sort pills */}
+          <View style={{ flexDirection: 'row', gap: 8 * k, marginBottom: 20 * k }}>
+            {(
+              [
+                ['last_played', 'Last played'],
+                ['first_played', 'First played'],
+              ] as const
+            ).map(([mode, label]) => {
+              const active = recentSort === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  testID={`recent-sort-${mode}`}
+                  onPress={() => setRecentSort(mode)}
+                  style={{
+                    paddingHorizontal: 14 * k,
+                    paddingVertical: 8 * k,
+                    borderRadius: 999,
+                    backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                  }}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: active ? '#111111' : '#FFFFFF' }}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {recentGroups.length === 0 ? (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', marginTop: 32 * k }}>
+              Play any song to build your listening history.
+            </Text>
+          ) : (
+            recentGroups.map((group) => (
+              <View key={group.key} style={{ marginBottom: 22 * k }}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFE08A', marginBottom: 8 * k }}>
+                  {group.label} ({group.songs.length})
+                </Text>
+                {group.songs.map((song) => (
+                  <SongListRow key={`${group.key}-${song.id}`} song={song} queue={flatRecent} from="Recently Played" onOptions={setSelectedSong} />
+                ))}
+              </View>
+            ))
+          )}
+        </ScrollView>
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
+
+  if (detailPlaylist) {
         const wasPinned = detailPlaylist.pinned ?? false;
         useLibrary.getState().togglePin(detailPlaylist.id);
         toast(wasPinned ? 'Removed from pinned' : 'Pinned to the top of Library');
@@ -173,6 +393,112 @@ export default function Library() {
   const tileGap = 12 * k;
   const tileWidth = Math.floor((Math.min(width, 960) - 40 * k - tileGap * (cols - 1)) / cols);
   const detailArtwork = detailSongs.find((song) => song.artwork)?.artwork;
+
+  if (detailPlaylistId === '__recent__') {
+    const recentGroups = groupRecentByDay(recent, recentSort);
+    const flatRecent = recentGroups.flatMap((g) => g.songs);
+    const recentCover = flatRecent.find((song) => song.artwork)?.artwork;
+    return (
+      <View style={s.scroll} testID="recent-detail-view">
+        {recentCover ? (
+          <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 340 * k, overflow: 'hidden' }} pointerEvents="none">
+            <Image source={{ uri: recentCover }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+            <LinearGradient
+              colors={['rgba(24,18,14,0.35)', 'rgba(14,10,8,0.78)', '#000000']}
+              locations={[0, 0.55, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+        ) : null}
+
+        <ScrollView contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
+          <Pressable
+            hitSlop={10}
+            testID="recent-detail-back"
+            onPress={() => setDetailPlaylistId(null)}
+            style={({ pressed }) => [
+              s.detailBackBtn,
+              { width: 42 * k, height: 42 * k, borderRadius: 21 * k, marginBottom: 16 * k },
+              pressed && { opacity: 0.8 },
+            ]}
+          >
+            <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+              <Path d="M15 5l-7 7 7 7" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            </Svg>
+          </Pressable>
+
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 * k, marginBottom: 14 * k }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>Recently Played</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                {`${flatRecent.length} ${flatRecent.length === 1 ? 'song' : 'songs'} · Day-wise history`}
+              </Text>
+            </View>
+            {flatRecent.length > 0 && (
+              <Pressable
+                onPress={() => playSong(flatRecent[0], flatRecent, 'Recently Played')}
+                style={({ pressed }) => [
+                  { backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 18 * k, height: 40 * k, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 * k },
+                  pressed && { opacity: 0.85 },
+                ]}
+              >
+                <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                  <Polygon points="2,2 22,12 2,22" fill="#111111" />
+                </Svg>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Play</Text>
+              </Pressable>
+            )}
+          </View>
+
+          {/* First played / Last played sort pills */}
+          <View style={{ flexDirection: 'row', gap: 8 * k, marginBottom: 20 * k }}>
+            {(
+              [
+                ['last_played', 'Last played'],
+                ['first_played', 'First played'],
+              ] as const
+            ).map(([mode, label]) => {
+              const active = recentSort === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  testID={`recent-sort-${mode}`}
+                  onPress={() => setRecentSort(mode)}
+                  style={{
+                    paddingHorizontal: 14 * k,
+                    paddingVertical: 8 * k,
+                    borderRadius: 999,
+                    backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                  }}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: active ? '#111111' : '#FFFFFF' }}>{label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {recentGroups.length === 0 ? (
+            <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93', textAlign: 'center', marginTop: 32 * k }}>
+              Play any song to build your listening history.
+            </Text>
+          ) : (
+            recentGroups.map((group) => (
+              <View key={group.key} style={{ marginBottom: 22 * k }}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFE08A', marginBottom: 8 * k }}>
+                  {group.label} ({group.songs.length})
+                </Text>
+                {group.songs.map((song) => (
+                  <SongListRow key={`${group.key}-${song.id}`} song={song} queue={flatRecent} from="Recently Played" onOptions={setSelectedSong} />
+                ))}
+              </View>
+            ))
+          )}
+        </ScrollView>
+        <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      </View>
+    );
+  }
 
   if (detailPlaylist) {
     return (
@@ -720,6 +1046,30 @@ export default function Library() {
           <>
             <View style={[s.titleRow, { marginBottom: 18 * k }]}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
+              <Pressable
+                testID="library-blend-button"
+                onPress={() => {
+                  const firstPl = playlists[0]?.id ?? '__likes__';
+                  const secondPl = playlists[1]?.id ?? (firstPl === '__likes__' ? '__recent__' : '__likes__');
+                  setBlendIdA(firstPl);
+                  setBlendIdB(secondPl);
+                  setBlendName('Punjabi Beats Blend');
+                  setBlendOpen(true);
+                }}
+                style={({ pressed }) => [
+                  {
+                    paddingHorizontal: 14 * k,
+                    paddingVertical: 8 * k,
+                    borderRadius: 999,
+                    backgroundColor: 'rgba(255,196,106,0.16)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,196,106,0.38)',
+                  },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>✦ Blend</Text>
+              </Pressable>
             </View>
 
             {csvRows.length > 0 && csvStatus !== 'idle' && (
@@ -784,6 +1134,54 @@ export default function Library() {
                     From a playlist link
                   </Text>
                 </Pressable>
+
+                {recent.length > 0 && (
+                  <View style={{ width: tileWidth }}>
+                    <View style={{ width: tileWidth, height: tileWidth }}>
+                      <Pressable
+                        testID="recent-playlist-tile"
+                        onPress={() => {
+                          setConfirmDeleteId(null);
+                          setDetailPlaylistId('__recent__');
+                        }}
+                        style={({ pressed }) => [
+                          s.tileSquare,
+                          { width: tileWidth, height: tileWidth, borderRadius: 16 * k },
+                          pressed && { opacity: 0.85 },
+                        ]}
+                      >
+                        {recent.find((x) => x.artwork)?.artwork ? (
+                          <Image
+                            source={{ uri: recent.find((x) => x.artwork)!.artwork }}
+                            style={{ width: '100%', height: '100%' }}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <Svg width={34 * k} height={34 * k} viewBox="0 0 24 24">
+                            <Circle cx="12" cy="12" r="9" stroke="#FFE08A" strokeWidth={1.8} fill="none" />
+                            <Path d="M12 7v5l3 2" stroke="#FFE08A" strokeWidth={1.8} strokeLinecap="round" fill="none" />
+                          </Svg>
+                        )}
+                      </Pressable>
+                      <Pressable
+                        hitSlop={8}
+                        accessibilityLabel="Play Recently Played"
+                        onPress={() => playSong(recent[0], recent, 'Recently Played')}
+                        style={[s.tilePlayFab, { width: 34 * k, height: 34 * k, borderRadius: 17 * k, right: 8 * k, bottom: 8 * k }]}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#111111' }}>▶</Text>
+                      </Pressable>
+                    </View>
+                    <View style={{ marginTop: 8 * k }}>
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFE08A' }}>
+                        Recently Played
+                      </Text>
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 1 }}>
+                        {`${recent.length} ${recent.length === 1 ? 'song' : 'songs'} · By day`}
+                      </Text>
+                    </View>
+                  </View>
+                )}
 
                 {orderedPlaylists.map((p) => {
                   const cover = p.songs.find((song) => song.artwork)?.artwork;
@@ -857,22 +1255,13 @@ export default function Library() {
           <SongListRow song={item} queue={likes} from="Library" onOptions={setSelectedSong} />
         )}
         ListFooterComponent={
-          downloadedSongs.length > 0 || recent.length > 0 ? (
+          downloadedSongs.length > 0 ? (
             <View style={{ marginTop: 26 * k, gap: 26 * k }}>
-              {downloadedSongs.length > 0 && (
-                <Section title={`Downloaded Songs (${downloadedSongs.length})`} k={k}>
-                  {downloadedSongs.map((song) => (
-                    <SongListRow key={`dl-${song.id}`} song={song} queue={downloadedSongs} from="Downloads" onOptions={setSelectedSong} />
-                  ))}
-                </Section>
-              )}
-              {recent.length > 0 && (
-                <Section title={`Recently played (${recent.length})`} k={k}>
-                  {recent.slice(0, 20).map((song) => (
-                    <SongListRow key={song.id} song={song} queue={recent} from="Library" onOptions={setSelectedSong} />
-                  ))}
-                </Section>
-              )}
+              <Section title={`Downloaded Songs (${downloadedSongs.length})`} k={k}>
+                {downloadedSongs.map((song) => (
+                  <SongListRow key={`dl-${song.id}`} song={song} queue={downloadedSongs} from="Downloads" onOptions={setSelectedSong} />
+                ))}
+              </Section>
             </View>
           ) : undefined
         }
@@ -937,6 +1326,137 @@ export default function Library() {
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Create</Text>
               </Pressable>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Playlist Blender Modal */}
+      <Modal visible={blendOpen} transparent animationType="fade" onRequestClose={() => setBlendOpen(false)}>
+        <View style={s.detailDialogBackdrop}>
+          <View style={[s.detailDialogCard, { borderRadius: 20 * k, padding: 20 * k, width: Math.min(width, 520) * 0.9, maxHeight: '82%' }]}>
+            <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>Playlist Blender</Text>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 4 * k }}>
+              Mix two playlists evenly into a new deduplicated playlist
+            </Text>
+
+            {(() => {
+              const sources = [
+                { id: '__likes__', name: `Liked Songs (${likes.length})`, songs: likes },
+                { id: '__recent__', name: `Recently Played (${recent.length})`, songs: recent },
+                ...playlists.map((p) => ({ id: p.id, name: `${p.name} (${p.songs.length})`, songs: p.songs })),
+              ];
+              const srcA = sources.find((x) => x.id === blendIdA) ?? sources[0];
+              const srcB = sources.find((x) => x.id === blendIdB) ?? sources[1] ?? sources[0];
+              const previewCount = blendPlaylists(srcA?.songs ?? [], srcB?.songs ?? []).length;
+
+              return (
+                <>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: 'rgba(255,255,255,0.75)', marginTop: 14 * k, marginBottom: 6 * k }}>
+                    First source
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {sources.map((src) => {
+                      const active = src.id === srcA?.id;
+                      return (
+                        <Pressable
+                          key={`a-${src.id}`}
+                          onPress={() => setBlendIdA(src.id)}
+                          style={{
+                            paddingHorizontal: 12 * k,
+                            paddingVertical: 7 * k,
+                            borderRadius: 999,
+                            backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                          }}
+                        >
+                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? '#111111' : '#FFFFFF' }}>{src.name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: 'rgba(255,255,255,0.75)', marginTop: 12 * k, marginBottom: 6 * k }}>
+                    Second source
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {sources.map((src) => {
+                      const active = src.id === srcB?.id;
+                      return (
+                        <Pressable
+                          key={`b-${src.id}`}
+                          onPress={() => setBlendIdB(src.id)}
+                          style={{
+                            paddingHorizontal: 12 * k,
+                            paddingVertical: 7 * k,
+                            borderRadius: 999,
+                            backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                          }}
+                        >
+                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? '#111111' : '#FFFFFF' }}>{src.name}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: 'rgba(255,255,255,0.75)', marginTop: 12 * k, marginBottom: 6 * k }}>
+                    Blended playlist name
+                  </Text>
+                  <TextInput
+                    testID="blend-name-input"
+                    value={blendName}
+                    onChangeText={setBlendName}
+                    placeholder="My Blend"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    style={{
+                      fontFamily: FONT_MED,
+                      fontSize: 14 * k,
+                      color: '#FFFFFF',
+                      paddingHorizontal: 14 * k,
+                      height: 42 * k,
+                      borderRadius: 12 * k,
+                      backgroundColor: 'rgba(255,255,255,0.07)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(255,255,255,0.12)',
+                    }}
+                  />
+
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 * k }}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#FFE08A' }}>
+                      {previewCount} unique songs
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 8 * k }}>
+                      <Pressable
+                        onPress={() => setBlendOpen(false)}
+                        style={[s.detailDialogBtn, { paddingHorizontal: 14 * k, height: 36 * k, borderRadius: 999 }]}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>Cancel</Text>
+                      </Pressable>
+                      <Pressable
+                        testID="blend-confirm"
+                        disabled={previewCount === 0}
+                        onPress={() => {
+                          const blended = blendPlaylists(srcA?.songs ?? [], srcB?.songs ?? []);
+                          if (!blended.length) return;
+                          const targetName = blendName.trim() || 'Punjabi Beats Blend';
+                          createPlaylist(targetName, blended);
+                          setBlendOpen(false);
+                          useUi.getState().showToast(`Created "${targetName}" (${blended.length} songs)`);
+                        }}
+                        style={{
+                          backgroundColor: '#FFFFFF',
+                          paddingHorizontal: 16 * k,
+                          height: 36 * k,
+                          borderRadius: 999,
+                          justifyContent: 'center',
+                          opacity: previewCount === 0 ? 0.4 : 1,
+                        }}
+                      >
+                        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#111111' }}>Create Blend</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                </>
+              );
+            })()}
           </View>
         </View>
       </Modal>

@@ -7,6 +7,7 @@ import {
   connectJam,
   estimatePositionMs,
   withJamAuthToken,
+  type JamChatMessage,
   type JamInbound,
   type JamParticipant,
   type JamPlayback,
@@ -17,7 +18,7 @@ import {
 import { searchSongsWithFallback } from '../api/engineFallback';
 import type { Song } from '../api/saavn';
 import { supabase } from '../api/supabase';
-import { usePlayer } from './player';
+import { registerJamSyncHook, usePlayer } from './player';
 import { useUi } from './ui';
 
 export type JamPhase = 'menu' | 'connecting' | 'room';
@@ -162,6 +163,7 @@ interface JamStoreState {
   errorText: string | null;
   state: JamSyncState | null;
   playback: JamPlayback | null;
+  chat: JamChatMessage[];
   recent: string[];
   serverUrl: string;
   setServerUrl: (url: string) => void;
@@ -175,6 +177,7 @@ interface JamStoreState {
   }) => Promise<void>;
   leaveRoom: () => void;
   send: (type: string, payload?: unknown) => void;
+  sendChat: (text: string) => void;
   hostAction: (action: 'play' | 'pause' | 'skip_next' | 'skip_prev') => void;
   playTrackInRoom: (song: Song) => void;
   suggestTrackInRoom: (song: Song) => void;
@@ -227,7 +230,14 @@ export const useJam = create<JamStoreState>((set, get) => {
           roomMode: st.room_mode,
           serverUrl: sessionUrl,
         };
-        set({ state: st, playback: st.playback, phase: 'room', reconnecting: false, errorText: null });
+        set({
+          state: st,
+          playback: st.playback,
+          chat: Array.isArray(st.chat_history) ? st.chat_history : [],
+          phase: 'room',
+          reconnecting: false,
+          errorText: null,
+        });
         rememberRoom(st.room_code);
         startTimers(st.is_host);
 
@@ -291,6 +301,15 @@ export const useJam = create<JamStoreState>((set, get) => {
               participants: prev.state.participants.filter((p) => p.user_id !== left.user_id),
             },
           };
+        });
+        break;
+      }
+      case 'chat_message': {
+        const chatMsg = msg.payload as JamChatMessage;
+        if (!chatMsg?.id) break;
+        set((prev) => {
+          if (prev.chat.some((c) => c.id === chatMsg.id)) return prev;
+          return { chat: [...prev.chat, chatMsg].slice(-100) };
         });
         break;
       }
@@ -429,6 +448,7 @@ export const useJam = create<JamStoreState>((set, get) => {
     errorText: null,
     state: null,
     playback: null,
+    chat: [],
     recent: [],
     serverUrl: DEFAULT_JAM_URL,
 
@@ -478,10 +498,16 @@ export const useJam = create<JamStoreState>((set, get) => {
       activeSocket = null;
       try { sock?.close(); } catch {}
       lastSyncedTrackId = null;
-      set({ phase: 'menu', status: 'closed', reconnecting: false, state: null, playback: null, errorText: null });
+      set({ phase: 'menu', status: 'closed', reconnecting: false, state: null, playback: null, chat: [], errorText: null });
     },
 
     send,
+
+    sendChat: (text) => {
+      const trimmed = text.trim();
+      if (!trimmed || get().phase !== 'room') return;
+      send('send_chat', { text: trimmed });
+    },
 
     hostAction: (action) => {
       const st = get().state;
@@ -536,4 +562,37 @@ export const useJam = create<JamStoreState>((set, get) => {
       send('queue_update', { tracks });
     },
   };
+});
+
+registerJamSyncHook({
+  onPlaySong: (song) => {
+    const jam = useJam.getState();
+    if (jam.phase !== 'room') return;
+    const st = jam.state;
+    if (!st?.is_host && st?.room_mode !== 'collaborative') return;
+    const track = songToJamTrack(song);
+    lastSyncedTrackId = track.id;
+    useJam.setState((prev) => ({
+      playback: prev.playback
+        ? { ...prev.playback, current_track: track, position_ms: 0, is_playing: true, server_time_ms: Date.now() }
+        : prev.playback,
+    }));
+    jam.send('playback_action', {
+      action: 'change_track',
+      track,
+      position_ms: 0,
+      client_time_ms: Date.now(),
+    });
+  },
+  onAction: (action, positionSec = 0) => {
+    const jam = useJam.getState();
+    if (jam.phase !== 'room') return;
+    const st = jam.state;
+    if (!st?.is_host && st?.room_mode !== 'collaborative') return;
+    jam.send('playback_action', {
+      action,
+      position_ms: Math.round(positionSec * 1000),
+      client_time_ms: Date.now(),
+    });
+  },
 });

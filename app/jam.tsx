@@ -9,6 +9,7 @@ import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useUi } from '../src/store/ui';
 import { songToJamTrack, useJam } from '../src/store/jam';
+import { NowPlayingBars } from '../src/components/NowPlayingBars';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import type { Song } from '../src/api/saavn';
 import { fmtTime } from '../src/theme/tokens';
@@ -30,12 +31,14 @@ export default function Jam() {
   const errorText = useJam((st) => st.errorText);
   const state = useJam((st) => st.state);
   const playback = useJam((st) => st.playback);
+  const chat = useJam((st) => st.chat);
   const recent = useJam((st) => st.recent);
   const serverUrl = useJam((st) => st.serverUrl);
   const setServerUrl = useJam((st) => st.setServerUrl);
   const loadRecent = useJam((st) => st.loadRecent);
   const connectRoom = useJam((st) => st.connectRoom);
   const leaveRoom = useJam((st) => st.leaveRoom);
+  const sendChat = useJam((st) => st.sendChat);
   const hostAction = useJam((st) => st.hostAction);
   const playTrackInRoom = useJam((st) => st.playTrackInRoom);
   const suggestTrackInRoom = useJam((st) => st.suggestTrackInRoom);
@@ -50,6 +53,8 @@ export default function Jam() {
   const [queueQuery, setQueueQuery] = useState('');
   const [queueResults, setQueueResults] = useState<Song[]>([]);
   const [queueSearching, setQueueSearching] = useState(false);
+  const [roomTab, setRoomTab] = useState<'queue' | 'chat'>('queue');
+  const [chatInput, setChatInput] = useState('');
 
   useEffect(() => {
     loadRecent();
@@ -254,7 +259,7 @@ export default function Jam() {
     <View style={s.root}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <FlatList
-          data={queueResults}
+          data={roomTab === 'queue' ? queueResults : []}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: 20 * k, paddingTop: 14 * k, paddingBottom: bottomPad }}
           ListHeaderComponent={
@@ -323,13 +328,29 @@ export default function Jam() {
 
               {/* Now playing card */}
               <View style={[s.card, { marginTop: 16 * k }]}>
-                <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: UI.muted, letterSpacing: 1 * k }}>NOW PLAYING</Text>
-                <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 17 * k, color: UI.text, marginTop: 6 * k }}>
-                  {playback?.current_track?.title ?? 'Nothing playing'}
-                </Text>
-                <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: UI.muted, marginTop: 2 * k }}>
-                  {playback?.current_track?.artist ?? 'Search below to play a song'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 * k }}>
+                  <View style={{ width: 54 * k, height: 54 * k, borderRadius: 10 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                    {playback?.current_track?.artwork ? (
+                      <ExpoImage source={{ uri: playback.current_track.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+                    ) : null}
+                    {playback?.current_track && (
+                      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.48)', alignItems: 'center', justifyContent: 'center' }]}>
+                        <NowPlayingBars playing={playing} size={18 * k} />
+                      </View>
+                    )}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#FFE08A', letterSpacing: 1 * k }}>
+                      {playback?.current_track ? (playing ? 'NOW PLAYING' : 'PAUSED') : 'IDLE'}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: UI.text, marginTop: 3 * k }}>
+                      {playback?.current_track?.title ?? 'Nothing playing'}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: UI.muted, marginTop: 2 * k }}>
+                      {playback?.current_track?.artist ?? 'Search below or play any song'}
+                    </Text>
+                  </View>
+                </View>
                 {durationS > 0 && (
                   <View style={{ marginTop: 10 * k }}>
                     <View style={s.barTrack}>
@@ -369,63 +390,155 @@ export default function Jam() {
                 )}
               </View>
 
-              {/* Shared queue */}
-              <Text style={{ fontFamily: FONT_SEMI, fontSize: 14, color: UI.text, marginTop: 18, marginBottom: 8 }}>Shared queue</Text>
-              {playlists.length > 0 && (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8, paddingBottom: 10 }}
-                >
-                  {playlists.map((pl) => (
+              {/* Room tabs: Shared Queue | Live Chat */}
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 18, marginBottom: 12 }}>
+                {(['queue', 'chat'] as const).map((tab) => {
+                  const active = roomTab === tab;
+                  return (
                     <Pressable
-                      key={pl.id}
-                      testID={`jam-share-playlist-${pl.id}`}
-                      onPress={() => addPlaylistToQueue(pl.songs, pl.name)}
-                      style={({ pressed }) => [
-                        s.secondaryPill,
-                        { paddingHorizontal: 12, paddingVertical: 7 },
-                        pressed && { opacity: 0.75 },
-                      ]}
+                      key={tab}
+                      testID={`jam-tab-${tab}`}
+                      onPress={() => setRoomTab(tab)}
+                      style={{
+                        paddingHorizontal: 16,
+                        paddingVertical: 8,
+                        borderRadius: 999,
+                        backgroundColor: active ? UI.pillActiveBg : UI.pillBg,
+                      }}
                     >
-                      <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.text }}>
-                        + {pl.name} ({pl.songs.length})
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13, color: active ? UI.pillActiveText : UI.text }}>
+                        {tab === 'queue' ? `Queue (${playback?.queue?.length ?? 0})` : `Chat (${chat.length})`}
                       </Text>
                     </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-              <TextInput
-                testID="jam-queue-search"
-                value={queueQuery}
-                onChangeText={setQueueQuery}
-                placeholder="Search a song to play or add…"
-                placeholderTextColor="rgba(255,255,255,0.35)"
-                style={[s.input, { marginBottom: 8 }]}
-              />
-              {queueSearching && <ActivityIndicator color="#FFFFFF" style={{ marginVertical: 10 }} />}
-              {!queueQuery.trim() && (playback?.queue?.length ?? 0) > 0 && (
-                <View style={{ gap: 6, marginTop: 4 }}>
-                  {playback!.queue.map((t, idx) => (
-                    <View key={`${t.id}-${idx}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
-                      <View style={{ width: 40, height: 40, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
-                        {t.artwork ? <ExpoImage source={{ uri: t.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5, color: UI.text }}>{t.title}</Text>
-                        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.muted }}>{t.artist}</Text>
-                      </View>
-                      {canControl && (
-                        <Pressable
-                          onPress={() => playTrackInRoom({ id: t.id, title: t.title, artist: t.artist, album: 'Jam', duration: Math.round((t.duration_ms || 0) / 1000), artwork: t.artwork || '', streamUrl: t.stream_url || '' })}
-                          style={({ pressed }) => [s.secondaryPill, { paddingHorizontal: 12, paddingVertical: 6 }, pressed && { opacity: 0.75 }]}
-                        >
-                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 12, color: UI.text }}>Play</Text>
-                        </Pressable>
-                      )}
+                  );
+                })}
+              </View>
+
+              {roomTab === 'chat' ? (
+                <View style={[s.card, { gap: 10 }]}>
+                  {chat.length === 0 ? (
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 13, color: UI.muted, textAlign: 'center', paddingVertical: 16 }}>
+                      No messages yet — say hi!
+                    </Text>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      {chat.map((m) => (
+                        <View key={m.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13, color: m.is_host ? '#FFE08A' : '#FFFFFF' }}>
+                            {(m.is_host ? '👑 ' : '') + m.user_name}:
+                          </Text>
+                          <Text style={{ flex: 1, fontFamily: FONT_MED, fontSize: 13, color: 'rgba(255,255,255,0.85)' }}>
+                            {m.text}
+                          </Text>
+                        </View>
+                      ))}
                     </View>
-                  ))}
+                  )}
+                  <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}>
+                    <TextInput
+                      testID="jam-chat-input"
+                      value={chatInput}
+                      onChangeText={setChatInput}
+                      placeholder="Message the room…"
+                      placeholderTextColor="rgba(255,255,255,0.35)"
+                      onSubmitEditing={() => {
+                        if (!chatInput.trim()) return;
+                        sendChat(chatInput);
+                        setChatInput('');
+                      }}
+                      style={[s.input, { flex: 1 }]}
+                    />
+                    <Pressable
+                      testID="jam-chat-send"
+                      onPress={() => {
+                        if (!chatInput.trim()) return;
+                        sendChat(chatInput);
+                        setChatInput('');
+                      }}
+                      style={[s.primaryPill, { paddingHorizontal: 16, paddingVertical: 11 }]}
+                    >
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13, color: UI.primaryText }}>Send</Text>
+                    </Pressable>
+                  </View>
                 </View>
+              ) : (
+                <>
+                  {playlists.length > 0 && (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 8, paddingBottom: 10 }}
+                    >
+                      {playlists.map((pl) => (
+                        <Pressable
+                          key={pl.id}
+                          testID={`jam-share-playlist-${pl.id}`}
+                          onPress={() => addPlaylistToQueue(pl.songs, pl.name)}
+                          style={({ pressed }) => [
+                            s.secondaryPill,
+                            { paddingHorizontal: 12, paddingVertical: 7 },
+                            pressed && { opacity: 0.75 },
+                          ]}
+                        >
+                          <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: UI.text }}>
+                            + {pl.name} ({pl.songs.length})
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  )}
+                  <TextInput
+                    testID="jam-queue-search"
+                    value={queueQuery}
+                    onChangeText={setQueueQuery}
+                    placeholder="Search a song to play or add…"
+                    placeholderTextColor="rgba(255,255,255,0.35)"
+                    style={[s.input, { marginBottom: 8 }]}
+                  />
+                  {queueSearching && <ActivityIndicator color="#FFFFFF" style={{ marginVertical: 10 }} />}
+                  {!queueQuery.trim() && (playback?.queue?.length ?? 0) > 0 && (
+                    <View style={{ gap: 6, marginTop: 4 }}>
+                      {playback!.queue.map((t, idx) => {
+                        const isCurr = playback?.current_track?.id === t.id;
+                        return (
+                          <View
+                            key={`${t.id}-${idx}`}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 10,
+                              paddingVertical: 6,
+                              paddingHorizontal: isCurr ? 8 : 0,
+                              borderRadius: 10,
+                              backgroundColor: isCurr ? 'rgba(255,196,106,0.12)' : 'transparent',
+                            }}
+                          >
+                            <View style={{ width: 40, height: 40, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
+                              {t.artwork ? <ExpoImage source={{ uri: t.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
+                              {isCurr && (
+                                <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.52)', alignItems: 'center', justifyContent: 'center' }]}>
+                                  <NowPlayingBars playing={playing} size={14} />
+                                </View>
+                              )}
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5, color: isCurr ? '#FFE08A' : UI.text }}>{t.title}</Text>
+                              <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: isCurr ? 'rgba(255,224,138,0.78)' : UI.muted }}>{t.artist}</Text>
+                            </View>
+                            {canControl && (
+                              <Pressable
+                                onPress={() => playTrackInRoom({ id: t.id, title: t.title, artist: t.artist, album: 'Jam', duration: Math.round((t.duration_ms || 0) / 1000), artwork: t.artwork || '', streamUrl: t.stream_url || '' })}
+                                style={({ pressed }) => [s.secondaryPill, { paddingHorizontal: 12, paddingVertical: 6 }, pressed && { opacity: 0.75 }]}
+                              >
+                                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12, color: UI.text }}>Play</Text>
+                              </Pressable>
+                            )}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </>
               )}
             </View>
           }

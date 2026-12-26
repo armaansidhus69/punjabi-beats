@@ -25,6 +25,8 @@ import { useDownloads } from '../store/downloads';
 import { useUi } from '../store/ui';
 import { formatOffsetMs, useLyricsOffsets } from '../store/lyricsCache';
 import { useSleepCountdown } from './SleepTimerBadge';
+import { ShareCardModal } from './ShareCardModal';
+import { useJam } from '../store/jam';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
@@ -111,6 +113,8 @@ export function OptionsSheet({
   const [showSleep, setShowSleep] = useState(false);
   const [showOffset, setShowOffset] = useState(false);
   const [showPlaylists, setShowPlaylists] = useState(false);
+  const [shareCardSong, setShareCardSong] = useState<Song | null>(null);
+  const jamPhase = useJam((s) => s.phase);
 
   const fade = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.96)).current;
@@ -176,44 +180,35 @@ export function OptionsSheet({
     [dragY, onClose],
   );
 
-  if (!song) return null;
+  if (!song) {
+    return (
+      <ShareCardModal
+        song={shareCardSong}
+        visible={Boolean(shareCardSong)}
+        onClose={() => setShareCardSong(null)}
+      />
+    );
+  }
 
   const frameW = width ?? win.width;
   const frameH = height ?? win.height;
   const k = Math.min(1.15, Math.max(0.84, frameW / 393));
   const inQueue = queue.some((q) => q.id === song.id);
 
-  const handleShare = async () => {
-    const url = shareUrlForSong(song);
-    const text = `${song.title} — ${song.artist}`;
-    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
-      if (typeof navigator.share === 'function') {
-        try {
-          await navigator.share({ title: song.title, text, url: url || undefined });
-          showToast('Shared');
-          onClose();
-          return;
-        } catch (err) {
-          if (err instanceof Error && err.name === 'AbortError') return;
-        }
-      }
-      const copied = await copyText(url ? `${text}\n${url}` : text);
-      showToast(copied ? 'Share link copied' : 'Share unavailable');
+  const handleShare = () => {
+    setShareCardSong(song);
+    onClose();
+  };
+
+  const handleJamAction = () => {
+    if (jamPhase === 'room') {
+      useJam.getState().suggestTrackInRoom(song);
       onClose();
       return;
     }
-    try {
-      const res = await Share.share({
-        title: song.title,
-        message: url ? `${text}\n${url}` : text,
-      });
-      if (res.action !== Share.dismissedAction) {
-        showToast('Shared');
-      }
-      onClose();
-    } catch {
-      showToast('Could not share');
-    }
+    setExpanded(false);
+    onClose();
+    router.push('/jam');
   };
 
   const handleStartRadio = async () => {
@@ -308,6 +303,13 @@ export function OptionsSheet({
   };
 
   const groupPlayback: RowItem[] = [
+    {
+      id: 'jam',
+      icon: 'radio',
+      label: jamPhase === 'room' ? 'Add to Jam queue' : 'Start a Jam',
+      sub: jamPhase === 'room' ? 'Send to active Jam room' : 'Listen together in sync',
+      action: handleJamAction,
+    },
     { id: 'radio', icon: 'radio', label: 'Start radio', action: handleStartRadio },
     { id: 'next', icon: 'next', label: 'Play next', action: handlePlayNext },
     { id: 'queue', icon: 'queue', label: 'Add to queue', action: handleAddToQueue },
@@ -666,7 +668,16 @@ export function OptionsSheet({
     </View>
   );
 
-  return width ? content : <Modal visible transparent animationType="none" onRequestClose={onClose}>{content}</Modal>;
+  return (
+    <>
+      {width ? content : <Modal visible transparent animationType="none" onRequestClose={onClose}>{content}</Modal>}
+      <ShareCardModal
+        song={shareCardSong}
+        visible={Boolean(shareCardSong)}
+        onClose={() => setShareCardSong(null)}
+      />
+    </>
+  );
 }
 
 const s = StyleSheet.create({
