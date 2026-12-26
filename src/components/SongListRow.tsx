@@ -4,8 +4,9 @@ import Svg, { Circle } from 'react-native-svg';
 import type { Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
 import { useScale } from '../theme/layout';
-import { FONT_MED, FONT_SEMI } from '../theme/fonts';
+import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { AnimatedHeart } from './AnimatedHeart';
+import { NowPlayingBars } from './NowPlayingBars';
 
 /** Plain list row: artwork, title, artist, heart, and optional options trigger. */
 export function SongListRow({
@@ -25,6 +26,7 @@ export function SongListRow({
 }) {
   const playSong = usePlayer((s) => s.playSong);
   const current = usePlayer((s) => s.current);
+  const playing = usePlayer((s) => s.playing);
   const isLiked = usePlayer((s) => s.isLiked(song.id));
   const toggleLike = usePlayer((s) => s.toggleLike);
   const k = useScale();
@@ -36,16 +38,32 @@ export function SongListRow({
         playSong(song, queue, from);
       }}
       onLongPress={onOptions ? () => onOptions(song) : undefined}
-      style={({ pressed }) => [s.row, { gap: 12 * k, paddingVertical: 8 * k }, pressed && { opacity: 0.75 }]}
+      style={({ pressed }) => [
+        s.row,
+        { gap: 12 * k, paddingVertical: 8 * k },
+        isCurrent && {
+          backgroundColor: 'rgba(255,196,106,0.12)',
+          borderRadius: 12 * k,
+          paddingHorizontal: 8 * k,
+          borderWidth: 1,
+          borderColor: 'rgba(255,196,106,0.28)',
+        },
+        pressed && { opacity: 0.75 },
+      ]}
     >
-      <View style={{ width: 52 * k, height: 52 * k, borderRadius: 8 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)' }}>
+      <View style={{ width: 52 * k, height: 52 * k, borderRadius: 8 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' }}>
         {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
+        {isCurrent && (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.52)', alignItems: 'center', justifyContent: 'center' }]}>
+            <NowPlayingBars playing={playing} size={18 * k} />
+          </View>
+        )}
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
-          {isCurrent ? `♪  ${song.title}` : song.title}
+        <Text numberOfLines={1} style={{ fontFamily: isCurrent ? FONT_BOLD : FONT_SEMI, fontSize: 15 * k, color: isCurrent ? '#FFE08A' : '#FFFFFF' }}>
+          {song.title}
         </Text>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,255,255,0.72)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
+        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,224,138,0.8)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
       </View>
       {showDuration && song.duration > 0 && (
         <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>

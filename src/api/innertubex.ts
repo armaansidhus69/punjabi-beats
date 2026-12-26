@@ -2,6 +2,7 @@ import { searchSongs, type Song } from './saavn.ts';
 import { createRequestId, logger } from '../utils/logger.ts';
 
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
+export const CLOUD_INNERTUBEX_URL = 'https://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/yt-music';
 const HEALTH_TIMEOUT_MS = 2500;
 const SEARCH_TIMEOUT_MS = 12000;
 
@@ -125,18 +126,85 @@ export async function searchInnerTubeSongs(
   }
 }
 
+export async function searchCloudYouTubeSongs(
+  query: string,
+  limit = 20,
+  signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Song[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), SEARCH_TIMEOUT_MS);
+  const onCallerAbort = () => ac.abort();
+  signal?.addEventListener('abort', onCallerAbort, { once: true });
+  const requestId = createRequestId('ytc');
+  const start = Date.now();
+  try {
+    const res = await fetchImpl(
+      `${CLOUD_INNERTUBEX_URL}/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+      { signal: ac.signal, headers: { 'X-Request-ID': requestId } },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = (await res.json()) as {
+      items?: Array<{
+        id?: string;
+        title?: string;
+        artist?: string;
+        album?: string;
+        duration?: number;
+        artwork?: string;
+      }>;
+    };
+    const items = Array.isArray(json.items) ? json.items : [];
+    return items
+      .filter((it) => it?.id && it?.title)
+      .slice(0, limit)
+      .map((it) => ({
+        id: String(it.id),
+        title: String(it.title),
+        artist: String(it.artist || 'YouTube'),
+        album: String(it.album || ''),
+        duration: typeof it.duration === 'number' && it.duration > 0 ? it.duration : 0,
+        artwork: String(it.artwork || ''),
+        streamUrl: `${CLOUD_INNERTUBEX_URL}/stream?id=${encodeURIComponent(String(it.id))}`,
+      }));
+  } catch (err) {
+    if (!signal?.aborted) {
+      logger.warn('innertubex', 'cloud_search.failed', {
+        requestId,
+        durationMs: Date.now() - start,
+        error: err,
+      });
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onCallerAbort);
+  }
+}
+
 export async function innerTubeFallbackStream(
   song: { title: string; artist: string },
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
+  const query = `${song.title} ${song.artist}`.trim();
   try {
-    const query = `${song.title} ${song.artist}`.trim();
     const hits = await searchInnerTubeSongs(query, baseUrl, { limit: 3, fetchImpl });
-    return hits[0]?.streamUrl ?? null;
+    if (hits[0]?.streamUrl) return hits[0].streamUrl;
   } catch {
-    return null;
+    // fall through to cloud YouTube fallback
   }
+  if (fetchImpl === fetch) {
+    try {
+      const cloudHits = await searchCloudYouTubeSongs(query, 3);
+      return cloudHits[0]?.streamUrl ?? null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 /**
@@ -198,8 +266,15 @@ export async function searchWithPrimaryInnerTube(
   const searchYt = opts.searchInnerTubeFn ?? searchInnerTubeSongs;
   const searchSaavn = opts.searchSaavnFn ?? searchSongs;
   const useYt = Boolean(opts.innerTubeEnabled && opts.innerTubeUrl && now >= ytDownUntil);
+  const allowCloudFallback = !opts.searchInnerTubeFn;
 
   if (!useYt) {
+    if (allowCloudFallback) {
+      return searchParallelEngines(
+        () => searchCloudYouTubeSongs(query, limit, opts.signal),
+        () => searchSaavn(query, limit, opts.signal),
+      );
+    }
     return searchSaavn(query, limit, opts.signal);
   }
 
@@ -227,6 +302,9 @@ export async function searchWithPrimaryInnerTube(
       const err = songsRes.reason ?? allRes.reason;
       if (!(err instanceof Error && err.name === 'AbortError')) {
         ytDownUntil = Date.now() + 15000;
+        if (allowCloudFallback) {
+          return searchCloudYouTubeSongs(query, limit, opts.signal);
+        }
       }
       throw err;
     },

@@ -31,7 +31,7 @@ export function BottomActions({
     </Pressable>
   );
   return (
-    <View style={{ height: 30 * k }}>
+    <View style={{ width, height: 30 * k }}>
       {cell(cols[0], <IconBubble color={bright ? '#fff' : '#FFC46A'} scale={k} />, onLyrics)}
       {cell(cols[1], <IconHeadphones color={bright ? '#fff' : '#FFB061'} scale={k} />, onOutput)}
       {cell(cols[2], <IconList color={queueActive ? '#FF8A8A' : bright ? '#fff' : '#FFC46A'} scale={k} />, onQueue)}

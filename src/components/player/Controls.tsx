@@ -28,7 +28,7 @@ export function Controls({
   const g = (x: number) => ({ position: 'absolute' as const, left: x - cellW / 2, top: 0, width: cellW, bottom: 0, alignItems: 'center' as const, justifyContent: 'center' as const });
   const R = 3; // corner rounding via stroke-linejoin
   return (
-    <View style={{ height: 52 * scale }}>
+    <View style={{ width, height: 52 * scale }}>
       <Pressable hitSlop={12} onPress={onPrev} style={g(col[0])}>
         <View style={{ opacity: canPrev ? 1 : 0.4 }}>
           <Svg width={48 * scale} height={28 * scale} viewBox="0 0 48 28">

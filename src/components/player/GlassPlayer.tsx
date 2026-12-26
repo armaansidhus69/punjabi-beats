@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
 import { fmtTime } from '../../theme/tokens';
 import { AnimatedHeart } from '../AnimatedHeart';
+import { NowPlayingBars } from '../NowPlayingBars';
 import { PillBox } from './Pill';
 import { usePlayer } from '../../store/player';
 import { useUi } from '../../store/ui';
@@ -384,27 +385,42 @@ export function GlassPlayer() {
                           paddingHorizontal: 10,
                           paddingVertical: 8,
                           borderRadius: 12,
-                          backgroundColor: isCurr ? 'rgba(255,255,255,0.14)' : 'transparent',
+                          backgroundColor: isCurr ? 'rgba(255,196,106,0.14)' : 'transparent',
+                          borderWidth: 1,
+                          borderColor: isCurr ? 'rgba(255,196,106,0.32)' : 'transparent',
                         },
                         pressed && { opacity: 0.75 },
                       ]}
                     >
-                      <Image
-                        source={item.artwork ? { uri: item.artwork } : undefined}
-                        style={{ width: 40, height: 40, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.08)' }}
-                        contentFit="cover"
-                      />
+                      <View style={{ width: 40, height: 40, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                        <Image
+                          source={item.artwork ? { uri: item.artwork } : undefined}
+                          style={StyleSheet.absoluteFill}
+                          contentFit="cover"
+                        />
+                        {isCurr && (
+                          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.52)', alignItems: 'center', justifyContent: 'center' }]}>
+                            <NowPlayingBars playing={playing} size={15} />
+                          </View>
+                        )}
+                      </View>
                       <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={{ fontFamily: isCurr ? FONT_BOLD : FONT_SEMI, fontSize: 13.5, color: '#FFFFFF' }}>
+                        <Text numberOfLines={1} style={{ fontFamily: isCurr ? FONT_BOLD : FONT_SEMI, fontSize: 13.5, color: isCurr ? '#FFE08A' : '#FFFFFF' }}>
                           {item.title}
                         </Text>
-                        <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12, color: 'rgba(255,255,255,0.62)', marginTop: 1 }}>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT, fontSize: 12, color: isCurr ? 'rgba(255,224,138,0.78)' : 'rgba(255,255,255,0.62)', marginTop: 1 }}>
                           {item.artist}
                         </Text>
                       </View>
-                      <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
-                        {fmtTime(item.duration)}
-                      </Text>
+                      {isCurr ? (
+                        <Text style={{ fontFamily: FONT_BOLD, fontSize: 10.5, color: '#FFE08A', letterSpacing: 0.6 }}>
+                          {playing ? 'PLAYING' : 'PAUSED'}
+                        </Text>
+                      ) : (
+                        <Text style={{ fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>
+                          {fmtTime(item.duration)}
+                        </Text>
+                      )}
                     </Pressable>
                   );
                 })}
