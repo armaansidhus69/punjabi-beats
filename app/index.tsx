@@ -9,10 +9,16 @@ import { OptionsSheet } from '../src/components/OptionsSheet';
 import { NowPlayingBars } from '../src/components/NowPlayingBars';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
+import { useUi, type MusicLanguage } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
-const RELAX_QUERIES = ['punjabi lofi chill', 'soft punjabi songs', 'acoustic punjabi'];
+const RELAX_BY_LANG: Record<MusicLanguage, string[]> = {
+  global: ['lofi chill beats', 'soft chill pop', 'acoustic chill'],
+  punjabi: ['punjabi lofi chill', 'soft punjabi songs', 'acoustic punjabi'],
+  hindi: ['hindi lofi chill', 'soft hindi romantic', 'acoustic bollywood'],
+  english: ['english chill pop', 'lofi beats', 'acoustic pop'],
+};
 
 const NOSTALGIA = [
   { label: '00s Bollywood Romance', query: '2000s bollywood romance' },
@@ -25,12 +31,12 @@ function prettyLabel(l: string): string {
   return l.replace(/[[\]]/g, '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim();
 }
 
-function MoodCard({ k }: { k: number }) {
+function MoodCard({ k, language }: { k: number; language: MusicLanguage }) {
   const playSong = usePlayer((s) => s.playSong);
   const [songs, setSongs] = useState<Song[]>([]);
   useEffect(() => {
     let alive = true;
-    const tries = [...RELAX_QUERIES];
+    const tries = [...(RELAX_BY_LANG[language] ?? RELAX_BY_LANG.global)];
     (async function next() {
       while (alive && tries.length) {
         const q = tries.shift()!;
@@ -41,7 +47,7 @@ function MoodCard({ k }: { k: number }) {
       }
     })();
     return () => { alive = false; };
-  }, []);
+  }, [language]);
   const start = () => { if (songs.length) playSong(songs[0], songs, 'Mood for You'); };
   return (
     <Pressable
@@ -72,7 +78,9 @@ function MoodCard({ k }: { k: number }) {
           <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: 'rgba(255,255,255,0.78)' }}>Mood for You</Text>
           <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF', marginTop: 2 * k }}>Relax</Text>
           <Text numberOfLines={2} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: 'rgba(255,255,255,0.78)', marginTop: 4 * k }}>
-            Easy, soothing Punjabi beats to slow things down.
+            {language === 'punjabi'
+              ? 'Easy, soothing Punjabi beats to slow things down.'
+              : 'Easy, soothing beats from around the world.'}
           </Text>
         </View>
         <View style={{ width: 42 * k, height: 42 * k, borderRadius: 21 * k, backgroundColor: 'rgba(255,255,255,0.2)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', alignItems: 'center', justifyContent: 'center' }}>
@@ -163,17 +171,18 @@ export default function Home() {
   const playing = usePlayer((s) => s.playing);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const recent = useLibrary((s) => s.recent);
+  const musicLanguage = useUi((s) => s.musicLanguage);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
   const load = () => {
     setLoading(true);
-    fetchHome()
+    fetchHome(undefined, musicLanguage)
       .then(setSections)
       .catch(() => setSections([]))
       .finally(() => setLoading(false));
   };
-  useEffect(load, []);
+  useEffect(load, [musicLanguage]);
 
   useEffect(() => {
     let alive = true;
@@ -241,7 +250,7 @@ export default function Home() {
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 14 * k }}>Home</Text>
 
       <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
-        <MoodCard k={k} />
+        <MoodCard k={k} language={musicLanguage} />
       </View>
 
       {recent.length > 0 && (

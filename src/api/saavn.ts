@@ -156,9 +156,22 @@ export async function searchSongs(query: string, limit = 20, signal?: AbortSigna
   return (json.data?.results || []).map(mapSong).filter((s) => s.streamUrl);
 }
 
-/** Home feed: parallel seed-query sections, mirrors the Android HomeViewModel. */
-export async function fetchHome(signal?: AbortSignal): Promise<SearchSection[]> {
-  const seeds: [string, string][] = [
+export type HomeLanguage = 'global' | 'punjabi' | 'hindi' | 'english';
+
+const HOME_SEEDS: Record<HomeLanguage, [string, string][]> = {
+  global: [
+    ['[GLOBAL_TOP_HITS]', 'top hits 2025'],
+    ['[ENGLISH_POP]', 'english pop hits'],
+    ['[HINDI_BOLLYWOOD]', 'hindi top songs'],
+    ['[PUNJABI_HITS]', 'punjabi hits'],
+    ['[THE_WEEKND]', 'the weeknd'],
+    ['[ARIJIT_SINGH]', 'arijit singh'],
+    ['[DILJIT]', 'diljit dosanjh'],
+    ['[KARAN_AUJLA]', 'karan aujla'],
+    ['[HIP_HOP_GLOBAL]', 'global hip hop'],
+    ['[CHILL_LOFI]', 'lofi chill beats'],
+  ],
+  punjabi: [
     ['[PUNJABI_HITS]', 'punjabi hits'],
     ['[TRENDING_NOW]', 'latest punjabi songs'],
     ['[DILJIT]', 'diljit dosanjh'],
@@ -170,7 +183,35 @@ export async function fetchHome(signal?: AbortSignal): Promise<SearchSection[]> 
     ['[PUNJABI_HIP_HOP]', 'punjabi trap hip hop'],
     ['[ROMANTIC_PUNJABI]', 'punjabi romantic songs'],
     ['[CHARTBUSTERS]', 'punjabi top songs'],
-  ];
+  ],
+  hindi: [
+    ['[HINDI_TOP_HITS]', 'hindi top songs'],
+    ['[ARIJIT_SINGH]', 'arijit singh'],
+    ['[BOLLYWOOD_ROMANCE]', 'hindi romantic hits'],
+    ['[PRITAM]', 'pritam hits'],
+    ['[BOLLYWOOD_PARTY]', 'hindi party dance'],
+    ['[ATIF_ASLAM]', 'atif aslam'],
+    ['[HINDI_LOFI]', 'hindi lofi chill'],
+    ['[INDIE_HINDI]', 'indian indie pop'],
+  ],
+  english: [
+    ['[GLOBAL_TOP_50]', 'english top hits'],
+    ['[POP_RISING]', 'english pop 2025'],
+    ['[THE_WEEKND]', 'the weeknd'],
+    ['[DRAKE]', 'drake hits'],
+    ['[TAYLOR_SWIFT]', 'taylor swift'],
+    ['[BILLIE_EILISH]', 'billie eilish'],
+    ['[HIP_HOP_HITS]', 'english hip hop'],
+    ['[CHILL_ELECTRONIC]', 'chill electronic'],
+  ],
+};
+
+/** Home feed: parallel seed-query sections filtered by Music Language (defaults to Global). */
+export async function fetchHome(
+  signal?: AbortSignal,
+  language: HomeLanguage = 'global',
+): Promise<SearchSection[]> {
+  const seeds = HOME_SEEDS[language] ?? HOME_SEEDS.global;
   const settled = await Promise.allSettled(seeds.map(([, q]) => searchSongs(q, 18, signal)));
   return settled
     .map((r, i) => (r.status === 'fulfilled' && r.value.length ? { label: seeds[i][0], songs: r.value } : null))

@@ -7,6 +7,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { C } from '../src/theme/tokens';
 import { NavDock } from '../src/components/NavDock';
+import { MiniPlayer } from '../src/components/MiniPlayer';
 import { BackgroundImportBar } from '../src/components/BackgroundImportBar';
 import { SpotifyImportModal } from '../src/components/SpotifyImportModal';
 import { AppUpdateModal } from '../src/components/AppUpdateModal';
@@ -59,6 +60,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
       <WebOnlyNotice />
       <View style={s.screen}>{children}</View>
       {showChrome && <BackgroundImportBar />}
+      <MiniPlayer aboveDock={showChrome} />
       {showChrome && <NavDock />}
       <SpotifyImportModal />
       <AppUpdateModal />

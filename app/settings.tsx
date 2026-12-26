@@ -10,7 +10,7 @@ import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useDownloads } from '../src/store/downloads';
 import { clearLibrarySyncTimer } from '../src/store/librarySync';
-import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type ThemeMode } from '../src/store/ui';
+import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type MusicLanguage, type ThemeMode } from '../src/store/ui';
 import { exportDiagnostics } from '../src/utils/logger';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
@@ -40,6 +40,8 @@ export default function Settings() {
   const setSwipeToSkip = useUi((s) => s.setSwipeToSkip);
   const themeMode = useUi((s) => s.themeMode);
   const setThemeMode = useUi((s) => s.setThemeMode);
+  const musicLanguage = useUi((s) => s.musicLanguage);
+  const setMusicLanguage = useUi((s) => s.setMusicLanguage);
   const lyricsTextSize = useUi((s) => s.lyricsTextSize);
   const setLyricsTextSize = useUi((s) => s.setLyricsTextSize);
   const lyricsLineSpacing = useUi((s) => s.lyricsLineSpacing);
@@ -182,6 +184,49 @@ export default function Settings() {
                   }}
                 >
                   {mode}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Music Language</Text>
+      <View style={[s.card, { borderRadius: 16 * k, padding: 14 * k, marginBottom: 22 * k }]}>
+        <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginBottom: 10 * k }}>
+          Choose what songs appear on your Home feed (Global shows all languages)
+        </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k }}>
+          {(['global', 'punjabi', 'hindi', 'english'] as MusicLanguage[]).map((lang) => {
+            const active = musicLanguage === lang;
+            return (
+              <Pressable
+                key={lang}
+                testID={`settings-lang-${lang}`}
+                onPress={() => {
+                  setMusicLanguage(lang);
+                  useUi.getState().showToast(`Music language: ${lang.charAt(0).toUpperCase() + lang.slice(1)}`);
+                }}
+                style={({ pressed }) => [
+                  {
+                    paddingHorizontal: 14 * k,
+                    paddingVertical: 9 * k,
+                    borderRadius: 10 * k,
+                    alignItems: 'center',
+                    backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                  },
+                  pressed && { opacity: 0.78 },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONT_SEMI,
+                    fontSize: 13 * k,
+                    color: active ? '#111111' : '#FFFFFF',
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {lang}
                 </Text>
               </Pressable>
             );

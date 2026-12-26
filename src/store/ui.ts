@@ -14,10 +14,12 @@ export interface ToastMessage {
 }
 
 export type ThemeMode = 'default' | 'light' | 'dark';
+export type MusicLanguage = 'global' | 'punjabi' | 'hindi' | 'english';
 
 interface UiState {
   mode: 'glass';
   themeMode: ThemeMode;
+  musicLanguage: MusicLanguage;
   lyricsTextSize: number;
   lyricsLineSpacing: number;
   haptics: boolean;
@@ -30,6 +32,7 @@ interface UiState {
   setHaptics: (v: boolean) => void;
   setSwipeToSkip: (v: boolean) => void;
   setThemeMode: (m: ThemeMode) => void;
+  setMusicLanguage: (lang: MusicLanguage) => void;
   setInnerTubeEnabled: (v: boolean) => void;
   setInnerTubeUrl: (url: string) => void;
   showToast: (message: string) => void;
@@ -44,6 +47,7 @@ export const useUi = create<UiState>()(
     (set) => ({
       mode: 'glass' as const,
       themeMode: 'default' as ThemeMode,
+      musicLanguage: 'global' as MusicLanguage,
       lyricsTextSize: LYRICS_TEXT_SIZE.default,
       lyricsLineSpacing: LYRICS_LINE_SPACING.default,
       haptics: true,
@@ -56,6 +60,7 @@ export const useUi = create<UiState>()(
       setHaptics: (v) => set({ haptics: v }),
       setSwipeToSkip: (v) => set({ swipeToSkip: v }),
       setThemeMode: (themeMode) => set({ themeMode }),
+      setMusicLanguage: (musicLanguage) => set({ musicLanguage }),
       setInnerTubeEnabled: (v) => set({ innerTubeEnabled: v }),
       setInnerTubeUrl: (url) => set({ innerTubeUrl: url }),
       showToast: (message) => set({ toast: { id: Date.now() + Math.random(), message } }),
@@ -68,6 +73,7 @@ export const useUi = create<UiState>()(
       partialize: (state) => ({
         mode: state.mode,
         themeMode: state.themeMode,
+        musicLanguage: state.musicLanguage,
         lyricsTextSize: state.lyricsTextSize,
         lyricsLineSpacing: state.lyricsLineSpacing,
         haptics: state.haptics,
@@ -80,6 +86,7 @@ export const useUi = create<UiState>()(
         return {
           mode: 'glass' as const,
           themeMode: prev.themeMode ?? 'default',
+          musicLanguage: prev.musicLanguage ?? 'global',
           lyricsTextSize: prev.lyricsTextSize ?? LYRICS_TEXT_SIZE.default,
           lyricsLineSpacing: prev.lyricsLineSpacing ?? LYRICS_LINE_SPACING.default,
           haptics: prev.haptics ?? true,

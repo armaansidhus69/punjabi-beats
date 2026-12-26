@@ -8,11 +8,12 @@ export function useScale(): number {
   return Math.min(1.2, Math.max(0.85, width / 393));
 }
 
-/** Bottom scroll clearance above NavDock (and BackgroundImportBar when visible). */
+/** Bottom scroll clearance above NavDock (and MiniPlayer / BackgroundImportBar when visible). */
 export function useBottomInsetPadding(): number {
   const k = useScale();
+  const hasCurrent = usePlayer((s) => Boolean(s.current));
   const hasBgBar = useSpotifyImport(
     (st) => !st.modalOpen && (st.fetchingLink || (st.tracks.length > 0 && st.status !== 'idle' && !st.savedSummary)),
   );
-  return (116 + (hasBgBar ? 56 : 0)) * k;
+  return ((hasCurrent ? 196 : 116) + (hasBgBar ? 56 : 0)) * k;
 }
