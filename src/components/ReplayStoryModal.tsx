@@ -1,13 +1,13 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient as SvgGrad, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import type { ReplayHubStats } from '../store/listeningStatsLogic';
 import { useUi } from '../store/ui';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
-import { shareOrSaveReplayHubRecap } from '../utils/recapImageExport';
+import { shareOrSavePngBase64, shareOrSaveReplayHubRecap } from '../utils/recapImageExport';
 
 const SLIDE_GRADIENTS: readonly [string, string, string][] = [
   ['#4A182B', '#7B1E47', '#3B0D22'],
@@ -28,6 +28,7 @@ export function ReplayStoryModal({
   const [slide, setSlide] = useState(0);
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const exportSvgRef = useRef<Svg | null>(null);
   const insets = useSafeAreaInsets();
   const totalSlides = 4;
 
@@ -38,11 +39,29 @@ export function ReplayStoryModal({
   const topArtist = stats.topArtists[0];
   const topSong = stats.topSongs[0];
 
+  const captureSvgPng = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      const node = exportSvgRef.current as (Svg & { toDataURL?: (cb: (b64: string) => void) => void }) | null;
+      if (!node || typeof node.toDataURL !== 'function') {
+        resolve(null);
+        return;
+      }
+      try {
+        node.toDataURL((b64: string) => resolve(b64 || null));
+      } catch {
+        resolve(null);
+      }
+    });
+
   const handleShareAction = async (mode: 'save' | 'share') => {
     if (sharing) return;
     setSharing(true);
     try {
-      const outcome = await shareOrSaveReplayHubRecap(stats);
+      const summary = `My Punjabi Beats Replay (${stats.periodLabel}): ${stats.totalMinutes} minutes across ${stats.totalPlays} plays`;
+      const pngBase64 = await captureSvgPng();
+      const outcome = pngBase64
+        ? await shareOrSavePngBase64(pngBase64, `punjabi-beats-replay-${stats.period}.png`, mode, summary)
+        : await shareOrSaveReplayHubRecap(stats);
       if (mode === 'save' || outcome === 'saved') {
         useUi.getState().showToast('Replay card saved');
       } else if (outcome === 'copied') {
@@ -256,6 +275,53 @@ export function ReplayStoryModal({
                   <Text style={s.shareBtnText}>{sharing ? 'Sharing…' : 'Share'}</Text>
                 </Pressable>
               </View>
+
+              {/* Offscreen SVG rendered to PNG bitmap for Snapchat / WhatsApp / Instagram share */}
+              <View style={s.offscreenSvg} pointerEvents="none">
+                <Svg ref={exportSvgRef} width={540} height={960} viewBox="0 0 1080 1920">
+                  <Defs>
+                    <SvgGrad id="rg" x1="0" y1="0" x2="1" y2="1">
+                      <Stop offset="0%" stopColor={grad[0]} />
+                      <Stop offset="55%" stopColor={grad[1]} />
+                      <Stop offset="100%" stopColor={grad[2]} />
+                    </SvgGrad>
+                  </Defs>
+                  <Rect width={1080} height={1920} rx={48} fill="url(#rg)" />
+                  <SvgText x={72} y={130} fill="#FFFFFF" fontSize={36} fontWeight="700">
+                    {`Replay · ${stats.periodLabel}`}
+                  </SvgText>
+                  <SvgText x={72} y={185} fill="rgba(255,255,255,0.72)" fontSize={22} fontWeight="600">
+                    {`PUNJABI BEATS LISTENER · MEMBER SINCE ${stats.memberSinceLabel}`}
+                  </SvgText>
+                  <SvgText x={72} y={320} fill="#FFFFFF" fontSize={68} fontWeight="800">
+                    {slide === 2 && topArtist
+                      ? topArtist.name
+                      : slide === 3 && topSong
+                        ? topSong.title
+                        : `${stats.totalMinutes} minutes`}
+                  </SvgText>
+                  <SvgText x={72} y={395} fill="rgba(255,255,255,0.85)" fontSize={38} fontWeight="500">
+                    {slide === 2 && topArtist
+                      ? `Top artist · ${topArtist.plays} plays`
+                      : slide === 3 && topSong
+                        ? `${topSong.artist} · ${topSong.plays} plays`
+                        : `Across ${stats.totalPlays} plays · Peak ${stats.peakHourLabel}`}
+                  </SvgText>
+                  {stats.topArtists.slice(0, 5).map((a, idx) => (
+                    <SvgText key={a.name} x={72} y={560 + idx * 80} fill="#FFFFFF" fontSize={34} fontWeight="600">
+                      {`${idx + 1}. ${a.name} (${Math.round(a.totalSec / 60)} min)`}
+                    </SvgText>
+                  ))}
+                  {stats.topSongs.slice(0, 5).map((song, idx) => (
+                    <SvgText key={song.songId} x={72} y={1080 + idx * 80} fill="#FFE08A" fontSize={32} fontWeight="600">
+                      {`${idx + 1}. ${song.title} — ${song.artist}`}
+                    </SvgText>
+                  ))}
+                  <SvgText x={72} y={1820} fill="rgba(255,255,255,0.65)" fontSize={26}>
+                    Counted on this device with Punjabi Beats
+                  </SvgText>
+                </Svg>
+              </View>
             </View>
           </View>
         </Modal>
@@ -317,4 +383,5 @@ const s = StyleSheet.create({
   saveBtnText: { fontFamily: FONT_SEMI, fontSize: 15, color: '#FFFFFF' },
   shareBtn: { flex: 1, height: 48, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   shareBtnText: { fontFamily: FONT_BOLD, fontSize: 15, color: '#111111' },
+  offscreenSvg: { position: 'absolute', left: -9999, top: -9999, opacity: 0 },
 });

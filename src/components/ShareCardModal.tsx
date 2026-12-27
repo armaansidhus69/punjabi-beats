@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import * as FileSystem from 'expo-file-system/legacy';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { Song } from '../api/saavn';
 import { songShareUrl } from '../api/deepLinks';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useUi } from '../store/ui';
+import { shareOrSavePngBase64 } from '../utils/recapImageExport';
 import { buildShareCardSvg, type ShareCardPayload } from '../utils/shareCardExport';
 
 export type { ShareCardPayload };
@@ -31,6 +32,7 @@ export function ShareCardModal({
 }) {
   const [themeIdx, setThemeIdx] = useState(0);
   const showToast = useUi((s) => s.showToast);
+  const exportSvgRef = useRef<Svg | null>(null);
 
   const card: ShareCardPayload | null =
     payload ??
@@ -70,7 +72,30 @@ export function ShareCardModal({
     }
   };
 
+  const capturePng = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      const node = exportSvgRef.current as (Svg & { toDataURL?: (cb: (b64: string) => void) => void }) | null;
+      if (!node || typeof node.toDataURL !== 'function') {
+        resolve(null);
+        return;
+      }
+      try {
+        node.toDataURL((b64: string) => resolve(b64 || null));
+      } catch {
+        resolve(null);
+      }
+    });
+
   const handleSaveCard = async () => {
+    const pngBase64 = await capturePng();
+    if (pngBase64) {
+      try {
+        await shareOrSavePngBase64(pngBase64, `punjabi-beats-${card.kind}.png`, 'save', shareText);
+        showToast('Share card saved');
+        onClose();
+        return;
+      } catch {}
+    }
     const svg = buildShareCardSvg(card, theme.bg);
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       try {
@@ -88,19 +113,20 @@ export function ShareCardModal({
         return;
       } catch {}
     }
-    if (FileSystem.cacheDirectory) {
-      try {
-        const fileUri = `${FileSystem.cacheDirectory}punjabi-beats-${card.kind}.svg`;
-        await FileSystem.writeAsStringAsync(fileUri, svg);
-        await Share.share({ title: card.title, message: shareText, url: fileUri });
-        onClose();
-        return;
-      } catch {}
-    }
     await handleNativeShare();
   };
 
   const handleNativeShare = async () => {
+    if (Platform.OS === 'android') {
+      const pngBase64 = await capturePng();
+      if (pngBase64) {
+        try {
+          await shareOrSavePngBase64(pngBase64, `punjabi-beats-${card.kind}.png`, 'share', shareText);
+          onClose();
+          return;
+        } catch {}
+      }
+    }
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({ title: card.title, text: `${card.title} — ${card.subtitle}`, url: shareUrl || undefined });
@@ -204,6 +230,25 @@ export function ShareCardModal({
               </View>
               <Text style={s.actionLabel}>Share</Text>
             </Pressable>
+          </View>
+
+          <View style={{ position: 'absolute', left: -9999, top: -9999, opacity: 0 }} pointerEvents="none">
+            <Svg ref={exportSvgRef} width={400} height={500} viewBox="0 0 800 1000">
+              <Rect width={800} height={1000} rx={40} fill={theme.bg} />
+              <Rect x={80} y={90} width={640} height={560} rx={28} fill="rgba(255,255,255,0.08)" />
+              <SvgText x={80} y={720} fill="#FA243C" fontSize={22} fontWeight="700">
+                {card.kind.toUpperCase()}
+              </SvgText>
+              <SvgText x={80} y={780} fill="#FFFFFF" fontSize={44} fontWeight="800">
+                {card.title}
+              </SvgText>
+              <SvgText x={80} y={835} fill="#C8C8D2" fontSize={28} fontWeight="500">
+                {card.subtitle}
+              </SvgText>
+              <SvgText x={80} y={930} fill="#FFFFFF" fontSize={22}>
+                Punjabi Beats
+              </SvgText>
+            </Svg>
           </View>
         </View>
       </View>

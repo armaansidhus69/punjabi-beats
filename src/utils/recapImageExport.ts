@@ -1,6 +1,56 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import * as IntentLauncher from 'expo-intent-launcher';
 import { Platform, Share } from 'react-native';
 import { formatListeningDuration, type ReplayHubStats, type YearlyReplayStats } from '../store/listeningStatsLogic';
+
+export async function shareOrSavePngBase64(
+  base64Png: string,
+  fileName: string,
+  mode: 'save' | 'share',
+  summaryText: string,
+): Promise<'shared' | 'saved' | 'copied'> {
+  const cleanBase64 = base64Png.replace(/^data:image\/png;base64,/, '');
+
+  if (Platform.OS === 'web' && typeof document !== 'undefined') {
+    const a = document.createElement('a');
+    a.href = `data:image/png;base64,${cleanBase64}`;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    return 'saved';
+  }
+
+  if (FileSystem.cacheDirectory) {
+    const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+    await FileSystem.writeAsStringAsync(fileUri, cleanBase64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    if (Platform.OS === 'android') {
+      const contentUri = await FileSystem.getContentUriAsync(fileUri);
+      await IntentLauncher.startActivityAsync('android.intent.action.SEND', {
+        type: 'image/png',
+        extra: {
+          'android.intent.extra.STREAM': contentUri,
+          'android.intent.extra.TEXT': summaryText,
+        },
+        flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
+      });
+      return mode === 'save' ? 'saved' : 'shared';
+    }
+
+    await Share.share({
+      title: 'Punjabi Beats',
+      message: summaryText,
+      url: fileUri,
+    });
+    return mode === 'save' ? 'saved' : 'shared';
+  }
+
+  await Share.share({ title: 'Punjabi Beats', message: summaryText });
+  return 'shared';
+}
 
 function escXml(str: string): string {
   return str
