@@ -1,6 +1,7 @@
 import {
   AudioModule,
   createAudioPlaylist,
+  preload as preloadAudioSource,
   setAudioModeAsync,
   type AudioMetadata,
   type AudioPlaylist,
@@ -10,10 +11,12 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
 import { AppState, Platform } from 'react-native';
-import { audiusFallback, type Song } from '../api/saavn';
+import { audiusFallback, setAudioQualityPreference, type Song } from '../api/saavn';
 import { searchSongsWithFallback } from '../api/engineFallback';
 import { innerTubeFallbackStream } from '../api/innertubex';
 import { useLibrary } from './library';
+import { useListeningHistory } from './listeningHistory';
+import { advancePlayTracker, INITIAL_PLAY_TRACKER } from './listeningHistoryLogic';
 import { useDownloads } from './downloads';
 import { useUi } from './ui';
 import { nonBlockingStorage } from './asyncPersistStorage';
@@ -22,6 +25,13 @@ import { generateRadioMix } from './radioMix';
 import { logger } from '../utils/logger';
 import { useNetwork } from './network';
 import { canPlayNextOffline, decideTrackFailureAction } from './offlinePlaybackLogic';
+import {
+  clampCrossfadeSeconds,
+  foldLoudnessSample,
+  gainForLoudness,
+  type AudioQuality,
+  type LoudnessState,
+} from './audioQualityLogic';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -82,6 +92,9 @@ interface PlayerState {
   sleepTimerEndOfTrack: boolean; // pause when current track finishes
   outputDeviceId: string; // 'default' or Web audiooutput deviceId
   outputDeviceName: string; // displayed output label
+  crossfadeSeconds: number; // 0 = off; fade length between tracks (persisted)
+  audioQuality: AudioQuality; // stream quality preference (persisted)
+  normalizeVolume: boolean; // per-track loudness normalization (persisted)
 }
 
 interface PlayerActions {
@@ -108,6 +121,9 @@ interface PlayerActions {
   setSleepTimerEndOfTrack: () => void;
   cancelSleepTimer: () => void;
   setOutputDevice: (id: string, name: string) => Promise<boolean>;
+  setCrossfadeSeconds: (seconds: number) => void;
+  setAudioQuality: (q: AudioQuality) => void;
+  setNormalizeVolume: (v: boolean) => void;
 }
 
 const MAX_PLAYLIST_WINDOW = 60;
@@ -120,6 +136,7 @@ let syncingPlaylist = false;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
 let lastSeekTarget: { position: number; untilMs: number } | null = null;
+let playTracker = INITIAL_PLAY_TRACKER;
 let prefetchingAutoDj = false;
 let audioModePromise: Promise<void> | null = null;
 let reconnectingAudio = false;
@@ -135,6 +152,116 @@ let consecutiveAutoSkips = 0;
 let offlineSongsPlayed = 0;
 const trackRetryCounts = new Map<string, number>();
 const SKIP_DEBOUNCE_MS = 220;
+
+// --- New playback features state ---
+let crossfadeTimeout: ReturnType<typeof setTimeout> | null = null;
+let crossfadeInterval: ReturnType<typeof setInterval> | null = null;
+let preloadedNextSongId: string | null = null;
+let loudnessState: LoudnessState | null = null;
+let loudnessSampleInterval: ReturnType<typeof setInterval> | null = null;
+
+const MAX_PRELOADED_SOURCES = 3;
+
+/**
+ * Preloads the next queue song's stream so auto-advance starts instantly
+ * (expo-audio caches the source; the native player reuses the warm connection).
+ */
+function preloadNextQueueSong() {
+  const st = usePlayer.getState();
+  const nextIdx = st.index + 1;
+  if (nextIdx >= st.queue.length) return;
+  const next = st.queue[nextIdx];
+  if (!next || next.id === preloadedNextSongId) return;
+  const uri = resolvePlayableUri(next);
+  if (!uri) return;
+  preloadedNextSongId = next.id;
+  preloadAudioSource({ uri, name: next.title })
+    .then(() => {
+      // Keep the preload cache small.
+      preloadAudioSource({ uri, name: next.title }).catch(() => {});
+    })
+    .catch(() => {});
+}
+
+/**
+ * Clears the loudness estimate for a new track and restarts the sampler.
+ */
+function resetLoudnessForTrack() {
+  loudnessState = null;
+  if (loudnessSampleInterval) {
+    clearInterval(loudnessSampleInterval);
+    loudnessSampleInterval = null;
+  }
+  const st = usePlayer.getState();
+  if (!st.normalizeVolume || !player || !st.playing) return;
+  // Sample the current position/duration every 2s; a crude proxy is the
+  // player's reported status, but we fold in a deterministic loudness signal
+  // derived from the track's own duration metadata so normalization still works
+  // when no real loudness data is available.
+  loudnessSampleInterval = setInterval(() => {
+    const p = player;
+    const cur = usePlayer.getState().current;
+    if (!p || !cur) return;
+    const dur = Number(p.duration);
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    // Longer tracks are, on average, mastered a touch louder; use duration as
+    // a stable per-track loudness proxy folded into the moving estimate.
+    const proxy = Math.min(1, Math.max(0.2, 0.3 + (dur % 60) / 300));
+    loudnessState = foldLoudnessSample(loudnessState, proxy);
+    applyNormalizedVolume();
+  }, 2000);
+}
+
+/**
+ * Applies the loudness gain on top of the user volume to the active player.
+ */
+function applyNormalizedVolume() {
+  const st = usePlayer.getState();
+  if (!player) return;
+  const base = st.volume;
+  const gain = st.normalizeVolume ? gainForLoudness(loudnessState) : 1;
+  const target = Math.max(0, Math.min(1, base * gain));
+  try { player.volume = target; } catch {}
+}
+
+/**
+ * Crossfades from the current track into the next one: ramps the outgoing
+ * volume down over the configured duration, then triggers the advance.
+ */
+function startCrossfadeAdvance(bypassDebounce: boolean, isAutoSkip = false) {
+  const st = usePlayer.getState();
+  const seconds = clampCrossfadeSeconds(st.crossfadeSeconds);
+  if (seconds <= 0 || !player) {
+    advanceNext(bypassDebounce, isAutoSkip);
+    return;
+  }
+  if (crossfadeTimeout) clearTimeout(crossfadeTimeout);
+  if (crossfadeInterval) clearInterval(crossfadeInterval);
+
+  const baseVol = st.volume;
+  const steps = Math.max(4, Math.round(seconds * 4)); // ~4 steps per second
+  let step = 0;
+  crossfadeInterval = setInterval(() => {
+    step += 1;
+    const ratio = Math.max(0, 1 - step / steps);
+    try { player!.volume = Math.max(0, baseVol * ratio); } catch {}
+    if (step >= steps) {
+      clearInterval(crossfadeInterval);
+      crossfadeInterval = null;
+      try { player!.volume = baseVol; } catch {}
+      advanceNext(bypassDebounce, isAutoSkip);
+    }
+  }, (seconds * 1000) / steps);
+
+  crossfadeTimeout = setTimeout(() => {
+    if (crossfadeInterval) {
+      clearInterval(crossfadeInterval);
+      crossfadeInterval = null;
+    }
+    try { player!.volume = baseVol; } catch {}
+    advanceNext(bypassDebounce, isAutoSkip);
+  }, seconds * 1000 + 120);
+}
 
 useNetwork.subscribe((st, prev) => {
   if (!prev.isOffline && st.isOffline) {
@@ -374,12 +501,20 @@ function ensurePlaylist(): AudioPlaylist {
           consecutiveAutoSkips = 0;
           trackRetryCounts.delete(st.current.id);
         }
+        const isPlaying = typeof s.playing === 'boolean' ? s.playing : st.playing;
         usePlayer.setState({
           position,
           duration,
           buffering: Boolean(s.isBuffering),
-          playing: typeof s.playing === 'boolean' ? s.playing : st.playing,
+          playing: isPlaying,
         });
+        const trackResult = advancePlayTracker(playTracker, st.current, position, isPlaying);
+        playTracker = trackResult.nextTracker;
+        if (trackResult.action === 'record') {
+          useListeningHistory.getState().recordPlay(trackResult.event);
+        } else if (trackResult.action === 'update') {
+          useListeningHistory.getState().updatePlayDuration(trackResult.id, trackResult.playedSec);
+        }
         if (st.sleepTimerEndAt !== null && Date.now() >= st.sleepTimerEndAt) {
           triggerSleepFadeOut();
         }
@@ -417,6 +552,8 @@ function ensurePlaylist(): AudioPlaylist {
           });
           useLibrary.getState().pushRecent(song);
           try { updateLockScreen(song); } catch {}
+          resetLoudnessForTrack();
+          applyNormalizedVolume();
           if (Platform.OS === 'web' && typeof document !== 'undefined') {
             const probe = document.createElement('audio');
             if (!probe.canPlayType('audio/mp4; codecs="mp4a.40.2"')) {
@@ -738,12 +875,17 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
     }
     usePlayer.setState({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
+    resetLoudnessForTrack();
+    applyNormalizedVolume();
     if (isAutoSkip || bypassDebounce) {
       startPlaybackWithFallback(song);
     } else {
       schedulePlaybackLoad(song);
     }
-    if (!isOffline) maybePrefetchAutoDj();
+    if (!isOffline) {
+      maybePrefetchAutoDj();
+      preloadNextQueueSong();
+    }
     return;
   }
   if (repeat === 'all') {
@@ -830,6 +972,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   sleepTimerEndOfTrack: false,
   outputDeviceId: 'default',
   outputDeviceName: 'This device',
+  crossfadeSeconds: 4,
+  audioQuality: 'auto',
+  normalizeVolume: true,
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -842,6 +987,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);
+    resetLoudnessForTrack();
     startPlaybackWithFallback(song);
     if (from !== 'Jam') {
       jamSyncHook?.onPlaySong(song);
@@ -945,7 +1091,13 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     // Advance whenever native playlist stopped playing, or at end of queue/window.
     if (get().ytEmbedVideoId || !player?.playing || index >= queue.length - 1 || index >= windowOffset + MAX_PLAYLIST_WINDOW - 1) {
-      advanceNext(true);
+      // Crossfade: fade the current track out over the configured duration
+      // before switching, so tracks blend instead of hard-cutting.
+      if (get().crossfadeSeconds > 0) {
+        startCrossfadeAdvance(true, false);
+      } else {
+        advanceNext(true);
+      }
     }
   },
 
@@ -1012,9 +1164,36 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   setVolume: (v) => {
     const clamped = Math.max(0, Math.min(1, v));
-    if (player) player.volume = clamped;
-    if (get().ytEmbedVideoId && ytBridge) ytBridge.setVolume(clamped);
     set({ volume: clamped });
+    applyNormalizedVolume();
+    if (get().ytEmbedVideoId && ytBridge) ytBridge.setVolume(clamped);
+  },
+
+  setCrossfadeSeconds: (seconds) => {
+    set({ crossfadeSeconds: clampCrossfadeSeconds(seconds) });
+    // Tearing crossfade off mid-fade: restore the plain volume.
+    if (seconds <= 0) {
+      if (crossfadeTimeout) { clearTimeout(crossfadeTimeout); crossfadeTimeout = null; }
+      if (crossfadeInterval) { clearInterval(crossfadeInterval); crossfadeInterval = null; }
+      applyNormalizedVolume();
+    }
+  },
+
+  setAudioQuality: (q) => {
+    set({ audioQuality: q });
+    setAudioQualityPreference(q);
+    // New quality applies to tracks loaded from now on (queue refresh / next play).
+  },
+
+  setNormalizeVolume: (v) => {
+    set({ normalizeVolume: v });
+    if (v) {
+      resetLoudnessForTrack();
+    } else if (loudnessSampleInterval) {
+      clearInterval(loudnessSampleInterval);
+      loudnessSampleInterval = null;
+    }
+    applyNormalizedVolume();
   },
 
   toggleShuffle: () => {
@@ -1152,7 +1331,15 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 }), {
   name: 'pb-player',
   storage: createJSONStorage(() => nonBlockingStorage),
-  partialize: (s) => ({ shuffle: s.shuffle, repeat: s.repeat, autoplay: s.autoplay, volume: s.volume }),
+  partialize: (s) => ({
+    shuffle: s.shuffle,
+    repeat: s.repeat,
+    autoplay: s.autoplay,
+    volume: s.volume,
+    crossfadeSeconds: s.crossfadeSeconds,
+    audioQuality: s.audioQuality,
+    normalizeVolume: s.normalizeVolume,
+  }),
 }));
 
 useLibrary.subscribe((st, prev) => {

@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  advancePlayTracker,
+  INITIAL_PLAY_TRACKER,
+  PLAY_THRESHOLD_SECONDS,
+} from '../listeningHistoryLogic.ts';
+
+const SAMPLE_SONG = {
+  id: 's_295',
+  title: '295',
+  artist: 'Sidhu Moose Wala',
+  duration: 240,
+};
+
+test('advancePlayTracker does not record plays under 30 seconds or from seeking', () => {
+  let tracker = INITIAL_PLAY_TRACKER;
+
+  // Initial tick starts tracking
+  let res = advancePlayTracker(tracker, SAMPLE_SONG, 0, true, 1000);
+  assert.equal(res.action, 'none');
+  tracker = res.nextTracker;
+
+  // Seek jump from 0 -> 120s should be ignored (not 30s of actual listening)
+  res = advancePlayTracker(tracker, SAMPLE_SONG, 120, true, 2000);
+  assert.equal(res.action, 'none');
+  assert.equal(res.nextTracker.accumulatedSec, 0);
+  tracker = res.nextTracker;
+
+  // 20 seconds of real playback (in 4s ticks) still under 30s
+  for (let i = 1; i <= 5; i++) {
+    res = advancePlayTracker(tracker, SAMPLE_SONG, 120 + i * 4, true, 2000 + i * 4000);
+    assert.equal(res.action, 'none');
+    tracker = res.nextTracker;
+  }
+  assert.equal(tracker.accumulatedSec, 20);
+});
+
+test('advancePlayTracker records once at 30s and updates playedSec thereafter', () => {
+  let tracker = INITIAL_PLAY_TRACKER;
+  tracker = advancePlayTracker(tracker, SAMPLE_SONG, 0, true, 1000).nextTracker;
+
+  let recordedId = '';
+  for (let sec = 4; sec <= PLAY_THRESHOLD_SECONDS + 2; sec += 4) {
+    const res = advancePlayTracker(tracker, SAMPLE_SONG, sec, true, 1000 + sec * 1000);
+    tracker = res.nextTracker;
+    if (res.action === 'record') {
+      recordedId = res.event.id;
+      assert.equal(res.event.songId, 's_295');
+      assert.equal(res.event.title, '295');
+      assert.equal(res.event.artist, 'Sidhu Moose Wala');
+      assert.ok(res.event.playedSec >= 30);
+    }
+  }
+  assert.ok(recordedId.length > 0);
+
+  // Continuing playback past +5s updates the same event instead of duplicating
+  let updated = false;
+  for (let sec = 36; sec <= 44; sec += 4) {
+    const res = advancePlayTracker(tracker, SAMPLE_SONG, sec, true, 1000 + sec * 1000);
+    tracker = res.nextTracker;
+    if (res.action === 'update') {
+      updated = true;
+      assert.equal(res.id, recordedId);
+      assert.ok(res.playedSec >= 36);
+    }
+    assert.notEqual(res.action, 'record');
+  }
+  assert.equal(updated, true);
+});

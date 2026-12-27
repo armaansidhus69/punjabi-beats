@@ -10,6 +10,7 @@ import { useAppUpdate } from '../src/store/appUpdate';
 import { usePlayer } from '../src/store/player';
 import { QUALITY_LABELS, QUALITY_ORDER, CROSSFARE_PRESETS, type AudioQuality } from '../src/store/audioQualityLogic';
 import { useLibrary } from '../src/store/library';
+import { useListeningHistory } from '../src/store/listeningHistory';
 import { useDownloads } from '../src/store/downloads';
 import { clearLibrarySyncTimer } from '../src/store/librarySync';
 import { probeConnectivity, useNetwork } from '../src/store/network';
@@ -43,6 +44,8 @@ export default function Settings() {
   const setNormalizeVolume = usePlayer((s) => s.setNormalizeVolume);
   const clearRecent = useLibrary((s) => s.clearRecent);
   const recentCount = useLibrary((s) => s.recent.length);
+  const historyCount = useListeningHistory((s) => s.events.length);
+  const clearHistory = useListeningHistory((s) => s.clearHistory);
   const downloadedCount = useDownloads((s) => Object.keys(s.songs).length);
   const clearAllDownloads = useDownloads((s) => s.clearAllDownloads);
   const haptics = useUi((s) => s.haptics);
@@ -721,15 +724,19 @@ export default function Settings() {
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
           <View style={s.rowCopy}>
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Recently played</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Listening history</Text>
             <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
-              {recentCount} {recentCount === 1 ? 'entry' : 'entries'} kept on this device
+              {`${historyCount} ${historyCount === 1 ? 'play' : 'plays'} (30s+) · ${recentCount} recent`}
             </Text>
           </View>
           <Pressable
             testID="settings-clear-history"
             style={({ pressed }) => [s.clearBtn, { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.75 }]}
-            onPress={clearRecent}
+            onPress={() => {
+              clearHistory();
+              clearRecent();
+              useUi.getState().showToast('Listening history cleared');
+            }}
           >
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear</Text>
           </Pressable>
