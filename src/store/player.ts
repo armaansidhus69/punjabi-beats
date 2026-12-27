@@ -19,6 +19,8 @@ import { useUi } from './ui';
 import { nonBlockingStorage } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
 import { logger } from '../utils/logger';
+import { useNetwork } from './network';
+import { canPlayNextOffline, decideTrackFailureAction } from './offlinePlaybackLogic';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -126,8 +128,22 @@ let lastEndedAt = 0;
 let userPaused = false;
 let fetchingMoreForNext = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingLoadTimer: ReturnType<typeof setTimeout> | null = null;
 let playbackChain: Promise<void> = Promise.resolve();
+let consecutiveAutoSkips = 0;
+let offlineSongsPlayed = 0;
+const trackRetryCounts = new Map<string, number>();
 const SKIP_DEBOUNCE_MS = 220;
+
+useNetwork.subscribe((st, prev) => {
+  if (!prev.isOffline && st.isOffline) {
+    offlineSongsPlayed = usePlayer.getState().current ? 1 : 0;
+  } else if (prev.isOffline && !st.isOffline) {
+    offlineSongsPlayed = 0;
+    consecutiveAutoSkips = 0;
+    trackRetryCounts.clear();
+  }
+});
 const FALLBACK_RADIO_QUERIES = ['Punjabi hits', 'latest Punjabi', 'Punjabi trending', 'bhangra hits', 'romantic Punjabi'];
 let fallbackQueryIdx = 0;
 
@@ -364,6 +380,10 @@ function ensurePlaylist(): AudioPlaylist {
           : (st.current.duration > 0 ? st.current.duration : st.duration);
         const statusPosition = Number(s.currentTime);
         const position = resolveSeekPosition(statusPosition, st.position);
+        if (position >= 1.5 && s.playing) {
+          consecutiveAutoSkips = 0;
+          trackRetryCounts.delete(st.current.id);
+        }
         usePlayer.setState({
           position,
           duration,
@@ -476,9 +496,15 @@ function resolvePlayableUri(song: Song): string {
 
 function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideUri?: string) {
   const p = ensurePlaylist();
+  const isOffline = useNetwork.getState().isOffline;
   const half = Math.floor(MAX_PLAYLIST_WINDOW / 2);
-  const start = queue.length > MAX_PLAYLIST_WINDOW ? Math.max(0, Math.min(activeIndex - half, queue.length - MAX_PLAYLIST_WINDOW)) : 0;
-  const end = Math.min(queue.length, start + MAX_PLAYLIST_WINDOW);
+  // When offline, keep only the current song + 1 prepared next song ahead (2 total).
+  const start = isOffline
+    ? activeIndex
+    : (queue.length > MAX_PLAYLIST_WINDOW ? Math.max(0, Math.min(activeIndex - half, queue.length - MAX_PLAYLIST_WINDOW)) : 0);
+  const end = isOffline
+    ? Math.min(queue.length, activeIndex + 2)
+    : Math.min(queue.length, start + MAX_PLAYLIST_WINDOW);
   windowOffset = start;
 
   syncingPlaylist = true;
@@ -568,12 +594,37 @@ async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
   }
 }
 
+function schedulePlaybackLoad(song: Song, delayMs = 120) {
+  if (pendingLoadTimer) {
+    clearTimeout(pendingLoadTimer);
+    pendingLoadTimer = null;
+  }
+  pendingLoadTimer = setTimeout(() => {
+    pendingLoadTimer = null;
+    if (usePlayer.getState().current?.id !== song.id) return;
+    startPlaybackWithFallback(song);
+  }, delayMs);
+}
+
 function startPlaybackWithFallback(song: Song) {
   userPaused = false;
   const epoch = ++playbackEpoch;
   if (fallbackTimer) {
     clearTimeout(fallbackTimer);
     fallbackTimer = null;
+  }
+  if (pendingLoadTimer) {
+    clearTimeout(pendingLoadTimer);
+    pendingLoadTimer = null;
+  }
+
+  const isOffline = useNetwork.getState().isOffline;
+  const hasLocalDownload = Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
+  if (isOffline && !hasLocalDownload && offlineSongsPlayed > 2) {
+    try { player?.pause(); } catch {}
+    usePlayer.setState({ playing: false, buffering: false, error: 'No internet connection' });
+    useUi.getState().showToast('No internet connection');
+    return;
   }
 
   if (isCloudYouTubeTrack(song)) {
@@ -599,57 +650,139 @@ function startPlaybackWithFallback(song: Song) {
     .then(() => loadForCurrentBrowser(song, epoch))
     .catch(() => {});
 
-  // Sanity-check the stream shortly after start; fall back to Audius / InnerTubeX on failure.
+  // Sanity-check the stream shortly after start; allow at most 1 retry and max 2 auto-skips.
   fallbackTimer = setTimeout(() => {
     fallbackTimer = null;
     if (playbackEpoch !== epoch || userPaused) return;
     const st = usePlayer.getState();
     if (st.current?.id === song.id && st.position < 0.3 && (st.buffering || !st.playing)) {
+      const retries = trackRetryCounts.get(song.id) ?? 0;
+      const offlineNow = useNetwork.getState().isOffline;
+      const isLocal = Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
+      const action = decideTrackFailureAction({
+        isOffline: offlineNow,
+        isLocalDownloaded: isLocal,
+        retryCount: retries,
+        consecutiveAutoSkips,
+        autoplay: st.autoplay,
+        queueLength: st.queue.length,
+      });
+
+      if (action.kind === 'pause') {
+        try { player?.pause(); } catch {}
+        usePlayer.setState({ playing: false, buffering: false, error: action.errorMessage });
+        useUi.getState().showToast(action.errorMessage);
+        return;
+      }
+
+      if (action.kind === 'auto_skip') {
+        consecutiveAutoSkips += 1;
+        advanceNext(true, true);
+        return;
+      }
+
+      trackRetryCounts.set(song.id, retries + 1);
       playbackChain = playbackChain
         .catch(() => {})
         .then(async () => {
           try {
             const alt = await resolveFallbackStream(song);
-            if (playbackEpoch === epoch && !userPaused && usePlayer.getState().current?.id === song.id) {
-              if (alt) {
-                load(song, alt);
-              } else if (usePlayer.getState().autoplay && usePlayer.getState().queue.length > 1) {
-                usePlayer.getState().onEnded();
-              }
+            if (playbackEpoch !== epoch || userPaused || usePlayer.getState().current?.id !== song.id) return;
+            if (alt) {
+              load(song, alt);
+              return;
+            }
+            const afterRetry = decideTrackFailureAction({
+              isOffline: useNetwork.getState().isOffline,
+              isLocalDownloaded: isLocal,
+              retryCount: retries + 1,
+              consecutiveAutoSkips,
+              autoplay: usePlayer.getState().autoplay,
+              queueLength: usePlayer.getState().queue.length,
+            });
+            if (afterRetry.kind === 'auto_skip') {
+              consecutiveAutoSkips += 1;
+              advanceNext(true, true);
+            } else {
+              try { player?.pause(); } catch {}
+              const msg = afterRetry.kind === 'pause' ? afterRetry.errorMessage : 'No internet connection';
+              usePlayer.setState({ playing: false, buffering: false, error: msg });
+              useUi.getState().showToast(msg);
             }
           } catch {
-            // ignore fallback errors
+            if (playbackEpoch === epoch && usePlayer.getState().current?.id === song.id) {
+              try { player?.pause(); } catch {}
+              usePlayer.setState({ playing: false, buffering: false, error: 'No internet connection' });
+              useUi.getState().showToast('No internet connection');
+            }
           }
         });
     }
   }, 4000);
 }
 
-function advanceNext(bypassDebounce: boolean) {
+function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
   const now = Date.now();
-  if (!bypassDebounce && now - lastSkipAt < SKIP_DEBOUNCE_MS) return;
+  if (!bypassDebounce && !isAutoSkip && now - lastSkipAt < SKIP_DEBOUNCE_MS) return;
   lastSkipAt = now;
+  if (!isAutoSkip) {
+    consecutiveAutoSkips = 0;
+  }
 
   const { queue, index, autoplay, repeat } = usePlayer.getState();
   if (queue.length === 0) return;
+  const isOffline = useNetwork.getState().isOffline;
+
   const nextIndex = index + 1;
   if (nextIndex < queue.length) {
     const song = queue[nextIndex];
+    const isNextDownloaded = Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
+    if (!canPlayNextOffline({ isOffline, isNextDownloaded, offlineSongsPlayed })) {
+      try { player?.pause(); } catch {}
+      usePlayer.setState({ playing: false, buffering: false, error: 'No internet connection' });
+      useUi.getState().showToast('No internet connection');
+      return;
+    }
+    if (isOffline && !isNextDownloaded) {
+      offlineSongsPlayed += 1;
+    }
     usePlayer.setState({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
-    startPlaybackWithFallback(song);
-    maybePrefetchAutoDj();
+    if (isAutoSkip || bypassDebounce) {
+      startPlaybackWithFallback(song);
+    } else {
+      schedulePlaybackLoad(song);
+    }
+    if (!isOffline) maybePrefetchAutoDj();
     return;
   }
   if (repeat === 'all') {
     const song = queue[0];
+    const isNextDownloaded = Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
+    if (!canPlayNextOffline({ isOffline, isNextDownloaded, offlineSongsPlayed })) {
+      try { player?.pause(); } catch {}
+      usePlayer.setState({ playing: false, buffering: false, error: 'No internet connection' });
+      useUi.getState().showToast('No internet connection');
+      return;
+    }
+    if (isOffline && !isNextDownloaded) {
+      offlineSongsPlayed += 1;
+    }
     usePlayer.setState({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
-    startPlaybackWithFallback(song);
+    if (isAutoSkip || bypassDebounce) {
+      startPlaybackWithFallback(song);
+    } else {
+      schedulePlaybackLoad(song);
+    }
     return;
   }
-  if (!autoplay) {
+  if (!autoplay || isOffline) {
     stopAndClearSession();
+    if (isOffline) {
+      usePlayer.setState({ error: 'No internet connection' });
+      useUi.getState().showToast('No internet connection');
+    }
     return;
   }
   if (fetchingMoreForNext) return;

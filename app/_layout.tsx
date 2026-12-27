@@ -18,6 +18,7 @@ import { ToastHost } from '../src/components/ToastHost';
 import { WebYouTubeBridge } from '../src/components/WebYouTubeBridge';
 import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
+import { startNetworkMonitor, useNetwork } from '../src/store/network';
 import { useUi } from '../src/store/ui';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { parseDeepLink } from '../src/api/deepLinks';
@@ -51,12 +52,23 @@ function WebOnlyNotice() {
   );
 }
 
+function OfflineBanner() {
+  const isOffline = useNetwork((st) => st.isOffline);
+  if (!isOffline) return null;
+  return (
+    <View testID="offline-banner" style={s.offlineBanner}>
+      <Text style={s.offlineBannerText}>You're offline</Text>
+    </View>
+  );
+}
+
 function Chrome({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const showChrome = pathname !== '/lyrics';
   return (
     <View style={[s.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: G.bg }]}>
+      <OfflineBanner />
       <WebOnlyNotice />
       <View style={s.screen}>{children}</View>
       {showChrome && <BackgroundImportBar />}
@@ -82,6 +94,15 @@ export default function Layout() {
 
   useEffect(() => {
     installGlobalErrorHandlers();
+    const stopNetMonitor = startNetworkMonitor();
+    const unsubNet = useNetwork.subscribe((st, prev) => {
+      if (prev.isOffline && !st.isOffline) {
+        const p = usePlayer.getState();
+        if (p.error === 'No internet connection') {
+          usePlayer.setState({ error: null });
+        }
+      }
+    });
     logger.info('app', 'layout.mounted', { context: { platform: Platform.OS } });
     const applyTokensFromUrl = async (url: string | null) => {
       if (!url) return;
@@ -187,6 +208,8 @@ export default function Layout() {
       setAuthChecked(true);
     });
     return () => {
+      stopNetMonitor();
+      unsubNet();
       linkSub?.remove();
       sub.subscription.unsubscribe();
     };
@@ -327,4 +350,17 @@ const s = StyleSheet.create({
   },
   webNoticeText: { flex: 1, color: '#e4e4e7', fontSize: 12 },
   webNoticeClose: { color: '#a1a1aa', fontSize: 14, fontWeight: '700' },
+  offlineBanner: {
+    backgroundColor: 'rgba(255, 196, 106, 0.16)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 196, 106, 0.32)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  offlineBannerText: {
+    color: '#FFE08A',
+    fontSize: 12,
+    fontWeight: '600',
+  },
 });
