@@ -44,7 +44,22 @@
             {
               "scheme": "https",
               "host": "armaansidhus69.github.io",
+              "pathPrefix": "/punjabi-beats/app/track"
+            },
+            {
+              "scheme": "https",
+              "host": "armaansidhus69.github.io",
               "pathPrefix": "/punjabi-beats/app/jam"
+            },
+            {
+              "scheme": "https",
+              "host": "armaansidhus69.github.io",
+              "pathPrefix": "/punjabi-beats/app/blend"
+            },
+            {
+              "scheme": "https",
+              "host": "armaansidhus69.github.io",
+              "pathPrefix": "/punjabi-beats/app/playlist"
             },
             {
               "scheme": "https",

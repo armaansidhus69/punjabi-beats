@@ -1,4 +1,5 @@
 import { createRequestId, logger } from '../utils/logger.ts';
+import { pickStreamUrlForQuality, type AudioQuality } from '../store/audioQualityLogic.ts';
 
 /**
  * JioSaavn catalogue + streams via the public saavn.dev-format API — the same
@@ -21,6 +22,19 @@ const MAX_CACHE_ENTRIES = 60;
 
 const mirrorCooldownUntil = new Map<string, number>();
 const responseCache = new Map<string, { data: unknown; expiresAt: number }>();
+
+/**
+ * Audio-quality preference used when mapping Saavn results to streams. The
+ * player store pushes changes here via setAudioQualityPreference() so the API
+ * layer stays free of store imports (avoids a circular dependency).
+ */
+let audioQualityPreference: AudioQuality = 'auto';
+export function setAudioQualityPreference(q: AudioQuality): void {
+  audioQualityPreference = q;
+}
+function currentAudioQuality(): AudioQuality {
+  return audioQualityPreference;
+}
 
 async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const now = Date.now();
@@ -125,7 +139,20 @@ function decodeHtmlEntities(raw: string): string {
     .replace(/&gt;/gi, '>');
 }
 
-function mapSong(r: RawSong): Song {
+/**
+ * Picks the stream URL for a song from its downloadUrl list using the user's
+ * audio-quality preference (see src/store/audioQualityLogic.ts). Falls back to
+ * the highest-quality URL when the list is empty.
+ */
+export function pickStreamUrl(
+  list: RawMedia[] | undefined,
+  quality: AudioQuality,
+): string {
+  const chosen = pickStreamUrlForQuality(list, quality);
+  return chosen ?? media(list, '320kbps');
+}
+
+function mapSong(r: RawSong, quality: AudioQuality = 'auto'): Song {
   let artist = 'UNKNOWN';
   const prim = r.artists?.primary;
   if (prim?.length && prim[0]?.name) artist = prim.map((a) => a?.name).filter(Boolean).join(', ');
@@ -138,7 +165,7 @@ function mapSong(r: RawSong): Song {
     album: decodeHtmlEntities(r.album?.name || ''),
     duration: parseInt(String(r.duration ?? '0'), 10) || 0,
     artwork: media(r.image, '500x500'),
-    streamUrl: media(r.downloadUrl, '320kbps'),
+    streamUrl: pickStreamUrl(r.downloadUrl, quality),
   };
 }
 
@@ -153,7 +180,8 @@ export async function searchSongs(query: string, limit = 20, signal?: AbortSigna
     `/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,
     signal,
   );
-  return (json.data?.results || []).map(mapSong).filter((s) => s.streamUrl);
+  const quality = currentAudioQuality();
+  return (json.data?.results || []).map((r) => mapSong(r, quality)).filter((s) => s.streamUrl);
 }
 
 export type HomeLanguage = 'global' | 'punjabi' | 'hindi' | 'english';

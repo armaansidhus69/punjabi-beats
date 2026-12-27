@@ -10,26 +10,26 @@ import {
   songShareUrl,
 } from '../deepLinks.ts';
 
-test('share URL builders generate GitHub Pages app links', () => {
+test('share URL builders generate Spotify-style GitHub Pages app links', () => {
   assert.equal(
     songShareUrl({ id: 'abc', title: '295', artist: 'Sidhu Moose Wala' }),
-    'https://armaansidhus69.github.io/punjabi-beats/app/song?id=abc&title=295&artist=Sidhu+Moose+Wala',
+    'https://armaansidhus69.github.io/punjabi-beats/app/track/abc?title=295&artist=Sidhu+Moose+Wala',
   );
   assert.equal(
     jamShareUrl('abc123'),
-    'https://armaansidhus69.github.io/punjabi-beats/app/jam?code=ABC123',
+    'https://armaansidhus69.github.io/punjabi-beats/app/jam/ABC123',
   );
   assert.equal(
     blendShareUrl('xy7890'),
-    'https://armaansidhus69.github.io/punjabi-beats/app/blend/join?code=XY7890',
+    'https://armaansidhus69.github.io/punjabi-beats/app/blend/XY7890',
   );
   assert.equal(
     artistShareUrl('Diljit Dosanjh'),
-    'https://armaansidhus69.github.io/punjabi-beats/app/artist?name=Diljit+Dosanjh',
+    'https://armaansidhus69.github.io/punjabi-beats/app/artist/Diljit%20Dosanjh',
   );
   assert.equal(
     albumShareUrl('GOAT'),
-    'https://armaansidhus69.github.io/punjabi-beats/app/album?name=GOAT',
+    'https://armaansidhus69.github.io/punjabi-beats/app/album/GOAT',
   );
 });
 
@@ -79,5 +79,17 @@ test('parseDeepLink parses song, jam, artist, and album across custom scheme and
   assert.deepEqual(
     parseDeepLink(blendShareUrl('zx9012')),
     { kind: 'blend_join', code: 'ZX9012' },
+  );
+  assert.deepEqual(
+    parseDeepLink('punjabibeats:track:yt_295'),
+    { kind: 'song', id: 'yt_295', title: '', artist: '' },
+  );
+  assert.deepEqual(
+    parseDeepLink('punjabibeats:artist:Karan%20Aujla'),
+    { kind: 'artist', name: 'Karan Aujla' },
+  );
+  assert.deepEqual(
+    parseDeepLink('https://armaansidhus69.github.io/punjabi-beats/app/track/s99?title=Softly&artist=Karan+Aujla'),
+    { kind: 'song', id: 's99', title: 'Softly', artist: 'Karan Aujla' },
   );
 });

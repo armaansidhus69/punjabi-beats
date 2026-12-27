@@ -17,31 +17,26 @@ export type DeepLinkTarget =
 
 export function songShareUrl(song: { id: string; title: string; artist?: string }): string {
   const params = new URLSearchParams({
-    id: song.id,
     title: song.title,
     artist: song.artist || '',
   });
-  return `${WEB_APP_BASE_URL}/song?${params.toString()}`;
+  return `${WEB_APP_BASE_URL}/track/${encodeURIComponent(song.id)}?${params.toString()}`;
 }
 
 export function jamShareUrl(code: string): string {
-  const params = new URLSearchParams({ code: code.trim().toUpperCase() });
-  return `${WEB_APP_BASE_URL}/jam?${params.toString()}`;
+  return `${WEB_APP_BASE_URL}/jam/${encodeURIComponent(code.trim().toUpperCase())}`;
 }
 
 export function blendShareUrl(code: string): string {
-  const params = new URLSearchParams({ code: code.trim().toUpperCase() });
-  return `${WEB_APP_BASE_URL}/blend/join?${params.toString()}`;
+  return `${WEB_APP_BASE_URL}/blend/${encodeURIComponent(code.trim().toUpperCase())}`;
 }
 
 export function artistShareUrl(name: string): string {
-  const params = new URLSearchParams({ name: name.trim() });
-  return `${WEB_APP_BASE_URL}/artist?${params.toString()}`;
+  return `${WEB_APP_BASE_URL}/artist/${encodeURIComponent(name.trim())}`;
 }
 
 export function albumShareUrl(name: string): string {
-  const params = new URLSearchParams({ name: name.trim() });
-  return `${WEB_APP_BASE_URL}/album?${params.toString()}`;
+  return `${WEB_APP_BASE_URL}/album/${encodeURIComponent(name.trim())}`;
 }
 
 export function collaborationInviteShareUrl(opts: {
@@ -72,35 +67,68 @@ function normalizeRoutePath(urlObj: URL): string {
     .toLowerCase();
 }
 
+function safeDecode(val: string): string {
+  try {
+    return decodeURIComponent(val);
+  } catch {
+    return val;
+  }
+}
+
 export function parseDeepLink(rawUrl: string | null | undefined): DeepLinkTarget | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+
+  // Spotify-style colon URI: punjabeats:track:<id>, punjabibeats:artist:<name>, etc.
+  const colonMatch = trimmed.match(/^punjabibeats:(track|song|artist|album|jam|blend):(.+)$/i);
+  if (colonMatch) {
+    const kind = colonMatch[1].toLowerCase();
+    const value = safeDecode(colonMatch[2]).trim();
+    if (!value) return null;
+    if (kind === 'track' || kind === 'song') return { kind: 'song', id: value, title: '', artist: '' };
+    if (kind === 'artist') return { kind: 'artist', name: value };
+    if (kind === 'album') return { kind: 'album', name: value };
+    if (kind === 'jam') {
+      const code = value.toUpperCase();
+      return code.length >= 4 ? { kind: 'jam', code } : null;
+    }
+    if (kind === 'blend') {
+      const code = value.toUpperCase();
+      return code.length >= 4 ? { kind: 'blend_join', code } : null;
+    }
+  }
+
   let parsed: URL;
   try {
-    parsed = new URL(rawUrl.trim());
+    parsed = new URL(trimmed);
   } catch {
     return null;
   }
 
   const route = normalizeRoutePath(parsed);
+  const segments = route.split('/').filter(Boolean);
+  const head = segments[0] ?? '';
+  const tail = segments.slice(1).join('/');
   const qp = parsed.searchParams;
 
-  if (route === 'jam') {
-    const code = (qp.get('code') || '').trim().toUpperCase();
+  if (head === 'jam') {
+    const code = (safeDecode(tail) || qp.get('code') || '').trim().toUpperCase();
     return code.length >= 4 ? { kind: 'jam', code } : null;
   }
 
-  if (route === 'blend/join' || route === 'blend') {
-    const code = (qp.get('code') || '').trim().toUpperCase();
+  if (head === 'blend') {
+    const pathCode = segments[1] === 'join' ? (segments[2] ?? '') : (segments[1] ?? '');
+    const code = (safeDecode(pathCode) || qp.get('code') || '').trim().toUpperCase();
     return code.length >= 4 ? { kind: 'blend_join', code } : null;
   }
 
-  if (route === 'artist') {
-    const name = (qp.get('name') || '').trim();
+  if (head === 'artist') {
+    const name = (safeDecode(tail) || qp.get('name') || '').trim();
     return name ? { kind: 'artist', name } : null;
   }
 
-  if (route === 'album') {
-    const name = (qp.get('name') || '').trim();
+  if (head === 'album') {
+    const name = (safeDecode(tail) || qp.get('name') || '').trim();
     return name ? { kind: 'album', name } : null;
   }
 
@@ -122,10 +150,11 @@ export function parseDeepLink(rawUrl: string | null | undefined): DeepLinkTarget
     };
   }
 
-  const songId = (qp.get('songId') || qp.get('id') || '').trim();
+  const pathSongId = head === 'track' || head === 'song' ? safeDecode(tail).trim() : '';
+  const songId = pathSongId || (qp.get('songId') || qp.get('id') || '').trim();
   const title = (qp.get('title') || '').trim();
   const artist = (qp.get('artist') || '').trim();
-  if (route === 'song' || songId) {
+  if (head === 'track' || head === 'song' || songId) {
     if (!songId && !title) return null;
     return { kind: 'song', id: songId, title, artist };
   }
