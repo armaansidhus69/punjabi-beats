@@ -26,6 +26,7 @@ export function ReplayStoryModal({
   onClose: () => void;
 }) {
   const [slide, setSlide] = useState(0);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const insets = useSafeAreaInsets();
   const totalSlides = 4;
@@ -37,13 +38,17 @@ export function ReplayStoryModal({
   const topArtist = stats.topArtists[0];
   const topSong = stats.topSongs[0];
 
-  const handleShare = async () => {
+  const handleShareAction = async (mode: 'save' | 'share') => {
     if (sharing) return;
     setSharing(true);
     try {
       const outcome = await shareOrSaveReplayHubRecap(stats);
-      if (outcome === 'saved') useUi.getState().showToast('Replay recap saved');
-      else if (outcome === 'copied') useUi.getState().showToast('Replay summary copied');
+      if (mode === 'save' || outcome === 'saved') {
+        useUi.getState().showToast('Replay card saved');
+      } else if (outcome === 'copied') {
+        useUi.getState().showToast('Replay summary copied');
+      }
+      setShareSheetOpen(false);
     } catch {
       useUi.getState().showToast('Could not share Replay');
     } finally {
@@ -188,9 +193,8 @@ export function ReplayStoryModal({
             <Text style={s.tapHint}>Tap anywhere for next</Text>
             <Pressable
               testID="replay-story-share"
-              disabled={sharing}
-              onPress={() => void handleShare()}
-              style={({ pressed }) => [s.shareFab, (pressed || sharing) && { opacity: 0.75 }]}
+              onPress={() => setShareSheetOpen(true)}
+              style={({ pressed }) => [s.shareFab, pressed && { opacity: 0.75 }]}
             >
               <Svg width={20} height={20} viewBox="0 0 24 24">
                 <Path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
@@ -198,6 +202,63 @@ export function ReplayStoryModal({
             </Pressable>
           </View>
         </View>
+
+        {/* Share my Replay preview bottom sheet */}
+        <Modal
+          visible={shareSheetOpen}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setShareSheetOpen(false)}
+        >
+          <View style={s.sheetBackdrop}>
+            <Pressable style={StyleSheet.absoluteFill} onPress={() => setShareSheetOpen(false)} />
+            <View style={s.shareSheet}>
+              <View style={s.sheetHandle} />
+              <Text style={s.sheetTitle}>Share my Replay</Text>
+              <Text style={s.sheetSub}>A polished card with your main listening highlights.</Text>
+
+              <LinearGradient colors={grad} style={s.previewCard}>
+                <View style={s.previewTop}>
+                  <Text style={s.previewMeta}>{`Replay · ${stats.periodLabel}`}</Text>
+                  <Text style={s.previewBrand}>Punjabi Beats</Text>
+                </View>
+                <Text style={s.previewSince}>{`PUNJABI BEATS LISTENER · MEMBER SINCE ${stats.memberSinceLabel}`}</Text>
+                <Text style={s.previewHeadline}>
+                  {slide === 2 && topArtist
+                    ? `${topArtist.name} kept coming back.`
+                    : slide === 3 && topSong
+                      ? `${topSong.title} led your ${stats.periodLabel.toLowerCase()}.`
+                      : `You spent ${stats.totalMinutes} minutes with music.`}
+                </Text>
+                <View style={s.previewCollage}>
+                  {covers[0] ? <Image source={{ uri: covers[0] }} style={s.previewMainImg} contentFit="cover" /> : null}
+                  {covers[1] ? <Image source={{ uri: covers[1] }} style={[s.previewSubImg, { top: 4, left: 10 }]} contentFit="cover" /> : null}
+                  {covers[2] ? <Image source={{ uri: covers[2] }} style={[s.previewSubImg, { top: 0, right: 12 }]} contentFit="cover" /> : null}
+                </View>
+                <Text style={s.previewFoot}>Counted on this device with Punjabi Beats</Text>
+              </LinearGradient>
+
+              <View style={s.sheetActions}>
+                <Pressable
+                  testID="replay-sheet-save"
+                  disabled={sharing}
+                  onPress={() => void handleShareAction('save')}
+                  style={({ pressed }) => [s.saveBtn, (pressed || sharing) && { opacity: 0.75 }]}
+                >
+                  <Text style={s.saveBtnText}>Save</Text>
+                </Pressable>
+                <Pressable
+                  testID="replay-sheet-share"
+                  disabled={sharing}
+                  onPress={() => void handleShareAction('share')}
+                  style={({ pressed }) => [s.shareBtn, (pressed || sharing) && { opacity: 0.85 }]}
+                >
+                  <Text style={s.shareBtnText}>{sharing ? 'Sharing…' : 'Share'}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </LinearGradient>
     </Modal>
   );
@@ -236,4 +297,24 @@ const s = StyleSheet.create({
   bottomBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
   tapHint: { fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.55)' },
   shareFab: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+  sheetBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  shareSheet: { backgroundColor: '#121216', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 28, alignItems: 'center', borderTopWidth: 1, borderColor: 'rgba(255,255,255,0.12)' },
+  sheetHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)', marginBottom: 16 },
+  sheetTitle: { fontFamily: FONT_BOLD, fontSize: 22, color: '#FFFFFF', alignSelf: 'flex-start' },
+  sheetSub: { fontFamily: FONT_MED, fontSize: 13.5, color: 'rgba(255,255,255,0.65)', alignSelf: 'flex-start', marginTop: 4, marginBottom: 18 },
+  previewCard: { width: 196, height: 310, borderRadius: 18, padding: 14, justifyContent: 'space-between', marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)' },
+  previewTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  previewMeta: { fontFamily: FONT_SEMI, fontSize: 9, color: '#FFFFFF' },
+  previewBrand: { fontFamily: FONT_BOLD, fontSize: 9, color: '#FFFFFF' },
+  previewSince: { fontFamily: FONT_MED, fontSize: 6.5, color: 'rgba(255,255,255,0.65)', letterSpacing: 0.4, marginTop: -4 },
+  previewHeadline: { fontFamily: FONT_BOLD, fontSize: 14, color: '#FFFFFF', lineHeight: 18 },
+  previewCollage: { height: 130, alignItems: 'center', justifyContent: 'center' },
+  previewMainImg: { width: 84, height: 84, borderRadius: 10 },
+  previewSubImg: { position: 'absolute', width: 46, height: 46, borderRadius: 8 },
+  previewFoot: { fontFamily: FONT_MED, fontSize: 7.5, color: 'rgba(255,255,255,0.58)' },
+  sheetActions: { width: '100%', flexDirection: 'row', gap: 12 },
+  saveBtn: { flex: 1, height: 48, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
+  saveBtnText: { fontFamily: FONT_SEMI, fontSize: 15, color: '#FFFFFF' },
+  shareBtn: { flex: 1, height: 48, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  shareBtnText: { fontFamily: FONT_BOLD, fontSize: 15, color: '#111111' },
 });
