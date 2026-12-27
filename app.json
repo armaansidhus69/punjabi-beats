@@ -79,6 +79,7 @@
         }
       ],
       "./plugins/withStopAudioWithTask",
+      "./plugins/withAndroidMiniPlayerWidget",
       [
         "expo-build-properties",
         {

@@ -10,6 +10,7 @@ import { PillBox } from './Pill';
 import { usePlayer } from '../../store/player';
 import { useUi } from '../../store/ui';
 import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
+import { generateRadioMix } from '../../store/radioMix';
 import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
@@ -116,6 +117,23 @@ export function GlassPlayer() {
   const openLyrics = () => {
     setExpanded(false);
     router.push('/lyrics');
+  };
+
+  const handleStartRadio = async () => {
+    if (!current) return;
+    try {
+      const mix = await generateRadioMix(current, [], 18);
+      const radioQueue = mix.length ? [current, ...mix] : [current];
+      usePlayer.getState().setAutoplay(true);
+      usePlayer.getState().playSong(
+        current,
+        radioQueue,
+        `Radio · ${current.artist.split(',')[0].trim() || current.title}`,
+      );
+      useUi.getState().showToast('Endless Radio started');
+    } catch {
+      useUi.getState().showToast('Could not start radio');
+    }
   };
 
   if (isDesktop) {
@@ -227,6 +245,24 @@ export function GlassPlayer() {
                 </Pressable>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-start-radio">
+                  <Pressable
+                    accessibilityLabel="Start Radio"
+                    onPress={() => void handleStartRadio()}
+                    style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}
+                  >
+                    <Svg width={17} height={17} viewBox="0 0 24 24">
+                      <Path
+                        d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M12 13a1 1 0 100-2 1 1 0 000 2z"
+                        stroke="#FFFFFF"
+                        strokeWidth={1.9}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill="none"
+                      />
+                    </Svg>
+                  </Pressable>
+                </PillBox>
                 <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-heart">
                   <Pressable onPress={() => toggleLike(current)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
                     <AnimatedHeart liked={isLiked} size={18} trackKey={current.id} unlikedColor="#FFFFFF" />
@@ -505,6 +541,42 @@ export function GlassPlayer() {
       >
         Playing from {from}
       </Text>}
+      {!queueOpen && (
+        <Pressable
+          testID="player-start-radio"
+          hitSlop={10}
+          accessibilityLabel="Start Radio"
+          onPress={() => void handleStartRadio()}
+          style={({ pressed }) => [
+            {
+              position: 'absolute',
+              right: pad,
+              top: A(0.068, 32).top,
+              width: 32 * S,
+              height: 32 * S,
+              borderRadius: 16 * S,
+              backgroundColor: 'rgba(0,0,0,0.28)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.18)',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 2,
+            },
+            pressed && { opacity: 0.7 },
+          ]}
+        >
+          <Svg width={16 * S} height={16 * S} viewBox="0 0 24 24">
+            <Path
+              d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M12 13a1 1 0 100-2 1 1 0 000 2z"
+              stroke="#FFFFFF"
+              strokeWidth={1.9}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+            />
+          </Svg>
+        </Pressable>
+      )}
 
       {queueOpen ? (
         <QueueView

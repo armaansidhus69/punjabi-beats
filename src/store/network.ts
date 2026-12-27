@@ -1,5 +1,6 @@
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
+import { useUi } from './ui';
 
 interface NetworkState {
   isOffline: boolean;
@@ -8,12 +9,14 @@ interface NetworkState {
 
 export const useNetwork = create<NetworkState>((set, get) => ({
   isOffline:
-    Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+    useUi.getState().offlineOnly ||
+    (Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
       ? !navigator.onLine
-      : false,
+      : false),
   setOffline: (offline) => {
-    if (get().isOffline !== offline) {
-      set({ isOffline: offline });
+    const effective = useUi.getState().offlineOnly ? true : offline;
+    if (get().isOffline !== effective) {
+      set({ isOffline: effective });
     }
   },
 }));
@@ -23,6 +26,10 @@ let monitorStarted = false;
 let probeInFlight = false;
 
 export async function probeConnectivity(): Promise<boolean> {
+  if (useUi.getState().offlineOnly) {
+    useNetwork.getState().setOffline(true);
+    return false;
+  }
   if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false) {
     useNetwork.getState().setOffline(true);
     return false;

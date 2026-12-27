@@ -15,17 +15,29 @@ export interface BlendSong extends Song {
 export interface SharedBlend {
   code: string;
   name: string;
+  owner?: string;
   members: string[];
   songs: BlendSong[];
   updatedAt: number;
 }
 
+export interface PendingBlendClaim {
+  code: string;
+  blend?: SharedBlend;
+  loading?: boolean;
+  error?: string;
+}
+
 interface SharedBlendState {
   blends: SharedBlend[];
   myName: string;
+  pendingBlendClaim: PendingBlendClaim | null;
   setMyName: (name: string) => void;
   createSharedBlend: (name: string, member: string, songs: Song[]) => Promise<SharedBlend>;
   joinSharedBlend: (code: string, member: string) => Promise<SharedBlend>;
+  previewSharedBlend: (code: string) => Promise<SharedBlend | null>;
+  openBlendClaim: (code: string) => Promise<void>;
+  closeBlendClaim: () => void;
   refreshSharedBlend: (code: string) => Promise<SharedBlend | null>;
   addSongToSharedBlend: (code: string, song: Song, member?: string) => Promise<SharedBlend>;
   removeSongFromSharedBlend: (code: string, songId: string) => Promise<SharedBlend>;
@@ -58,6 +70,7 @@ export const useSharedBlend = create<SharedBlendState>()(
     (set, get) => ({
       blends: [],
       myName: 'Me',
+      pendingBlendClaim: null,
 
       setMyName: (myName) => set({ myName }),
 
@@ -84,6 +97,42 @@ export const useSharedBlend = create<SharedBlendState>()(
         set({ blends: upsertLocalBlend(get().blends, blend) });
         return blend;
       },
+
+      previewSharedBlend: async (code) => {
+        const cleanCode = code.trim().toUpperCase();
+        if (!cleanCode) return null;
+        try {
+          const res = await fetch(`${BLEND_BASE_URL}/get?code=${encodeURIComponent(cleanCode)}`);
+          if (!res.ok) return null;
+          const { blend } = (await res.json()) as { blend?: SharedBlend };
+          return blend ?? null;
+        } catch (err) {
+          logger.warn('blend', 'preview.failed', { context: { code: cleanCode }, error: err });
+          return null;
+        }
+      },
+
+      openBlendClaim: async (code) => {
+        const cleanCode = code.trim().toUpperCase();
+        if (!cleanCode) return;
+        set({ pendingBlendClaim: { code: cleanCode, loading: true } });
+        const blend = await get().previewSharedBlend(cleanCode);
+        const current = get().pendingBlendClaim;
+        if (!current || current.code !== cleanCode) return;
+        if (!blend) {
+          set({
+            pendingBlendClaim: {
+              code: cleanCode,
+              loading: false,
+              error: 'Blend not found or could not be loaded.',
+            },
+          });
+          return;
+        }
+        set({ pendingBlendClaim: { code: cleanCode, blend, loading: false } });
+      },
+
+      closeBlendClaim: () => set({ pendingBlendClaim: null }),
 
       refreshSharedBlend: async (code) => {
         const cleanCode = code.trim().toUpperCase();

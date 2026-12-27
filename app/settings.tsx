@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -10,6 +11,9 @@ import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
 import { useDownloads } from '../src/store/downloads';
 import { clearLibrarySyncTimer } from '../src/store/librarySync';
+import { probeConnectivity, useNetwork } from '../src/store/network';
+import { clearAppCache, inspectStorageStats, type StorageStats } from '../src/store/storageManager';
+import { formatBytes } from '../src/store/storageManagerLogic';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type MusicLanguage, type ThemeMode } from '../src/store/ui';
 import { exportDiagnostics } from '../src/utils/logger';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
@@ -38,6 +42,8 @@ export default function Settings() {
   const setHaptics = useUi((s) => s.setHaptics);
   const swipeToSkip = useUi((s) => s.swipeToSkip);
   const setSwipeToSkip = useUi((s) => s.setSwipeToSkip);
+  const offlineOnly = useUi((s) => s.offlineOnly);
+  const setOfflineOnly = useUi((s) => s.setOfflineOnly);
   const themeMode = useUi((s) => s.themeMode);
   const setThemeMode = useUi((s) => s.setThemeMode);
   const musicLanguage = useUi((s) => s.musicLanguage);
@@ -58,8 +64,26 @@ export default function Settings() {
   const [accountName, setAccountName] = useState<string | null>(null);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [storageStats, setStorageStats] = useState<StorageStats>({
+    cacheBytes: 0,
+    downloadsBytes: 0,
+    downloadedCount,
+    freeDiskBytes: null,
+    isLowDisk: false,
+  });
+  const [storageBusy, setStorageBusy] = useState(false);
+  const [storageConfirm, setStorageConfirm] = useState<'cache' | 'downloads' | null>(null);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
+
+  const refreshStorageStats = useCallback(async () => {
+    const next = await inspectStorageStats();
+    setStorageStats(next);
+  }, []);
+
+  useEffect(() => {
+    void refreshStorageStats();
+  }, [downloadedCount, refreshStorageStats]);
 
   useEffect(() => {
     let alive = true;
@@ -457,8 +481,98 @@ export default function Settings() {
         </View>
       </View>
 
-      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Storage</Text>
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Storage & Cache</Text>
+      {storageStats.isLowDisk && (
+        <View
+          testID="settings-low-disk-banner"
+          style={{
+            borderRadius: 14 * k,
+            backgroundColor: 'rgba(255,159,10,0.16)',
+            borderWidth: 1,
+            borderColor: 'rgba(255,159,10,0.45)',
+            paddingHorizontal: 14 * k,
+            paddingVertical: 11 * k,
+            marginBottom: 10 * k,
+          }}
+        >
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFD60A' }}>
+            {`Low disk space (${formatBytes(storageStats.freeDiskBytes ?? 0)} free)`}
+          </Text>
+          <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: 'rgba(255,255,255,0.82)', marginTop: 2 * k }}>
+            Clear cached data or remove offline downloads to free up storage.
+          </Text>
+        </View>
+      )}
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>App cache</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {`${formatBytes(storageStats.cacheBytes)} used by artwork, lyrics & stream cache`}
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-clear-cache"
+            disabled={storageBusy}
+            style={({ pressed }) => [
+              s.clearBtn,
+              { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k, opacity: storageBusy ? 0.5 : pressed ? 0.75 : 1 },
+            ]}
+            onPress={() => setStorageConfirm('cache')}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear cache</Text>
+          </Pressable>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Offline downloads</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {`${downloadedCount} ${downloadedCount === 1 ? 'track' : 'tracks'} · ${formatBytes(storageStats.downloadsBytes)}`}
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-clear-downloads"
+            disabled={downloadedCount === 0 || storageBusy}
+            style={({ pressed }) => [
+              s.clearBtn,
+              { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k, opacity: downloadedCount === 0 || storageBusy ? 0.4 : pressed ? 0.75 : 1 },
+            ]}
+            onPress={() => setStorageConfirm('downloads')}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Remove all</Text>
+          </Pressable>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Offline-only mode</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Play only downloaded tracks and pause network requests
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-offline-only-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: offlineOnly }}
+            onPress={() => {
+              const next = !offlineOnly;
+              setOfflineOnly(next);
+              if (next) {
+                useNetwork.getState().setOffline(true);
+                useUi.getState().showToast('Offline-only mode enabled');
+              } else {
+                useNetwork.getState().setOffline(false);
+                void probeConnectivity();
+                useUi.getState().showToast('Offline-only mode disabled');
+              }
+            }}
+            style={[s.switch, offlineOnly && s.switchOn]}
+          >
+            <View style={[s.switchThumb, offlineOnly && s.switchThumbOn]} />
+          </Pressable>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
           <View style={s.rowCopy}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Recently played</Text>
@@ -470,26 +584,6 @@ export default function Settings() {
             testID="settings-clear-history"
             style={({ pressed }) => [s.clearBtn, { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.75 }]}
             onPress={clearRecent}
-          >
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear</Text>
-          </Pressable>
-        </View>
-        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
-        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
-          <View style={s.rowCopy}>
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Offline downloads</Text>
-            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
-              {downloadedCount} {downloadedCount === 1 ? 'song' : 'songs'} saved for offline play
-            </Text>
-          </View>
-          <Pressable
-            testID="settings-clear-downloads"
-            disabled={downloadedCount === 0}
-            style={({ pressed }) => [
-              s.clearBtn,
-              { paddingHorizontal: 14 * k, height: 34 * k, borderRadius: 10 * k, opacity: downloadedCount === 0 ? 0.4 : pressed ? 0.75 : 1 },
-            ]}
-            onPress={() => void clearAllDownloads()}
           >
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear</Text>
           </Pressable>
@@ -593,6 +687,63 @@ export default function Settings() {
           {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.\nCatalogue: YouTube Music (InnerTubeX), JioSaavn & Audius · Synced lyrics: LRCLIB.`}
         </Text>
       </View>
+
+      <Modal
+        visible={storageConfirm !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!storageBusy) setStorageConfirm(null);
+        }}
+      >
+        <View style={s.modalBackdrop} testID="settings-storage-confirm-modal">
+          <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={s.modalCard}>
+            <Text style={s.modalTitle}>
+              {storageConfirm === 'cache' ? 'Clear app cache?' : 'Remove all downloads?'}
+            </Text>
+            <Text style={s.modalBody}>
+              {storageConfirm === 'cache'
+                ? `This will free ${formatBytes(storageStats.cacheBytes)} of cached artwork, lyrics, and temporary stream files. Your playlists and downloads stay intact.`
+                : `This will remove ${downloadedCount} downloaded ${downloadedCount === 1 ? 'track' : 'tracks'} (${formatBytes(storageStats.downloadsBytes)}) from this device.`}
+            </Text>
+            <View style={s.modalActions}>
+              <Pressable
+                disabled={storageBusy}
+                onPress={() => setStorageConfirm(null)}
+                style={({ pressed }) => [s.modalCancelBtn, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={s.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                testID="settings-storage-confirm-action"
+                disabled={storageBusy}
+                onPress={() => {
+                  const action = storageConfirm;
+                  setStorageBusy(true);
+                  const run = action === 'cache' ? clearAppCache() : clearAllDownloads();
+                  void run
+                    .then(() => {
+                      if (action === 'cache') {
+                        useUi.getState().showToast('Cache cleared');
+                      }
+                      return refreshStorageStats();
+                    })
+                    .finally(() => {
+                      setStorageBusy(false);
+                      setStorageConfirm(null);
+                    });
+                }}
+                style={({ pressed }) => [s.modalDangerBtn, (pressed || storageBusy) && { opacity: 0.8 }]}
+              >
+                <Text style={s.modalDangerText}>
+                  {storageBusy ? 'Working…' : storageConfirm === 'cache' ? 'Clear cache' : 'Remove all'}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -630,4 +781,13 @@ const s = StyleSheet.create({
   urlInput: { backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', color: '#FFFFFF', fontFamily: FONT_MED },
   clearBtn: { backgroundColor: 'rgba(255,69,58,0.16)', borderWidth: 1, borderColor: 'rgba(255,69,58,0.35)', alignItems: 'center', justifyContent: 'center' },
   kvRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', alignItems: 'center', justifyContent: 'center', padding: 24 },
+  modalCard: { width: '100%', maxWidth: 360, backgroundColor: '#18181C', borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', padding: 20 },
+  modalTitle: { fontFamily: FONT_BOLD, fontSize: 18, color: '#FFFFFF', marginBottom: 8 },
+  modalBody: { fontFamily: FONT, fontSize: 13.5, color: 'rgba(255,255,255,0.76)', lineHeight: 19, marginBottom: 18 },
+  modalActions: { flexDirection: 'row', gap: 10 },
+  modalCancelBtn: { flex: 1, height: 42, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', alignItems: 'center', justifyContent: 'center' },
+  modalCancelText: { fontFamily: FONT_SEMI, fontSize: 14, color: '#FFFFFF' },
+  modalDangerBtn: { flex: 1, height: 42, borderRadius: 12, backgroundColor: '#FF453A', alignItems: 'center', justifyContent: 'center' },
+  modalDangerText: { fontFamily: FONT_BOLD, fontSize: 14, color: '#FFFFFF' },
 });

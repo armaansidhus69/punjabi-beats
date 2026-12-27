@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   albumShareUrl,
   artistShareUrl,
+  blendShareUrl,
+  collaborationInviteShareUrl,
   jamShareUrl,
   parseDeepLink,
   songShareUrl,
@@ -16,6 +18,10 @@ test('share URL builders generate GitHub Pages app links', () => {
   assert.equal(
     jamShareUrl('abc123'),
     'https://armaansidhus69.github.io/punjabi-beats/app/jam?code=ABC123',
+  );
+  assert.equal(
+    blendShareUrl('xy7890'),
+    'https://armaansidhus69.github.io/punjabi-beats/app/blend/join?code=XY7890',
   );
   assert.equal(
     artistShareUrl('Diljit Dosanjh'),
@@ -49,4 +55,29 @@ test('parseDeepLink parses song, jam, artist, and album across custom scheme and
     { kind: 'album', name: 'Moosetape' },
   );
   assert.equal(parseDeepLink('punjabibeats://auth/callback#access_token=xyz'), null);
+  assert.deepEqual(
+    parseDeepLink('app://playlist/collaboration/story?playlistId=pl_1&token=TOK123&permission=edit&playlistName=Gedi'),
+    {
+      kind: 'collaboration_invite',
+      playlistId: 'pl_1',
+      inviteToken: 'TOK123',
+      requestedPermission: 'edit',
+      playlistName: 'Gedi',
+      inviterName: undefined,
+    },
+  );
+  const shareUrl = collaborationInviteShareUrl({
+    playlistId: 'pl_1',
+    inviteToken: 'TOK123',
+    permission: 'view',
+  });
+  assert.equal(parseDeepLink(shareUrl)?.kind, 'collaboration_invite');
+  assert.deepEqual(
+    parseDeepLink('punjabibeats://blend/join?code=ab12cd'),
+    { kind: 'blend_join', code: 'AB12CD' },
+  );
+  assert.deepEqual(
+    parseDeepLink(blendShareUrl('zx9012')),
+    { kind: 'blend_join', code: 'ZX9012' },
+  );
 });

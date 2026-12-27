@@ -24,6 +24,7 @@ interface UiState {
   lyricsLineSpacing: number;
   haptics: boolean;
   swipeToSkip: boolean;
+  offlineOnly: boolean;
   innerTubeEnabled: boolean;
   innerTubeUrl: string;
   toast: ToastMessage | null;
@@ -31,6 +32,7 @@ interface UiState {
   setLyricsLineSpacing: (n: number) => void;
   setHaptics: (v: boolean) => void;
   setSwipeToSkip: (v: boolean) => void;
+  setOfflineOnly: (v: boolean) => void;
   setThemeMode: (m: ThemeMode) => void;
   setMusicLanguage: (lang: MusicLanguage) => void;
   setInnerTubeEnabled: (v: boolean) => void;
@@ -52,6 +54,7 @@ export const useUi = create<UiState>()(
       lyricsLineSpacing: LYRICS_LINE_SPACING.default,
       haptics: true,
       swipeToSkip: true,
+      offlineOnly: false,
       innerTubeEnabled: true,
       innerTubeUrl: DEFAULT_INNERTUBEX_URL,
       toast: null,
@@ -59,6 +62,7 @@ export const useUi = create<UiState>()(
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
       setHaptics: (v) => set({ haptics: v }),
       setSwipeToSkip: (v) => set({ swipeToSkip: v }),
+      setOfflineOnly: (v) => set({ offlineOnly: v }),
       setThemeMode: (themeMode) => set({ themeMode }),
       setMusicLanguage: (musicLanguage) => set({ musicLanguage }),
       setInnerTubeEnabled: (v) => set({ innerTubeEnabled: v }),
@@ -78,6 +82,7 @@ export const useUi = create<UiState>()(
         lyricsLineSpacing: state.lyricsLineSpacing,
         haptics: state.haptics,
         swipeToSkip: state.swipeToSkip,
+        offlineOnly: state.offlineOnly,
         innerTubeEnabled: state.innerTubeEnabled,
         innerTubeUrl: state.innerTubeUrl,
       }),
@@ -91,6 +96,7 @@ export const useUi = create<UiState>()(
           lyricsLineSpacing: prev.lyricsLineSpacing ?? LYRICS_LINE_SPACING.default,
           haptics: prev.haptics ?? true,
           swipeToSkip: prev.swipeToSkip ?? true,
+          offlineOnly: prev.offlineOnly ?? false,
           innerTubeEnabled: fromVersion < 3 ? true : (prev.innerTubeEnabled ?? true),
           innerTubeUrl: prev.innerTubeUrl || DEFAULT_INNERTUBEX_URL,
         };

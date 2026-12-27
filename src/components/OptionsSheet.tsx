@@ -26,9 +26,11 @@ import { useUi } from '../store/ui';
 import { formatOffsetMs, useLyricsOffsets } from '../store/lyricsCache';
 import { useSleepCountdown } from './SleepTimerBadge';
 import { ShareCardModal } from './ShareCardModal';
+import { TrackCreditsSheet } from './TrackCreditsSheet';
+import { isFeatureEnabled, useFeatureFlags } from '../store/featureFlags';
 import { useJam } from '../store/jam';
 import { useSharedBlend } from '../store/sharedBlend';
-import { searchSongsWithFallback } from '../api/engineFallback';
+import { generateRadioMix } from '../store/radioMix';
 import { fmtTime } from '../theme/tokens';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { getEntranceConfig } from '../theme/motionConfig';
@@ -117,6 +119,9 @@ export function OptionsSheet({
   const [showOffset, setShowOffset] = useState(false);
   const [showPlaylists, setShowPlaylists] = useState(false);
   const [shareCardSong, setShareCardSong] = useState<Song | null>(null);
+  const [creditsSong, setCreditsSong] = useState<Song | null>(null);
+  const flags = useFeatureFlags((s) => s.flags);
+  const creditsEnabled = isFeatureEnabled(flags, 'track_credits_sheet_enabled');
   const jamPhase = useJam((s) => s.phase);
 
   const fade = useRef(new Animated.Value(0)).current;
@@ -185,11 +190,18 @@ export function OptionsSheet({
 
   if (!song) {
     return (
-      <ShareCardModal
-        song={shareCardSong}
-        visible={Boolean(shareCardSong)}
-        onClose={() => setShareCardSong(null)}
-      />
+      <>
+        <ShareCardModal
+          song={shareCardSong}
+          visible={Boolean(shareCardSong)}
+          onClose={() => setShareCardSong(null)}
+        />
+        <TrackCreditsSheet
+          song={creditsSong}
+          visible={Boolean(creditsSong)}
+          onClose={() => setCreditsSong(null)}
+        />
+      </>
     );
   }
 
@@ -217,10 +229,11 @@ export function OptionsSheet({
   const handleStartRadio = async () => {
     onClose();
     try {
-      const related = await searchSongsWithFallback(song.artist || song.title, 15);
-      const radioQueue = related.length ? related : [song];
-      playSong(song, radioQueue, 'Radio');
-      showToast('Radio started');
+      const mix = await generateRadioMix(song, [], 18);
+      const radioQueue = mix.length ? [song, ...mix] : [song];
+      usePlayer.getState().setAutoplay(true);
+      playSong(song, radioQueue, `Radio · ${song.artist.split(',')[0].trim() || song.title}`);
+      showToast('Endless Radio started');
     } catch {
       showToast('Could not start radio');
     }
@@ -373,6 +386,20 @@ export function OptionsSheet({
       sub: `${fmtTime(song.duration)} · ${inQueue ? 'In queue' : 'Not in queue'}`,
       action: handleToggleInfo,
     },
+    ...(creditsEnabled
+      ? [
+          {
+            id: 'credits',
+            icon: 'info' as const,
+            label: 'View Credits',
+            sub: 'Artists, album, year & source',
+            action: () => {
+              setCreditsSong(song);
+              onClose();
+            },
+          },
+        ]
+      : []),
   ];
 
   const groupTools: RowItem[] = [
@@ -721,6 +748,11 @@ export function OptionsSheet({
         song={shareCardSong}
         visible={Boolean(shareCardSong)}
         onClose={() => setShareCardSong(null)}
+      />
+      <TrackCreditsSheet
+        song={creditsSong}
+        visible={Boolean(creditsSong)}
+        onClose={() => setCreditsSong(null)}
       />
     </>
   );

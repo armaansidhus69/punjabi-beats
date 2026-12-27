@@ -18,6 +18,7 @@ import { useDownloads } from './downloads';
 import { useUi } from './ui';
 import { nonBlockingStorage } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
+import { generateRadioMix } from './radioMix';
 import { logger } from '../utils/logger';
 import { useNetwork } from './network';
 import { canPlayNextOffline, decideTrackFailureAction } from './offlinePlaybackLogic';
@@ -144,19 +145,8 @@ useNetwork.subscribe((st, prev) => {
     trackRetryCounts.clear();
   }
 });
-const FALLBACK_RADIO_QUERIES = ['Punjabi hits', 'latest Punjabi', 'Punjabi trending', 'bhangra hits', 'romantic Punjabi'];
-let fallbackQueryIdx = 0;
-
 async function fetchMoreAutoDjSongs(seed: Song, existingQueue: Song[]): Promise<Song[]> {
-  const primary = await searchSongsWithFallback(seed.artist || seed.title, 20).catch(() => []);
-  let fresh = primary.filter((r) => !existingQueue.some((q) => q.id === r.id));
-  if (fresh.length === 0) {
-    const q = FALLBACK_RADIO_QUERIES[fallbackQueryIdx % FALLBACK_RADIO_QUERIES.length];
-    fallbackQueryIdx++;
-    const broad = await searchSongsWithFallback(q, 20).catch(() => []);
-    fresh = broad.filter((r) => !existingQueue.some((qItem) => qItem.id === r.id));
-  }
-  return fresh.slice(0, 15);
+  return generateRadioMix(seed, existingQueue, 15);
 }
 
 function maybePrefetchAutoDj() {

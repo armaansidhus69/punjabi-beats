@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BackHandler, FlatList, Modal, Platform, Pressable, type PressableProps, ScrollView, Share, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
@@ -11,12 +12,17 @@ import { PLAYLIST_SORT_OPTIONS, sortPlaylistSongs, type PlaylistSortMode } from 
 import { blendPlaylists } from '../src/store/playlistBlend';
 import { groupRecentByDay } from '../src/store/recentGrouping';
 import { useSharedBlend } from '../src/store/sharedBlend';
+import { getInviteEmptyState, useCollaborationInvite } from '../src/store/collaborationInvite';
+import { isFeatureEnabled, useFeatureFlags } from '../src/store/featureFlags';
+import { pickCustomPlaylistCover } from '../src/store/playlistCoverPicker';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { SongListRow } from '../src/components/SongListRow';
 import { CsvImportModal } from '../src/components/CsvImportModal';
+import { InviteStoryModal } from '../src/components/InviteStoryModal';
 import { OptionsSheet } from '../src/components/OptionsSheet';
+import { WrappedStatsModal } from '../src/components/WrappedStatsModal';
 import { useCsvImport } from '../src/store/csvImport';
 import { useSpotifyImport } from '../src/store/spotifyImport';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
@@ -76,15 +82,22 @@ export default function Library() {
   const [blendBusy, setBlendBusy] = useState(false);
   const [blendSearchQ, setBlendSearchQ] = useState('');
   const [blendSearchRes, setBlendSearchRes] = useState<Song[]>([]);
+  const [inviteStoryOpen, setInviteStoryOpen] = useState(false);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
 
   const sharedBlends = useSharedBlend((s) => s.blends);
   const storedBlendName = useSharedBlend((s) => s.myName);
   const createSharedBlend = useSharedBlend((s) => s.createSharedBlend);
-  const joinSharedBlend = useSharedBlend((s) => s.joinSharedBlend);
+  const openBlendClaim = useSharedBlend((s) => s.openBlendClaim);
   const refreshSharedBlend = useSharedBlend((s) => s.refreshSharedBlend);
   const addSongToSharedBlend = useSharedBlend((s) => s.addSongToSharedBlend);
   const removeSongFromSharedBlend = useSharedBlend((s) => s.removeSongFromSharedBlend);
   const leaveSharedBlend = useSharedBlend((s) => s.leaveSharedBlend);
+  const flags = useFeatureFlags((s) => s.flags);
+  const collabInviteEnabled = isFeatureEnabled(flags, 'playlist_collaboration_invite_enabled');
+  const customCoverEnabled = isFeatureEnabled(flags, 'custom_playlist_cover_enabled');
+  const wrappedEnabled = isFeatureEnabled(flags, 'listening_stats_wrapped_enabled');
+  const collabRecords = useCollaborationInvite((s) => s.records);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
 
@@ -165,9 +178,31 @@ export default function Library() {
     }
     playSong(q[0], q, detailPlaylist?.name ?? 'Playlist');
   };
-  const menuAction = (action: 'playnext' | 'queue' | 'download' | 'pin' | 'rename' | 'delete') => {
+  const menuAction = (action: 'playnext' | 'queue' | 'download' | 'pin' | 'invite' | 'cover' | 'reset_cover' | 'rename' | 'delete') => {
     setMenuOpen(false);
     const toast = useUi.getState().showToast;
+    if (action === 'cover' && detailPlaylist) {
+      void pickCustomPlaylistCover(detailPlaylist.id)
+        .then((uri) => {
+          if (uri) {
+            useLibrary.getState().setPlaylistCover(detailPlaylist.id, uri);
+            toast('Playlist cover updated');
+          }
+        })
+        .catch(() => toast('Could not pick cover image'));
+      return;
+    }
+    if (action === 'reset_cover' && detailPlaylist) {
+      useLibrary.getState().setPlaylistCover(detailPlaylist.id, null);
+      toast('Playlist cover reset');
+      return;
+    }
+    if (action === 'invite') {
+      if (detailPlaylist && collabInviteEnabled) {
+        router.push({ pathname: '/collaboration-story', params: { playlistId: detailPlaylist.id } });
+      }
+      return;
+    }
     if (action === 'playnext') {
       if (!usePlayer.getState().current) playDetail(sortedDetailSongs[0], sortedDetailSongs);
       else for (let i = sortedDetailSongs.length - 1; i >= 0; i--) usePlayer.getState().insertNext(sortedDetailSongs[i]);
@@ -255,6 +290,15 @@ export default function Library() {
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Sync</Text>
               </Pressable>
               <Pressable
+                onPress={() => setInviteStoryOpen(true)}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(250,36,60,0.22)', borderWidth: 1, borderColor: 'rgba(250,36,60,0.45)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Invite</Text>
+              </Pressable>
+              <Pressable
                 onPress={shareBlendInvite}
                 style={({ pressed }) => [
                   { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,196,106,0.2)', borderWidth: 1, borderColor: 'rgba(255,196,106,0.4)', justifyContent: 'center' },
@@ -263,6 +307,11 @@ export default function Library() {
               >
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>{`Code: ${activeBlend.code}`}</Text>
               </Pressable>
+              <InviteStoryModal
+                visible={inviteStoryOpen}
+                blend={activeBlend}
+                onClose={() => setInviteStoryOpen(false)}
+              />
             </View>
           </View>
 
@@ -270,7 +319,7 @@ export default function Library() {
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>{activeBlend.name}</Text>
               <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFE08A', marginTop: 2 * k }}>
-                {`Shared with ${activeBlend.members.join(' & ')} · ${activeBlend.songs.length} songs`}
+                {`Shared with ${activeBlend.members.join(', ')} · ${activeBlend.songs.length} songs`}
               </Text>
             </View>
             {activeBlend.songs.length > 0 && (
@@ -561,6 +610,15 @@ export default function Library() {
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Sync</Text>
               </Pressable>
               <Pressable
+                onPress={() => setInviteStoryOpen(true)}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(250,36,60,0.22)', borderWidth: 1, borderColor: 'rgba(250,36,60,0.45)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Invite</Text>
+              </Pressable>
+              <Pressable
                 onPress={shareBlendInvite}
                 style={({ pressed }) => [
                   { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,196,106,0.2)', borderWidth: 1, borderColor: 'rgba(255,196,106,0.4)', justifyContent: 'center' },
@@ -569,6 +627,11 @@ export default function Library() {
               >
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>{`Code: ${activeBlend.code}`}</Text>
               </Pressable>
+              <InviteStoryModal
+                visible={inviteStoryOpen}
+                blend={activeBlend}
+                onClose={() => setInviteStoryOpen(false)}
+              />
             </View>
           </View>
 
@@ -576,7 +639,7 @@ export default function Library() {
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>{activeBlend.name}</Text>
               <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFE08A', marginTop: 2 * k }}>
-                {`Shared with ${activeBlend.members.join(' & ')} · ${activeBlend.songs.length} songs`}
+                {`Shared with ${activeBlend.members.join(', ')} · ${activeBlend.songs.length} songs`}
               </Text>
             </View>
             {activeBlend.songs.length > 0 && (
@@ -797,7 +860,7 @@ export default function Library() {
   const cols = width >= 900 ? 4 : width >= 620 ? 3 : 2;
   const tileGap = 12 * k;
   const tileWidth = Math.floor((Math.min(width, 960) - 40 * k - tileGap * (cols - 1)) / cols);
-  const detailArtwork = detailSongs.find((song) => song.artwork)?.artwork;
+  const detailArtwork = detailPlaylist?.customCoverUri || detailSongs.find((song) => song.artwork)?.artwork;
 
   const activeBlendCode = detailPlaylistId?.startsWith('blend:') ? detailPlaylistId.slice(6) : null;
   const activeBlend = activeBlendCode ? sharedBlends.find((b) => b.code === activeBlendCode) ?? null : null;
@@ -878,6 +941,15 @@ export default function Library() {
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Sync</Text>
               </Pressable>
               <Pressable
+                onPress={() => setInviteStoryOpen(true)}
+                style={({ pressed }) => [
+                  { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(250,36,60,0.22)', borderWidth: 1, borderColor: 'rgba(250,36,60,0.45)', justifyContent: 'center' },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Invite</Text>
+              </Pressable>
+              <Pressable
                 onPress={shareBlendInvite}
                 style={({ pressed }) => [
                   { paddingHorizontal: 14 * k, height: 38 * k, borderRadius: 999, backgroundColor: 'rgba(255,196,106,0.2)', borderWidth: 1, borderColor: 'rgba(255,196,106,0.4)', justifyContent: 'center' },
@@ -886,6 +958,11 @@ export default function Library() {
               >
                 <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>{`Code: ${activeBlend.code}`}</Text>
               </Pressable>
+              <InviteStoryModal
+                visible={inviteStoryOpen}
+                blend={activeBlend}
+                onClose={() => setInviteStoryOpen(false)}
+              />
             </View>
           </View>
 
@@ -893,7 +970,7 @@ export default function Library() {
             <View style={{ flex: 1 }}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>{activeBlend.name}</Text>
               <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFE08A', marginTop: 2 * k }}>
-                {`Shared with ${activeBlend.members.join(' & ')} · ${activeBlend.songs.length} songs`}
+                {`Shared with ${activeBlend.members.join(', ')} · ${activeBlend.songs.length} songs`}
               </Text>
             </View>
             {activeBlend.songs.length > 0 && (
@@ -1331,6 +1408,32 @@ export default function Library() {
               <Text style={{ fontFamily: FONT_MED, fontSize: 15.5 * k, color: 'rgba(255,255,255,0.85)', textAlign: 'center', marginTop: 6 * k }}>
                 {`${detailSongs.length.toLocaleString()} songs, On this device`}
               </Text>
+              {collabInviteEnabled && (() => {
+                const members = collabRecords[detailPlaylist.id]?.members ?? [];
+                const emptyState = getInviteEmptyState(members);
+                return (
+                  <Pressable
+                    testID="detail-collab-empty-state"
+                    onPress={() => router.push({ pathname: '/collaboration-story', params: { playlistId: detailPlaylist.id } })}
+                    style={({ pressed }) => [
+                      {
+                        marginTop: 10 * k,
+                        paddingHorizontal: 14 * k,
+                        paddingVertical: 7 * k,
+                        borderRadius: 999,
+                        backgroundColor: 'rgba(255,255,255,0.08)',
+                        borderWidth: 1,
+                        borderColor: 'rgba(255,255,255,0.14)',
+                      },
+                      pressed && { opacity: 0.78 },
+                    ]}
+                  >
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: emptyState.isEmpty ? '#8E8E93' : '#FFE08A' }}>
+                      {emptyState.isEmpty ? `${emptyState.title} · Invite collaborators` : emptyState.title}
+                    </Text>
+                  </Pressable>
+                );
+              })()}
               <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', textAlign: 'center', marginTop: 4 * k }}>
                 {`Playlist · ${detailSongs.length.toLocaleString()} Tracks · ${totalLabel}`}
               </Text>
@@ -1487,6 +1590,15 @@ export default function Library() {
                   ['queue', 'Add to queue', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 6h12M3 12h9M3 18h6" stroke={c} strokeWidth={2} strokeLinecap="round" /><Path d="M18 8v8M14 12h8" stroke={c} strokeWidth={2} strokeLinecap="round" /></Svg>],
                   ['download', 'Download all', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Circle cx={12} cy={12} r={9} stroke={c} strokeWidth={1.8} fill="none" /><Path d="M12 8v7M9 12.5l3 3 3-3" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
                   ['pin', detailPlaylist.pinned ? 'Unpin' : 'Pin', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M9 3h6l1 7 3 3H5l3-3z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill={detailPlaylist.pinned ? c : 'none'} /><Path d="M12 13v7" stroke={c} strokeWidth={1.8} strokeLinecap="round" /></Svg>],
+                  ...(collabInviteEnabled
+                    ? ([['invite', 'Invite collaborators', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Circle cx={9} cy={8} r={3.5} stroke={c} strokeWidth={1.8} fill="none" /><Path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6M19 8v6M16 11h6" stroke={c} strokeWidth={1.8} strokeLinecap="round" fill="none" /></Svg>]] as const)
+                    : []),
+                  ...(customCoverEnabled
+                    ? ([['cover', 'Choose cover image', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 5h16a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1z" stroke={c} strokeWidth={1.8} fill="none" /><Circle cx={8.5} cy={10} r={1.5} fill={c} /><Path d="M21 15l-5-5L6 19" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>]] as const)
+                    : []),
+                  ...(customCoverEnabled && detailPlaylist.customCoverUri
+                    ? ([['reset_cover', 'Reset cover', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 12a9 9 0 103-6.7L3 8" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /><Path d="M3 3v5h5" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>]] as const)
+                    : []),
                   ['rename', 'Rename', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 20h4L20 8l-4-4L4 16v4z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill="none" /></Svg>],
                   ['delete', 'Delete playlist', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
                 ] as const
@@ -1645,30 +1757,52 @@ export default function Library() {
           <>
             <View style={[s.titleRow, { marginBottom: 18 * k }]}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
-              <Pressable
-                testID="library-blend-button"
-                onPress={() => {
-                  const firstPl = playlists[0]?.id ?? '__likes__';
-                  const secondPl = playlists[1]?.id ?? (firstPl === '__likes__' ? '__recent__' : '__likes__');
-                  setBlendIdA(firstPl);
-                  setBlendIdB(secondPl);
-                  setBlendName('Punjabi Beats Blend');
-                  setBlendOpen(true);
-                }}
-                style={({ pressed }) => [
-                  {
-                    paddingHorizontal: 14 * k,
-                    paddingVertical: 8 * k,
-                    borderRadius: 999,
-                    backgroundColor: 'rgba(255,196,106,0.16)',
-                    borderWidth: 1,
-                    borderColor: 'rgba(255,196,106,0.38)',
-                  },
-                  pressed && { opacity: 0.75 },
-                ]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>✦ Blend</Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+                {wrappedEnabled && (
+                  <Pressable
+                    testID="library-wrapped-button"
+                    onPress={() => setWrappedOpen(true)}
+                    style={({ pressed }) => [
+                      {
+                        paddingHorizontal: 14 * k,
+                        paddingVertical: 8 * k,
+                        borderRadius: 999,
+                        backgroundColor: 'rgba(250,36,60,0.18)',
+                        borderWidth: 1,
+                        borderColor: 'rgba(250,36,60,0.42)',
+                      },
+                      pressed && { opacity: 0.75 },
+                    ]}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Wrapped</Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  testID="library-blend-button"
+                  onPress={() => {
+                    const firstPl = playlists[0]?.id ?? '__likes__';
+                    const secondPl = playlists[1]?.id ?? (firstPl === '__likes__' ? '__recent__' : '__likes__');
+                    setBlendIdA(firstPl);
+                    setBlendIdB(secondPl);
+                    setBlendName('Punjabi Beats Blend');
+                    setBlendOpen(true);
+                  }}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 14 * k,
+                      paddingVertical: 8 * k,
+                      borderRadius: 999,
+                      backgroundColor: 'rgba(255,196,106,0.16)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(255,196,106,0.38)',
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>✦ Blend</Text>
+                </Pressable>
+              </View>
+              <WrappedStatsModal visible={wrappedOpen} onClose={() => setWrappedOpen(false)} />
             </View>
 
             {csvRows.length > 0 && csvStatus !== 'idle' && (
@@ -1829,7 +1963,7 @@ export default function Library() {
                 })}
 
                 {orderedPlaylists.map((p) => {
-                  const cover = p.songs.find((song) => song.artwork)?.artwork;
+                  const cover = p.customCoverUri || p.songs.find((song) => song.artwork)?.artwork;
                   const confirming = confirmDeleteId === p.id;
                   return (
                     <View key={p.id} style={{ width: tileWidth }}>
@@ -2033,15 +2167,11 @@ export default function Library() {
                   <Pressable
                     disabled={blendBusy || blendJoinCode.trim().length < 4}
                     onPress={() => {
-                      setBlendBusy(true);
-                      void joinSharedBlend(blendJoinCode, blendMyName || storedBlendName)
-                        .then((bl) => {
-                          setBlendOpen(false);
-                          setDetailPlaylistId(`blend:${bl.code}`);
-                          useUi.getState().showToast(`Joined "${bl.name}"!`);
-                        })
-                        .catch((e) => useUi.getState().showToast(e instanceof Error ? e.message : 'Blend not found'))
-                        .finally(() => setBlendBusy(false));
+                      if (blendMyName.trim()) {
+                        useSharedBlend.getState().setMyName(blendMyName.trim());
+                      }
+                      setBlendOpen(false);
+                      void openBlendClaim(blendJoinCode);
                     }}
                     style={{ backgroundColor: '#FFFFFF', paddingHorizontal: 16 * k, height: 36 * k, borderRadius: 999, justifyContent: 'center', opacity: blendBusy ? 0.5 : 1 }}
                   >

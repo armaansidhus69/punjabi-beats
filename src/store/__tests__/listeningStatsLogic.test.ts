@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { computeListeningStats, formatListeningDuration } from '../listeningStatsLogic.ts';
+import type { PlaylistSong } from '../librarySyncLogic.ts';
+
+const DAY_MS = 86_400_000;
+
+function makeSong(id: string, title: string, artist: string, duration: number, addedAt?: number): PlaylistSong {
+  return {
+    id,
+    title,
+    artist,
+    album: 'Album',
+    duration,
+    artwork: '',
+    streamUrl: '',
+    addedAt,
+  };
+}
+
+test('formatListeningDuration formats minutes and hours cleanly', () => {
+  assert.equal(formatListeningDuration(0), '0m');
+  assert.equal(formatListeningDuration(900), '15m');
+  assert.equal(formatListeningDuration(3600), '1h');
+  assert.equal(formatListeningDuration(5400), '1h 30m');
+});
+
+test('computeListeningStats computes totals, top artists, top songs, and consecutive day streak', () => {
+  const now = new Date(2026, 11, 27, 15, 0, 0).getTime();
+  const recent: PlaylistSong[] = [
+    makeSong('s1', '295', 'Sidhu Moose Wala', 240, now),
+    makeSong('s2', 'Levels', 'Sidhu Moose Wala, Sunny Malton', 210, now - DAY_MS),
+    makeSong('s3', 'Softly', 'Karan Aujla', 180, now - 2 * DAY_MS),
+    // gap on day -3, so streak stops at 3
+    makeSong('s4', 'GOAT', 'Diljit Dosanjh', 200, now - 4 * DAY_MS),
+  ];
+  const likes = [makeSong('l1', 'So High', 'Sidhu Moose Wala', 220)];
+
+  const stats = computeListeningStats(recent, likes, now);
+  assert.equal(stats.totalTracks, 4);
+  assert.equal(stats.totalDurationSec, 830);
+  assert.equal(stats.streakDays, 3);
+  assert.equal(stats.activeDays, 4);
+  assert.equal(stats.topArtists[0]?.name, 'Sidhu Moose Wala');
+  assert.equal(stats.topArtists[0]?.count, 3);
+  assert.deepEqual(
+    stats.topSongs.map((s) => s.id),
+    ['s1', 's2', 's3'],
+  );
+});

@@ -27,6 +27,7 @@ interface LibraryState {
   removeFromPlaylist: (playlistId: string, songId: string) => void;
   renamePlaylist: (playlistId: string, name: string) => void;
   setPlaylistSortMode: (playlistId: string, sortMode: PlaylistSortMode) => void;
+  setPlaylistCover: (playlistId: string, coverUri: string | null) => void;
   deletePlaylist: (playlistId: string) => void;
   clearRecent: () => void;
 }
@@ -108,6 +109,18 @@ export const useLibrary = create<LibraryState>()(
       setPlaylistSortMode: (playlistId, sortMode) =>
         set({
           playlists: get().playlists.map((p) => (p.id === playlistId ? { ...p, sortMode } : p)),
+        }),
+
+      setPlaylistCover: (playlistId, coverUri) =>
+        set({
+          playlists: get().playlists.map((p) => {
+            if (p.id !== playlistId) return p;
+            if (!coverUri) {
+              const { customCoverUri: _, ...rest } = p;
+              return rest;
+            }
+            return { ...p, customCoverUri: coverUri };
+          }),
         }),
 
       deletePlaylist: (playlistId) =>

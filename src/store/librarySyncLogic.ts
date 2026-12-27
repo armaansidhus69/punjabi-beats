@@ -9,6 +9,7 @@ export interface LibraryPlaylist {
   songs: PlaylistSong[];
   sortMode?: PlaylistSortMode;
   pinned?: boolean;
+  customCoverUri?: string;
 }
 
 export interface LibrarySnapshot {

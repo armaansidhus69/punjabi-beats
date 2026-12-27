@@ -1,4 +1,4 @@
-// Supabase Edge Function: Shared Blend Playlist (2-friend live collaborative playlist)
+// Supabase Edge Function: Shared Blend Playlist (multi-friend live collaborative playlist)
 // Persists blends in Supabase Storage bucket "shared-blends" using auto-injected service role key.
 
 const CORS_HEADERS = {
@@ -8,6 +8,7 @@ const CORS_HEADERS = {
 };
 
 const BUCKET = "shared-blends";
+const MAX_MEMBERS = 10;
 let bucketEnsured = false;
 
 interface BlendSong {
@@ -25,6 +26,7 @@ interface BlendSong {
 interface SharedBlendDoc {
   code: string;
   name: string;
+  owner?: string;
   members: string[];
   songs: BlendSong[];
   updatedAt: number;
@@ -120,6 +122,7 @@ Deno.serve(async (req) => {
       if (!/^[A-Z0-9]{4,10}$/.test(code)) return jsonRes({ error: "Invalid code" }, 400);
       const doc = await loadBlend(code);
       if (!doc) return jsonRes({ error: "Blend not found" }, 404);
+      if (!doc.owner && doc.members.length > 0) doc.owner = doc.members[0];
       return jsonRes({ blend: doc });
     }
 
@@ -144,6 +147,7 @@ Deno.serve(async (req) => {
       const doc: SharedBlendDoc = {
         code,
         name,
+        owner: member,
         members: [member],
         songs,
         updatedAt: Date.now(),
@@ -157,7 +161,11 @@ Deno.serve(async (req) => {
       const member = String(body.member || "Friend 2").trim().slice(0, 32) || "Friend 2";
       const doc = await loadBlend(code);
       if (!doc) return jsonRes({ error: "Blend not found" }, 404);
+      if (!doc.owner && doc.members.length > 0) doc.owner = doc.members[0];
       if (!doc.members.includes(member)) {
+        if (doc.members.length >= MAX_MEMBERS) {
+          return jsonRes({ error: `Blend is full (max ${MAX_MEMBERS} collaborators)` }, 400);
+        }
         doc.members.push(member);
         doc.updatedAt = Date.now();
         await saveBlend(doc);
@@ -172,7 +180,9 @@ Deno.serve(async (req) => {
       if (!song?.id) return jsonRes({ error: "Invalid song" }, 400);
       const doc = await loadBlend(code);
       if (!doc) return jsonRes({ error: "Blend not found" }, 404);
-      if (!doc.members.includes(addedBy)) doc.members.push(addedBy);
+      if (!doc.members.includes(addedBy) && doc.members.length < MAX_MEMBERS) {
+        doc.members.push(addedBy);
+      }
       if (!doc.songs.some((s) => s.id === song.id)) {
         doc.songs.unshift({ ...song, addedBy, addedAt: Date.now() });
         doc.updatedAt = Date.now();

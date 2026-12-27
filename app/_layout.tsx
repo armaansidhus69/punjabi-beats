@@ -16,6 +16,11 @@ import { BootSplash } from '../src/components/BootSplash';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
 import { ToastHost } from '../src/components/ToastHost';
 import { WebYouTubeBridge } from '../src/components/WebYouTubeBridge';
+import { CollaborationClaimDialog } from '../src/components/CollaborationClaimDialog';
+import { ClaimInviteDialog } from '../src/components/ClaimInviteDialog';
+import { useCollaborationInvite } from '../src/store/collaborationInvite';
+import { useSharedBlend } from '../src/store/sharedBlend';
+import { isFeatureEnabled, useFeatureFlags } from '../src/store/featureFlags';
 import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
 import { startNetworkMonitor, useNetwork } from '../src/store/network';
@@ -77,6 +82,8 @@ function Chrome({ children }: { children: React.ReactNode }) {
       <SpotifyImportModal />
       <AppUpdateModal />
       <PlayerDeck />
+      <CollaborationClaimDialog />
+      <ClaimInviteDialog />
       {Platform.OS === 'web' && <WebYouTubeBridge />}
       <ToastHost />
     </View>
@@ -125,12 +132,28 @@ export default function Layout() {
           router.push({ pathname: '/jam', params: { code: target.code } });
           return;
         }
+        if (target.kind === 'blend_join') {
+          void useSharedBlend.getState().openBlendClaim(target.code);
+          return;
+        }
         if (target.kind === 'artist') {
           router.push({ pathname: '/artist', params: { name: target.name } });
           return;
         }
         if (target.kind === 'album') {
           router.push({ pathname: '/album', params: { name: target.name } });
+          return;
+        }
+        if (target.kind === 'collaboration_invite') {
+          if (isFeatureEnabled(useFeatureFlags.getState().flags, 'playlist_collaboration_invite_enabled')) {
+            useCollaborationInvite.getState().openClaimDialog({
+              inviteToken: target.inviteToken,
+              playlistId: target.playlistId,
+              requestedPermission: target.requestedPermission,
+              playlistName: target.playlistName,
+              inviterName: target.inviterName,
+            });
+          }
           return;
         }
 
@@ -327,6 +350,7 @@ export default function Layout() {
           <Stack.Screen name="library" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="lyrics" />
+          <Stack.Screen name="collaboration-story" options={{ orientation: 'portrait', animation: 'slide_from_bottom' }} />
         </Stack>
       </Chrome>
     </SafeAreaProvider>
