@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image } from 'expo-image';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -9,6 +9,9 @@ import { OptionsSheet } from '../src/components/OptionsSheet';
 import { NowPlayingBars } from '../src/components/NowPlayingBars';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
+import { useListeningHistory } from '../src/store/listeningHistory';
+import { buildDailyMixes, type DailyMixDefinition } from '../src/store/dailyMixLogic';
+import { hydrateDailyMixSongs } from '../src/store/dailyMix';
 import { useUi, type MusicLanguage } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
@@ -171,7 +174,28 @@ export default function Home() {
   const playing = usePlayer((s) => s.playing);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const recent = useLibrary((s) => s.recent);
+  const likes = useLibrary((s) => s.likes);
+  const historyEvents = useListeningHistory((s) => s.events);
   const musicLanguage = useUi((s) => s.musicLanguage);
+  const [loadingMixId, setLoadingMixId] = useState<string | null>(null);
+  const dailyMixes = useMemo(
+    () => buildDailyMixes(likes, historyEvents, recent, sections.flatMap((sec) => sec.songs)),
+    [likes, historyEvents, recent, sections],
+  );
+
+  const playDailyMix = (mix: DailyMixDefinition) => {
+    if (loadingMixId) return;
+    setLoadingMixId(mix.id);
+    void hydrateDailyMixSongs(mix)
+      .then((songs) => {
+        if (songs.length > 0) {
+          usePlayer.getState().playSong(songs[0], songs, mix.title);
+        } else {
+          useUi.getState().showToast('No tracks found for this mix right now');
+        }
+      })
+      .finally(() => setLoadingMixId(null));
+  };
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
@@ -251,6 +275,53 @@ export default function Home() {
 
       <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
         <MoodCard k={k} language={musicLanguage} />
+      </View>
+
+      <View style={{ marginBottom: 26 * k }}>
+        <Text style={{ fontFamily: FONT_SEMI, fontSize: 20 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginBottom: 12 * k }}>
+          Daily Mixes
+        </Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 * k, paddingHorizontal: 20 * k }}>
+          {dailyMixes.map((mix) => {
+            const art = mix.seedSongs.find((s) => s.artwork)?.artwork;
+            const busy = loadingMixId === mix.id;
+            return (
+              <Pressable
+                key={mix.id}
+                testID={`home-${mix.id}`}
+                onPress={() => playDailyMix(mix)}
+                style={({ pressed }) => [
+                  {
+                    width: 224 * k,
+                    borderRadius: 18 * k,
+                    backgroundColor: 'rgba(255,255,255,0.06)',
+                    borderWidth: 1,
+                    borderColor: 'rgba(255,255,255,0.12)',
+                    padding: 12 * k,
+                    opacity: busy ? 0.65 : pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, marginBottom: 8 * k }}>
+                  <View style={{ width: 48 * k, height: 48 * k, borderRadius: 10 * k, overflow: 'hidden', backgroundColor: mix.accent }}>
+                    {art ? <Image source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_BOLD, fontSize: 15 * k, color: '#FFFFFF' }}>
+                      {busy ? 'Loading…' : mix.title}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#FFE08A', marginTop: 2 * k }}>
+                      {mix.subtitle}
+                    </Text>
+                  </View>
+                </View>
+                <Text numberOfLines={3} style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: 'rgba(255,255,255,0.68)', lineHeight: 16 * k }}>
+                  {mix.explanation}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
       {recent.length > 0 && (
