@@ -26,6 +26,7 @@ import { useUi } from '../store/ui';
 import { formatOffsetMs, useLyricsOffsets } from '../store/lyricsCache';
 import { useSleepCountdown } from './SleepTimerBadge';
 import { ShareCardModal } from './ShareCardModal';
+import { StatsForNerdsModal } from './StatsForNerdsModal';
 import { TrackCreditsSheet } from './TrackCreditsSheet';
 import { isFeatureEnabled, useFeatureFlags } from '../store/featureFlags';
 import { useJam } from '../store/jam';
@@ -120,6 +121,7 @@ export function OptionsSheet({
   const [showPlaylists, setShowPlaylists] = useState(false);
   const [shareCardSong, setShareCardSong] = useState<Song | null>(null);
   const [creditsSong, setCreditsSong] = useState<Song | null>(null);
+  const [nerdsSong, setNerdsSong] = useState<Song | null>(null);
   const flags = useFeatureFlags((s) => s.flags);
   const creditsEnabled = isFeatureEnabled(flags, 'track_credits_sheet_enabled');
   const jamPhase = useJam((s) => s.phase);
@@ -382,9 +384,12 @@ export function OptionsSheet({
     {
       id: 'info',
       icon: 'info',
-      label: 'Song Info',
-      sub: `${fmtTime(song.duration)} · ${inQueue ? 'In queue' : 'Not in queue'}`,
-      action: handleToggleInfo,
+      label: 'Stats for nerds',
+      sub: 'Source, format, bitrate & duration',
+      action: () => {
+        setNerdsSong(song);
+        onClose();
+      },
     },
     ...(creditsEnabled
       ? [
@@ -753,6 +758,11 @@ export function OptionsSheet({
         song={creditsSong}
         visible={Boolean(creditsSong)}
         onClose={() => setCreditsSong(null)}
+      />
+      <StatsForNerdsModal
+        song={nerdsSong}
+        visible={Boolean(nerdsSong)}
+        onClose={() => setNerdsSong(null)}
       />
     </>
   );
