@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeListeningStats, formatListeningDuration } from '../listeningStatsLogic.ts';
+import {
+  computeListeningStats,
+  computeRangeListeningStats,
+  formatListeningDuration,
+} from '../listeningStatsLogic.ts';
+import type { PlayEvent } from '../listeningHistoryLogic.ts';
 import type { PlaylistSong } from '../librarySyncLogic.ts';
 
 const DAY_MS = 86_400_000;
@@ -47,4 +52,32 @@ test('computeListeningStats computes totals, top artists, top songs, and consecu
     stats.topSongs.map((s) => s.id),
     ['s1', 's2', 's3'],
   );
+});
+
+test('computeRangeListeningStats filters week, month, and all-time from play history and handles empty state', () => {
+  const now = new Date(2026, 11, 27, 15, 0, 0).getTime();
+  const events: PlayEvent[] = [
+    { id: '1', songId: 's1', title: '295', artist: 'Sidhu Moose Wala', songDurationSec: 240, playedSec: 180, playedAt: now - 2 * DAY_MS },
+    { id: '2', songId: 's1', title: '295', artist: 'Sidhu Moose Wala', songDurationSec: 240, playedSec: 200, playedAt: now - 15 * DAY_MS },
+    { id: '3', songId: 's2', title: 'Softly', artist: 'Karan Aujla', songDurationSec: 180, playedSec: 150, playedAt: now - 45 * DAY_MS },
+  ];
+
+  const week = computeRangeListeningStats(events, 'week', now);
+  assert.equal(week.totalPlays, 1);
+  assert.equal(week.totalListeningSec, 180);
+  assert.equal(week.topSongs[0]?.songId, 's1');
+
+  const month = computeRangeListeningStats(events, 'month', now);
+  assert.equal(month.totalPlays, 2);
+  assert.equal(month.totalListeningSec, 380);
+
+  const all = computeRangeListeningStats(events, 'all', now);
+  assert.equal(all.totalPlays, 3);
+  assert.equal(all.totalListeningSec, 530);
+  assert.equal(all.topArtists[0]?.name, 'Sidhu Moose Wala');
+
+  const empty = computeRangeListeningStats([], 'week', now);
+  assert.equal(empty.totalPlays, 0);
+  assert.equal(empty.topSongs.length, 0);
+  assert.equal(empty.topArtists.length, 0);
 });

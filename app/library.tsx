@@ -1758,6 +1758,23 @@ export default function Library() {
             <View style={[s.titleRow, { marginBottom: 18 * k }]}>
               <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF' }}>Library</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+                <Pressable
+                  testID="library-stats-button"
+                  onPress={() => router.push('/stats')}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 14 * k,
+                      paddingVertical: 8 * k,
+                      borderRadius: 999,
+                      backgroundColor: 'rgba(255,255,255,0.09)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(255,255,255,0.16)',
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Stats</Text>
+                </Pressable>
                 {wrappedEnabled && (
                   <Pressable
                     testID="library-wrapped-button"
