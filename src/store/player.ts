@@ -225,11 +225,25 @@ function triggerSleepFadeOut() {
     player.volume = nextVol;
     if (step >= steps) {
       clearSleepHandles();
-      player.pause();
       player.volume = restoreVol;
-      usePlayer.setState({ playing: false });
+      stopAndClearSession();
     }
   }, 200);
+}
+
+function stopAndClearSession() {
+  userPaused = true;
+  if (usePlayer.getState().ytEmbedVideoId && ytBridge) {
+    ytBridge.pause();
+  }
+  if (player) {
+    try { player.pause(); } catch {}
+    try {
+      (player as unknown as { clearLockScreenControls?: () => void }).clearLockScreenControls?.();
+    } catch {}
+    lockScreenActivated = false;
+  }
+  usePlayer.setState({ playing: false });
 }
 
 function updateLockScreen(song: Song) {
@@ -314,6 +328,17 @@ async function reconnectAudioService(): Promise<void> {
 
 function ensurePlaylist(): AudioPlaylist {
   if (!player) {
+    const g = globalThis as unknown as { __pbAudioPlaylist?: AudioPlaylist | null };
+    if (g.__pbAudioPlaylist) {
+      try {
+        (g.__pbAudioPlaylist as unknown as { clearLockScreenControls?: () => void }).clearLockScreenControls?.();
+      } catch {}
+      try { g.__pbAudioPlaylist.pause(); } catch {}
+      try { g.__pbAudioPlaylist.release(); } catch {}
+      g.__pbAudioPlaylist = null;
+      lockScreenActivated = false;
+    }
+
     void ensureAudioMode();
 
     if (Platform.OS === 'android') {
@@ -326,6 +351,7 @@ function ensurePlaylist(): AudioPlaylist {
       sources: [],
       loop: toPlaylistLoop(st0.repeat),
     });
+    g.__pbAudioPlaylist = player;
     player.volume = st0.volume;
 
     player.addListener('playlistStatusUpdate', (s) => {
@@ -430,14 +456,6 @@ function ensurePlaylist(): AudioPlaylist {
             setTimeout(() => {
               void reconnectAudioService();
             }, 0);
-          } else if (nextState === 'background') {
-            const st = usePlayer.getState();
-            if (!st.playing && player && lockScreenActivated) {
-              try {
-                (player as unknown as { clearLockScreenControls?: () => void }).clearLockScreenControls?.();
-              } catch {}
-              lockScreenActivated = false;
-            }
           }
         });
       } catch {
@@ -631,7 +649,7 @@ function advanceNext(bypassDebounce: boolean) {
     return;
   }
   if (!autoplay) {
-    usePlayer.setState({ playing: false });
+    stopAndClearSession();
     return;
   }
   if (fetchingMoreForNext) return;
@@ -775,10 +793,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   onEnded: () => {
     if (get().sleepTimerEndOfTrack) {
-      userPaused = true;
-      if (get().ytEmbedVideoId && ytBridge) ytBridge.pause();
-      player?.pause();
-      set({ sleepTimerEndOfTrack: false, playing: false });
+      set({ sleepTimerEndOfTrack: false });
+      stopAndClearSession();
       return;
     }
     const { queue, index, repeat, current } = get();
