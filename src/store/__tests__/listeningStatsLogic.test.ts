@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeListeningStats,
   computeRangeListeningStats,
+  computeYearlyReplay,
   formatListeningDuration,
 } from '../listeningStatsLogic.ts';
 import type { PlayEvent } from '../listeningHistoryLogic.ts';
@@ -80,4 +81,10 @@ test('computeRangeListeningStats filters week, month, and all-time from play his
   assert.equal(empty.totalPlays, 0);
   assert.equal(empty.topSongs.length, 0);
   assert.equal(empty.topArtists.length, 0);
+
+  const replay2026 = computeYearlyReplay(events, 2026);
+  assert.equal(replay2026.year, 2026);
+  assert.equal(replay2026.totalPlays, 3);
+  assert.equal(replay2026.topArtists[0]?.name, 'Sidhu Moose Wala');
+  assert.equal(replay2026.activeDays, 3);
 });

@@ -32,7 +32,7 @@ export default function ListeningStatsScreen() {
       contentContainerStyle={{ paddingHorizontal: 20 * k, paddingTop: 12 * k, paddingBottom: bottomPad }}
       showsVerticalScrollIndicator={false}
     >
-      <View style={[s.topRow, { marginBottom: 12 * k }]}>
+      <View style={[s.topRow, { marginBottom: 12 * k, justifyContent: 'space-between' }]}>
         <Pressable
           hitSlop={10}
           accessibilityLabel="Back"
@@ -47,6 +47,17 @@ export default function ListeningStatsScreen() {
             <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </Svg>
           <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF' }}>Back</Text>
+        </Pressable>
+        <Pressable
+          testID="stats-open-replay"
+          onPress={() => router.push('/replay')}
+          style={({ pressed }) => [
+            s.backBtn,
+            { height: 36 * k, paddingHorizontal: 14 * k, borderRadius: 999 },
+            pressed && { opacity: 0.75 },
+          ]}
+        >
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>Yearly Replay →</Text>
         </Pressable>
       </View>
 

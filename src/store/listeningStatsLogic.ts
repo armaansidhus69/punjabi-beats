@@ -28,6 +28,16 @@ export interface RangeListeningStats {
   topArtists: RangeArtistStat[];
 }
 
+export interface YearlyReplayStats {
+  year: number;
+  totalPlays: number;
+  totalListeningSec: number;
+  topSongs: TopSongStat[];
+  topArtists: RangeArtistStat[];
+  topMonthLabel: string;
+  activeDays: number;
+}
+
 export interface TopArtistStat {
   name: string;
   count: number;
@@ -176,5 +186,55 @@ export function computeRangeListeningStats(
     totalListeningSec,
     topSongs,
     topArtists,
+  };
+}
+
+const FULL_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const;
+
+export function getAvailableReplayYears(
+  events: PlayEvent[],
+  fallbackYear = new Date().getFullYear(),
+): number[] {
+  const years = new Set<number>([fallbackYear]);
+  for (const e of events) {
+    if (Number.isFinite(e.playedAt) && e.playedAt > 0) {
+      years.add(new Date(e.playedAt).getFullYear());
+    }
+  }
+  return [...years].sort((a, b) => b - a);
+}
+
+export function computeYearlyReplay(events: PlayEvent[], year: number): YearlyReplayStats {
+  const inYear = events.filter((e) => new Date(e.playedAt).getFullYear() === year);
+  const rangeStats = computeRangeListeningStats(inYear, 'all');
+
+  const monthSeconds = new Array<number>(12).fill(0);
+  const dayKeys = new Set<string>();
+  for (const e of inYear) {
+    const d = new Date(e.playedAt);
+    monthSeconds[d.getMonth()] += e.playedSec || 0;
+    dayKeys.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+  }
+
+  let bestMonth = -1;
+  let bestMonthSec = 0;
+  for (let m = 0; m < 12; m++) {
+    if (monthSeconds[m] > bestMonthSec) {
+      bestMonthSec = monthSeconds[m];
+      bestMonth = m;
+    }
+  }
+
+  return {
+    year,
+    totalPlays: rangeStats.totalPlays,
+    totalListeningSec: rangeStats.totalListeningSec,
+    topSongs: rangeStats.topSongs,
+    topArtists: rangeStats.topArtists,
+    topMonthLabel: bestMonth >= 0 ? FULL_MONTHS[bestMonth] : '—',
+    activeDays: dayKeys.size,
   };
 }
