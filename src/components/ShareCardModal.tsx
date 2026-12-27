@@ -2,11 +2,15 @@ import { useState } from 'react';
 import { Modal, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
+import * as FileSystem from 'expo-file-system/legacy';
 import Svg, { Path } from 'react-native-svg';
 import type { Song } from '../api/saavn';
 import { songShareUrl } from '../api/deepLinks';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useUi } from '../store/ui';
+import { buildShareCardSvg, type ShareCardPayload } from '../utils/shareCardExport';
+
+export type { ShareCardPayload };
 
 const CARD_THEMES = [
   { id: 'obsidian', bg: '#16161B', border: 'rgba(255,255,255,0.16)', swatch: '#1E1E24' },
@@ -16,43 +20,90 @@ const CARD_THEMES = [
 
 export function ShareCardModal({
   song,
+  payload,
   visible,
   onClose,
 }: {
-  song: Song | null;
+  song?: Song | null;
+  payload?: ShareCardPayload | null;
   visible: boolean;
   onClose: () => void;
 }) {
   const [themeIdx, setThemeIdx] = useState(0);
   const showToast = useUi((s) => s.showToast);
 
-  if (!song || !visible) return null;
+  const card: ShareCardPayload | null =
+    payload ??
+    (song
+      ? {
+          kind: 'song',
+          title: song.title,
+          subtitle: song.artist,
+          artwork: song.artwork,
+          url: songShareUrl(song),
+        }
+      : null);
+
+  if (!card || !visible) return null;
 
   const theme = CARD_THEMES[themeIdx] ?? CARD_THEMES[0];
-  const url = songShareUrl(song);
-  const shareText = `${song.title} — ${song.artist}\n${url}`;
+  const shareUrl = card.url || '';
+  const shareText = shareUrl
+    ? `${card.title} — ${card.subtitle}\n${shareUrl}`
+    : `${card.title}\n${card.subtitle}\n— Shared from Punjabi Beats`;
 
   const handleCopy = async () => {
+    const textToCopy = shareUrl || shareText;
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       try {
-        await navigator.clipboard.writeText(url);
-        showToast('Share link copied');
+        await navigator.clipboard.writeText(textToCopy);
+        showToast(shareUrl ? 'Share link copied' : 'Copied to clipboard');
         onClose();
         return;
       } catch {}
     }
     try {
-      await Share.share({ title: song.title, message: shareText });
+      await Share.share({ title: card.title, message: shareText });
       onClose();
     } catch {
-      showToast('Could not copy link');
+      showToast('Could not copy');
     }
+  };
+
+  const handleSaveCard = async () => {
+    const svg = buildShareCardSvg(card, theme.bg);
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      try {
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = `punjabi-beats-${card.kind}.svg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+        showToast('Share card saved');
+        onClose();
+        return;
+      } catch {}
+    }
+    if (FileSystem.cacheDirectory) {
+      try {
+        const fileUri = `${FileSystem.cacheDirectory}punjabi-beats-${card.kind}.svg`;
+        await FileSystem.writeAsStringAsync(fileUri, svg);
+        await Share.share({ title: card.title, message: shareText, url: fileUri });
+        onClose();
+        return;
+      } catch {}
+    }
+    await handleNativeShare();
   };
 
   const handleNativeShare = async () => {
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
-        await navigator.share({ title: song.title, text: `${song.title} — ${song.artist}`, url });
+        await navigator.share({ title: card.title, text: `${card.title} — ${card.subtitle}`, url: shareUrl || undefined });
         showToast('Shared');
         onClose();
         return;
@@ -61,7 +112,7 @@ export function ShareCardModal({
       }
     }
     try {
-      await Share.share({ title: song.title, message: shareText });
+      await Share.share({ title: card.title, message: shareText });
       onClose();
     } catch {
       showToast('Could not share');
@@ -80,15 +131,15 @@ export function ShareCardModal({
           {/* Preview Card */}
           <View style={[s.card, { backgroundColor: theme.bg, borderColor: theme.border }]}>
             <View style={s.artworkWrap}>
-              {song.artwork ? (
-                <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+              {card.artwork ? (
+                <Image source={{ uri: card.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
               ) : null}
             </View>
             <Text numberOfLines={2} style={s.title}>
-              {song.title}
+              {card.title}
             </Text>
             <Text numberOfLines={1} style={s.artist}>
-              {song.artist}
+              {card.subtitle}
             </Text>
             <View style={s.brandRow}>
               <View style={s.brandDot} />
@@ -124,7 +175,20 @@ export function ShareCardModal({
                   <Path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" fill="none" />
                 </Svg>
               </View>
-              <Text style={s.actionLabel}>Copy link</Text>
+              <Text style={s.actionLabel}>{shareUrl ? 'Copy link' : 'Copy'}</Text>
+            </Pressable>
+
+            <Pressable
+              testID="share-card-save"
+              onPress={() => void handleSaveCard()}
+              style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.actionCircle}>
+                <Svg width={20} height={20} viewBox="0 0 24 24">
+                  <Path d="M12 3v12M8 11l4 4 4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                </Svg>
+              </View>
+              <Text style={s.actionLabel}>Save card</Text>
             </Pressable>
 
             <Pressable

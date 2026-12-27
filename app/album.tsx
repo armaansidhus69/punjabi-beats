@@ -10,6 +10,7 @@ import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { SongListRow } from '../src/components/SongListRow';
 import { OptionsSheet } from '../src/components/OptionsSheet';
+import { ShareCardModal } from '../src/components/ShareCardModal';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 import { UI } from '../src/theme/glass';
@@ -25,6 +26,7 @@ export default function Album() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Song | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const playSong = usePlayer((s) => s.playSong);
   const k = useScale();
@@ -108,14 +110,7 @@ export default function Album() {
 
               <Pressable
                 testID="album-share-btn"
-                onPress={() => {
-                  const url = albumShareUrl(queryName);
-                  if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                    navigator.clipboard.writeText(url).then(() => useUi.getState().showToast('Album link copied')).catch(() => {});
-                  } else {
-                    Share.share({ title: queryName, message: `${queryName} on Punjabi Beats\n${url}` }).catch(() => {});
-                  }
-                }}
+                onPress={() => setShareOpen(true)}
                 style={({ pressed }) => [
                   s.backBtn,
                   { height: 36 * k, paddingHorizontal: 14 * k, borderRadius: 999 },
@@ -196,6 +191,17 @@ export default function Album() {
       />
 
       <OptionsSheet song={selected} onClose={() => setSelected(null)} />
+      <ShareCardModal
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        payload={{
+          kind: 'album',
+          title: rawName || 'Album',
+          subtitle: songs[0]?.artist || `${songs.length} songs`,
+          artwork: artwork ?? undefined,
+          url: albumShareUrl(queryName),
+        }}
+      />
     </View>
   );
 }

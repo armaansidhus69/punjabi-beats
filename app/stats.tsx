@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
+import { ShareCardModal } from '../src/components/ShareCardModal';
 import { useListeningHistory } from '../src/store/listeningHistory';
 import {
   computeRangeListeningStats,
@@ -21,6 +22,7 @@ const RANGES: { id: StatsRange; label: string }[] = [
 export default function ListeningStatsScreen() {
   const events = useListeningHistory((s) => s.events);
   const [range, setRange] = useState<StatsRange>('week');
+  const [shareOpen, setShareOpen] = useState(false);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
@@ -48,17 +50,30 @@ export default function ListeningStatsScreen() {
           </Svg>
           <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#FFFFFF' }}>Back</Text>
         </Pressable>
-        <Pressable
-          testID="stats-open-replay"
-          onPress={() => router.push('/replay')}
-          style={({ pressed }) => [
-            s.backBtn,
-            { height: 36 * k, paddingHorizontal: 14 * k, borderRadius: 999 },
-            pressed && { opacity: 0.75 },
-          ]}
-        >
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>Yearly Replay →</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8 * k }}>
+          <Pressable
+            testID="stats-share-button"
+            onPress={() => setShareOpen(true)}
+            style={({ pressed }) => [
+              s.backBtn,
+              { height: 36 * k, paddingHorizontal: 14 * k, borderRadius: 999 },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>Share</Text>
+          </Pressable>
+          <Pressable
+            testID="stats-open-replay"
+            onPress={() => router.push('/replay')}
+            style={({ pressed }) => [
+              s.backBtn,
+              { height: 36 * k, paddingHorizontal: 14 * k, borderRadius: 999 },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>Yearly Replay →</Text>
+          </Pressable>
+        </View>
       </View>
 
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF' }}>Listening Stats</Text>
@@ -166,6 +181,18 @@ export default function ListeningStatsScreen() {
           </View>
         </>
       )}
+      <ShareCardModal
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        payload={{
+          kind: 'stats',
+          title: `${formatListeningDuration(stats.totalListeningSec)} · ${stats.totalPlays} plays`,
+          subtitle: stats.topArtists[0]
+            ? `Top Artist: ${stats.topArtists[0].name}`
+            : 'My Punjabi Beats Stats',
+          artwork: stats.topSongs[0]?.artwork,
+        }}
+      />
     </ScrollView>
   );
 }

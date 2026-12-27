@@ -22,6 +22,7 @@ import { SongListRow } from '../src/components/SongListRow';
 import { CsvImportModal } from '../src/components/CsvImportModal';
 import { InviteStoryModal } from '../src/components/InviteStoryModal';
 import { OptionsSheet } from '../src/components/OptionsSheet';
+import { ShareCardModal } from '../src/components/ShareCardModal';
 import { WrappedStatsModal } from '../src/components/WrappedStatsModal';
 import { useCsvImport } from '../src/store/csvImport';
 import { useSpotifyImport } from '../src/store/spotifyImport';
@@ -84,6 +85,7 @@ export default function Library() {
   const [blendSearchRes, setBlendSearchRes] = useState<Song[]>([]);
   const [inviteStoryOpen, setInviteStoryOpen] = useState(false);
   const [wrappedOpen, setWrappedOpen] = useState(false);
+  const [playlistShareOpen, setPlaylistShareOpen] = useState(false);
 
   const sharedBlends = useSharedBlend((s) => s.blends);
   const storedBlendName = useSharedBlend((s) => s.myName);
@@ -178,9 +180,13 @@ export default function Library() {
     }
     playSong(q[0], q, detailPlaylist?.name ?? 'Playlist');
   };
-  const menuAction = (action: 'playnext' | 'queue' | 'download' | 'pin' | 'invite' | 'cover' | 'reset_cover' | 'rename' | 'delete') => {
+  const menuAction = (action: 'playnext' | 'queue' | 'download' | 'pin' | 'invite' | 'cover' | 'reset_cover' | 'share' | 'rename' | 'delete') => {
     setMenuOpen(false);
     const toast = useUi.getState().showToast;
+    if (action === 'share' && detailPlaylist) {
+      setPlaylistShareOpen(true);
+      return;
+    }
     if (action === 'cover' && detailPlaylist) {
       void pickCustomPlaylistCover(detailPlaylist.id)
         .then((uri) => {
@@ -415,6 +421,19 @@ export default function Library() {
           </Pressable>
         </ScrollView>
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+        {detailPlaylist && (
+          <ShareCardModal
+            visible={playlistShareOpen}
+            onClose={() => setPlaylistShareOpen(false)}
+            payload={{
+              kind: 'playlist',
+              title: detailPlaylist.name,
+              subtitle: `${detailSongs.length} songs`,
+              artwork: detailArtwork,
+              url: `https://armaansidhus69.github.io/punjabi-beats/app/playlist/${encodeURIComponent(detailPlaylist.id)}`,
+            }}
+          />
+        )}
       </View>
     );
   }
@@ -521,6 +540,19 @@ export default function Library() {
           )}
         </ScrollView>
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+        {detailPlaylist && (
+          <ShareCardModal
+            visible={playlistShareOpen}
+            onClose={() => setPlaylistShareOpen(false)}
+            payload={{
+              kind: 'playlist',
+              title: detailPlaylist.name,
+              subtitle: `${detailSongs.length} songs`,
+              artwork: detailArtwork,
+              url: `https://armaansidhus69.github.io/punjabi-beats/app/playlist/${encodeURIComponent(detailPlaylist.id)}`,
+            }}
+          />
+        )}
       </View>
     );
   }
@@ -735,6 +767,19 @@ export default function Library() {
           </Pressable>
         </ScrollView>
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+        {detailPlaylist && (
+          <ShareCardModal
+            visible={playlistShareOpen}
+            onClose={() => setPlaylistShareOpen(false)}
+            payload={{
+              kind: 'playlist',
+              title: detailPlaylist.name,
+              subtitle: `${detailSongs.length} songs`,
+              artwork: detailArtwork,
+              url: `https://armaansidhus69.github.io/punjabi-beats/app/playlist/${encodeURIComponent(detailPlaylist.id)}`,
+            }}
+          />
+        )}
       </View>
     );
   }
@@ -841,6 +886,19 @@ export default function Library() {
           )}
         </ScrollView>
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+        {detailPlaylist && (
+          <ShareCardModal
+            visible={playlistShareOpen}
+            onClose={() => setPlaylistShareOpen(false)}
+            payload={{
+              kind: 'playlist',
+              title: detailPlaylist.name,
+              subtitle: `${detailSongs.length} songs`,
+              artwork: detailArtwork,
+              url: `https://armaansidhus69.github.io/punjabi-beats/app/playlist/${encodeURIComponent(detailPlaylist.id)}`,
+            }}
+          />
+        )}
       </View>
     );
   }
@@ -1066,6 +1124,19 @@ export default function Library() {
           </Pressable>
         </ScrollView>
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+        {detailPlaylist && (
+          <ShareCardModal
+            visible={playlistShareOpen}
+            onClose={() => setPlaylistShareOpen(false)}
+            payload={{
+              kind: 'playlist',
+              title: detailPlaylist.name,
+              subtitle: `${detailSongs.length} songs`,
+              artwork: detailArtwork,
+              url: `https://armaansidhus69.github.io/punjabi-beats/app/playlist/${encodeURIComponent(detailPlaylist.id)}`,
+            }}
+          />
+        )}
       </View>
     );
   }
@@ -1172,6 +1243,19 @@ export default function Library() {
           )}
         </ScrollView>
         <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+        {detailPlaylist && (
+          <ShareCardModal
+            visible={playlistShareOpen}
+            onClose={() => setPlaylistShareOpen(false)}
+            payload={{
+              kind: 'playlist',
+              title: detailPlaylist.name,
+              subtitle: `${detailSongs.length} songs`,
+              artwork: detailArtwork,
+              url: `https://armaansidhus69.github.io/punjabi-beats/app/playlist/${encodeURIComponent(detailPlaylist.id)}`,
+            }}
+          />
+        )}
       </View>
     );
   }
@@ -1590,6 +1674,7 @@ export default function Library() {
                   ['queue', 'Add to queue', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M3 6h12M3 12h9M3 18h6" stroke={c} strokeWidth={2} strokeLinecap="round" /><Path d="M18 8v8M14 12h8" stroke={c} strokeWidth={2} strokeLinecap="round" /></Svg>],
                   ['download', 'Download all', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Circle cx={12} cy={12} r={9} stroke={c} strokeWidth={1.8} fill="none" /><Path d="M12 8v7M9 12.5l3 3 3-3" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
                   ['pin', detailPlaylist.pinned ? 'Unpin' : 'Pin', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M9 3h6l1 7 3 3H5l3-3z" stroke={c} strokeWidth={1.8} strokeLinejoin="round" fill={detailPlaylist.pinned ? c : 'none'} /><Path d="M12 13v7" stroke={c} strokeWidth={1.8} strokeLinecap="round" /></Svg>],
+                  ['share', 'Share playlist', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13" stroke={c} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>],
                   ...(collabInviteEnabled
                     ? ([['invite', 'Invite collaborators', (c: string) => <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24"><Circle cx={9} cy={8} r={3.5} stroke={c} strokeWidth={1.8} fill="none" /><Path d="M3 19c0-3.3 2.7-6 6-6s6 2.7 6 6M19 8v6M16 11h6" stroke={c} strokeWidth={1.8} strokeLinecap="round" fill="none" /></Svg>]] as const)
                     : []),
