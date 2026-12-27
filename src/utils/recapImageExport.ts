@@ -1,6 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform, Share } from 'react-native';
-import { formatListeningDuration, type YearlyReplayStats } from '../store/listeningStatsLogic';
+import { formatListeningDuration, type ReplayHubStats, type YearlyReplayStats } from '../store/listeningStatsLogic';
 
 function escXml(str: string): string {
   return str
@@ -84,4 +84,16 @@ export async function shareOrSaveReplayRecap(replay: YearlyReplayStats): Promise
 
   await Share.share({ title: `Punjabi Beats ${replay.year} Replay`, message: summary });
   return 'shared';
+}
+
+export async function shareOrSaveReplayHubRecap(stats: ReplayHubStats): Promise<'shared' | 'saved' | 'copied'> {
+  return shareOrSaveReplayRecap({
+    year: new Date().getFullYear(),
+    totalPlays: stats.totalPlays,
+    totalListeningSec: stats.totalListeningSec,
+    topSongs: stats.topSongs,
+    topArtists: stats.topArtists,
+    topMonthLabel: stats.periodLabel,
+    activeDays: stats.totalPlays,
+  });
 }

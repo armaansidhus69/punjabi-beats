@@ -1,0 +1,239 @@
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import type { ReplayHubStats } from '../store/listeningStatsLogic';
+import { useUi } from '../store/ui';
+import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
+import { shareOrSaveReplayHubRecap } from '../utils/recapImageExport';
+
+const SLIDE_GRADIENTS: readonly [string, string, string][] = [
+  ['#4A182B', '#7B1E47', '#3B0D22'],
+  ['#2F4F0F', '#4E7A14', '#1E3107'],
+  ['#1A3D2E', '#214A37', '#0F1B15'],
+  ['#244915', '#346619', '#122409'],
+];
+
+export function ReplayStoryModal({
+  visible,
+  stats,
+  onClose,
+}: {
+  visible: boolean;
+  stats: ReplayHubStats;
+  onClose: () => void;
+}) {
+  const [slide, setSlide] = useState(0);
+  const [sharing, setSharing] = useState(false);
+  const insets = useSafeAreaInsets();
+  const totalSlides = 4;
+
+  if (!visible) return null;
+
+  const grad = SLIDE_GRADIENTS[slide % SLIDE_GRADIENTS.length];
+  const covers = stats.topSongs.map((s) => s.artwork).filter((u): u is string => Boolean(u));
+  const topArtist = stats.topArtists[0];
+  const topSong = stats.topSongs[0];
+
+  const handleShare = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      const outcome = await shareOrSaveReplayHubRecap(stats);
+      if (outcome === 'saved') useUi.getState().showToast('Replay recap saved');
+      else if (outcome === 'copied') useUi.getState().showToast('Replay summary copied');
+    } catch {
+      useUi.getState().showToast('Could not share Replay');
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+      <LinearGradient colors={grad} style={s.root} testID="replay-story-modal">
+        <View style={[s.inner, { paddingTop: Math.max(insets.top, 14) + 8, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
+          {/* Segmented progress bar */}
+          <View style={s.progressRow}>
+            {[0, 1, 2, 3].map((i) => (
+              <Pressable key={i} onPress={() => setSlide(i)} style={s.progressTrack}>
+                <View style={[s.progressFill, { opacity: i <= slide ? 1 : 0.28 }]} />
+              </Pressable>
+            ))}
+          </View>
+
+          {/* Header */}
+          <View style={s.header}>
+            <Text style={s.headerMeta}>{`Replay · ${stats.periodLabel}`}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Text style={s.brand}>Punjabi Beats</Text>
+              <Pressable onPress={onClose} hitSlop={12} accessibilityLabel="Close Replay" style={s.closeBtn}>
+                <Svg width={20} height={20} viewBox="0 0 24 24">
+                  <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                </Svg>
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Tappable Slide Body */}
+          <Pressable
+            style={s.body}
+            onPress={() => setSlide((prev) => (prev + 1) % totalSlides)}
+          >
+            {slide === 0 && (
+              <>
+                <Text style={s.heroTitle}>
+                  Your <Text style={{ fontFamily: FONT_BOLD }}>Replay</Text> is ready.
+                </Text>
+                <View style={s.collageBox}>
+                  {covers[0] ? <Image source={{ uri: covers[0] }} style={s.collageMain} contentFit="cover" /> : <View style={[s.collageMain, s.collagePlaceholder]} />}
+                  {covers[1] ? <Image source={{ uri: covers[1] }} style={[s.collageFloat, { top: 10, left: 10, transform: [{ rotate: '-10deg' }] }]} contentFit="cover" /> : null}
+                  {covers[2] ? <Image source={{ uri: covers[2] }} style={[s.collageFloat, { top: 4, right: 16, transform: [{ rotate: '8deg' }] }]} contentFit="cover" /> : null}
+                  {topArtist?.artwork ? <Image source={{ uri: topArtist.artwork }} style={[s.collageCircle, { bottom: -10, alignSelf: 'center' }]} contentFit="cover" /> : null}
+                </View>
+                <Text style={s.footerNote}>
+                  Built privately from your listening history on this device.
+                </Text>
+              </>
+            )}
+
+            {slide === 1 && (
+              <>
+                <Text style={s.heroTitle}>
+                  You spent <Text style={{ fontFamily: FONT_BOLD }}>{`${stats.totalMinutes} minutes`}</Text> with music.
+                </Text>
+                <View style={s.collageBox}>
+                  {covers[0] ? <Image source={{ uri: covers[0] }} style={s.collageMain} contentFit="cover" /> : <View style={[s.collageMain, s.collagePlaceholder]} />}
+                  {covers[1] ? <Image source={{ uri: covers[1] }} style={[s.collageFloat, { top: 10, left: 10, transform: [{ rotate: '-10deg' }] }]} contentFit="cover" /> : null}
+                  {covers[2] ? <Image source={{ uri: covers[2] }} style={[s.collageFloat, { top: 4, right: 16, transform: [{ rotate: '8deg' }] }]} contentFit="cover" /> : null}
+                </View>
+                <Text style={s.footerNote}>
+                  {`Across ${stats.totalPlays} plays, mostly around ${stats.peakHourLabel}.`}
+                </Text>
+              </>
+            )}
+
+            {slide === 2 && (
+              <>
+                <Text style={s.heroTitle}>
+                  {`${stats.periodLabel}, `}
+                  <Text style={{ fontFamily: FONT_BOLD }}>One artist</Text> kept coming back.
+                </Text>
+                {topArtist ? (
+                  <View style={s.spotlightRow}>
+                    {topArtist.artwork ? (
+                      <Image source={{ uri: topArtist.artwork }} style={s.spotlightCircle} contentFit="cover" />
+                    ) : (
+                      <View style={[s.spotlightCircle, s.collagePlaceholder]} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={2} style={s.spotlightName}>{topArtist.name}</Text>
+                      <Text style={s.spotlightSub}>{`${Math.round(topArtist.totalSec / 60)} min · ${topArtist.plays} plays`}</Text>
+                    </View>
+                  </View>
+                ) : null}
+                <View style={s.rankList}>
+                  {stats.topArtists.slice(1, 5).map((a, i) => (
+                    <View key={a.name} style={s.rankRow}>
+                      <Text style={s.rankIndex}>{i + 2}</Text>
+                      <View style={s.rankCircle}>
+                        {a.artwork ? <Image source={{ uri: a.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                      </View>
+                      <Text numberOfLines={1} style={s.rankName}>{a.name}</Text>
+                      <Text style={s.rankMins}>{`${Math.round(a.totalSec / 60)} min`}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {slide === 3 && (
+              <>
+                <Text style={s.heroTitle}>
+                  In total, <Text style={{ fontFamily: FONT_BOLD }}>{`${stats.topSongs.length} songs`}</Text> filled your {stats.periodLabel.toLowerCase()}.
+                </Text>
+                {topSong ? (
+                  <View style={s.spotlightRow}>
+                    {topSong.artwork ? (
+                      <Image source={{ uri: topSong.artwork }} style={s.spotlightSquare} contentFit="cover" />
+                    ) : (
+                      <View style={[s.spotlightSquare, s.collagePlaceholder]} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={2} style={s.spotlightName}>{topSong.title}</Text>
+                      <Text numberOfLines={1} style={s.spotlightSub}>{`${topSong.artist}\n${Math.round(topSong.totalSec / 60)} min · ${topSong.plays} plays`}</Text>
+                    </View>
+                  </View>
+                ) : null}
+                <View style={s.rankList}>
+                  {stats.topSongs.slice(1, 5).map((song, i) => (
+                    <View key={song.songId} style={s.rankRow}>
+                      <Text style={s.rankIndex}>{i + 2}</Text>
+                      <View style={s.rankSquare}>
+                        {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                      </View>
+                      <Text numberOfLines={1} style={s.rankName}>{song.title}</Text>
+                      <Text style={s.rankMins}>{`${Math.round(song.totalSec / 60)} min`}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+          </Pressable>
+
+          {/* Bottom-right share FAB */}
+          <View style={s.bottomBar}>
+            <Text style={s.tapHint}>Tap anywhere for next</Text>
+            <Pressable
+              testID="replay-story-share"
+              disabled={sharing}
+              onPress={() => void handleShare()}
+              style={({ pressed }) => [s.shareFab, (pressed || sharing) && { opacity: 0.75 }]}
+            >
+              <Svg width={20} height={20} viewBox="0 0 24 24">
+                <Path d="M4 12v7a2 2 0 002 2h12a2 2 0 002-2v-7M16 6l-4-4-4 4M12 2v13" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </Svg>
+            </Pressable>
+          </View>
+        </View>
+      </LinearGradient>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1 },
+  inner: { flex: 1, paddingHorizontal: 22 },
+  progressRow: { flexDirection: 'row', gap: 6, marginBottom: 14 },
+  progressTrack: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' },
+  progressFill: { width: '100%', height: '100%', backgroundColor: '#FFFFFF' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 },
+  headerMeta: { fontFamily: FONT_SEMI, fontSize: 15, color: '#FFFFFF' },
+  brand: { fontFamily: FONT_BOLD, fontSize: 15, color: '#FFFFFF' },
+  closeBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, justifyContent: 'space-between', paddingBottom: 18 },
+  heroTitle: { fontFamily: FONT_MED, fontSize: 32, lineHeight: 38, color: 'rgba(255,255,255,0.88)' },
+  collageBox: { height: 280, alignItems: 'center', justifyContent: 'center', marginVertical: 16 },
+  collageMain: { width: 170, height: 170, borderRadius: 18 },
+  collageFloat: { position: 'absolute', width: 92, height: 92, borderRadius: 12 },
+  collageCircle: { position: 'absolute', width: 82, height: 82, borderRadius: 41, borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)' },
+  collagePlaceholder: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  footerNote: { fontFamily: FONT_MED, fontSize: 16, color: 'rgba(255,255,255,0.78)', lineHeight: 22 },
+  spotlightRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginVertical: 14 },
+  spotlightCircle: { width: 112, height: 112, borderRadius: 56, borderWidth: 2, borderColor: 'rgba(255,255,255,0.28)' },
+  spotlightSquare: { width: 112, height: 112, borderRadius: 14 },
+  spotlightName: { fontFamily: FONT_BOLD, fontSize: 25, color: '#FFFFFF' },
+  spotlightSub: { fontFamily: FONT_MED, fontSize: 15, color: 'rgba(255,255,255,0.75)', marginTop: 4, lineHeight: 21 },
+  rankList: { gap: 12, marginTop: 6 },
+  rankRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rankIndex: { fontFamily: FONT_SEMI, fontSize: 16, color: 'rgba(255,255,255,0.65)', width: 18 },
+  rankCircle: { width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.12)' },
+  rankSquare: { width: 40, height: 40, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.12)' },
+  rankName: { flex: 1, fontFamily: FONT_SEMI, fontSize: 16, color: '#FFFFFF' },
+  rankMins: { fontFamily: FONT_MED, fontSize: 14, color: 'rgba(255,255,255,0.68)' },
+  bottomBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  tapHint: { fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.55)' },
+  shareFab: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
+});

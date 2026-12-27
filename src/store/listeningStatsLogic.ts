@@ -4,6 +4,7 @@ import type { PlaylistSong } from './librarySyncLogic';
 import { groupRecentByDay } from './recentGrouping.ts';
 
 export type StatsRange = 'week' | 'month' | 'all';
+export type ReplayPeriod = 'weekly' | 'monthly' | 'yearly' | 'lifetime';
 
 export interface TopSongStat {
   songId: string;
@@ -18,6 +19,28 @@ export interface RangeArtistStat {
   name: string;
   plays: number;
   totalSec: number;
+  artwork?: string;
+}
+
+export interface TopAlbumStat {
+  album: string;
+  artist: string;
+  artwork?: string;
+  plays: number;
+  totalSec: number;
+}
+
+export interface ReplayHubStats {
+  period: ReplayPeriod;
+  periodLabel: string;
+  totalPlays: number;
+  totalMinutes: number;
+  totalListeningSec: number;
+  peakHourLabel: string;
+  memberSinceLabel: string;
+  topSongs: TopSongStat[];
+  topArtists: RangeArtistStat[];
+  topAlbums: TopAlbumStat[];
 }
 
 export interface RangeListeningStats {
@@ -167,8 +190,9 @@ export function computeRangeListeningStats(
       if (existingArtist) {
         existingArtist.plays += 1;
         existingArtist.totalSec += e.playedSec || 0;
+        if (!existingArtist.artwork && e.artwork) existingArtist.artwork = e.artwork;
       } else {
-        artistMap.set(name, { name, plays: 1, totalSec: e.playedSec || 0 });
+        artistMap.set(name, { name, plays: 1, totalSec: e.playedSec || 0, artwork: e.artwork });
       }
     }
   }
@@ -236,5 +260,100 @@ export function computeYearlyReplay(events: PlayEvent[], year: number): YearlyRe
     topArtists: rangeStats.topArtists,
     topMonthLabel: bestMonth >= 0 ? FULL_MONTHS[bestMonth] : '—',
     activeDays: dayKeys.size,
+  };
+}
+
+const PERIOD_LABELS: Record<ReplayPeriod, string> = {
+  weekly: 'This week',
+  monthly: 'This month',
+  yearly: 'This year',
+  lifetime: 'All time',
+};
+
+function formatHourLabel(hour24: number): string {
+  const h = hour24 % 12 || 12;
+  const suffix = hour24 < 12 ? 'AM' : 'PM';
+  return `${h} ${suffix}`;
+}
+
+export function computeReplayHubStats(
+  events: PlayEvent[],
+  period: ReplayPeriod,
+  nowMs = Date.now(),
+): ReplayHubStats {
+  const nowDate = new Date(nowMs);
+  const cutoffMs =
+    period === 'weekly'
+      ? nowMs - 7 * 86_400_000
+      : period === 'monthly'
+        ? nowMs - 30 * 86_400_000
+        : period === 'yearly'
+          ? new Date(nowDate.getFullYear(), 0, 1).getTime()
+          : 0;
+
+  const filtered = cutoffMs > 0 ? events.filter((e) => e.playedAt >= cutoffMs) : events;
+  const rangeStats = computeRangeListeningStats(filtered, 'all', nowMs);
+
+  const albumMap = new Map<string, TopAlbumStat>();
+  const hourCounts = new Array<number>(24).fill(0);
+  let earliestMs = Infinity;
+
+  for (const e of events) {
+    if (Number.isFinite(e.playedAt) && e.playedAt > 0 && e.playedAt < earliestMs) {
+      earliestMs = e.playedAt;
+    }
+  }
+
+  for (const e of filtered) {
+    if (Number.isFinite(e.playedAt) && e.playedAt > 0) {
+      hourCounts[new Date(e.playedAt).getHours()] += 1;
+    }
+    const albumName = (e.album || '').trim();
+    if (albumName) {
+      const key = albumName.toLowerCase();
+      const cur = albumMap.get(key);
+      if (cur) {
+        cur.plays += 1;
+        cur.totalSec += e.playedSec || 0;
+        if (!cur.artwork && e.artwork) cur.artwork = e.artwork;
+      } else {
+        albumMap.set(key, {
+          album: albumName,
+          artist: e.artist,
+          artwork: e.artwork,
+          plays: 1,
+          totalSec: e.playedSec || 0,
+        });
+      }
+    }
+  }
+
+  let peakHour = -1;
+  let peakCount = 0;
+  for (let h = 0; h < 24; h++) {
+    if (hourCounts[h] > peakCount) {
+      peakCount = hourCounts[h];
+      peakHour = h;
+    }
+  }
+
+  const sinceDate = Number.isFinite(earliestMs) ? new Date(earliestMs) : nowDate;
+  const memberSinceLabel = `${sinceDate.getMonth() + 1}/${String(sinceDate.getFullYear()).slice(-2)}`;
+
+  const topAlbums = [...albumMap.values()]
+    .sort((a, b) => b.plays - a.plays || b.totalSec - a.totalSec)
+    .slice(0, 5);
+
+  return {
+    period,
+    periodLabel: PERIOD_LABELS[period],
+    totalPlays: rangeStats.totalPlays,
+    totalMinutes: Math.round(rangeStats.totalListeningSec / 60),
+    totalListeningSec: rangeStats.totalListeningSec,
+    peakHourLabel: peakHour >= 0 ? formatHourLabel(peakHour) : '—',
+    memberSinceLabel,
+    topSongs: rangeStats.topSongs,
+    topArtists: rangeStats.topArtists,
+    topAlbums,
   };
 }

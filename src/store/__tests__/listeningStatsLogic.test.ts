@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   computeListeningStats,
   computeRangeListeningStats,
+  computeReplayHubStats,
   computeYearlyReplay,
   formatListeningDuration,
 } from '../listeningStatsLogic.ts';
@@ -87,4 +88,11 @@ test('computeRangeListeningStats filters week, month, and all-time from play his
   assert.equal(replay2026.totalPlays, 3);
   assert.equal(replay2026.topArtists[0]?.name, 'Sidhu Moose Wala');
   assert.equal(replay2026.activeDays, 3);
+
+  const hubLifetime = computeReplayHubStats(events, 'lifetime', now);
+  assert.equal(hubLifetime.periodLabel, 'All time');
+  assert.equal(hubLifetime.totalPlays, 3);
+  assert.equal(hubLifetime.totalMinutes, 9);
+  assert.equal(hubLifetime.peakHourLabel, '3 PM');
+  assert.equal(hubLifetime.topArtists[0]?.name, 'Sidhu Moose Wala');
 });
