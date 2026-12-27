@@ -96,7 +96,7 @@ export default function Layout() {
   const [user, setUser] = useState<User | null>(null);
   const themeMode = useUi((s) => s.themeMode);
   const systemScheme = useColorScheme();
-  const isLight = themeMode === 'light' || (themeMode === 'default' && systemScheme === 'light');
+  const isLight = themeMode === 'light' || (themeMode === 'system' && systemScheme === 'light');
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
 
   useEffect(() => {

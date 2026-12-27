@@ -7,13 +7,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_INNERTUBEX_URL } from '../api/innertubex';
+import { normalizeThemeMode, type ThemeMode } from './uiLogic';
 
 export interface ToastMessage {
   id: number;
   message: string;
 }
 
-export type ThemeMode = 'default' | 'light' | 'dark';
+export type { ThemeMode };
 export type MusicLanguage = 'global' | 'punjabi' | 'hindi' | 'english';
 
 interface UiState {
@@ -24,6 +25,8 @@ interface UiState {
   lyricsLineSpacing: number;
   haptics: boolean;
   swipeToSkip: boolean;
+  reduceMotion: boolean;
+  reduceBlur: boolean;
   offlineOnly: boolean;
   innerTubeEnabled: boolean;
   innerTubeUrl: string;
@@ -32,6 +35,8 @@ interface UiState {
   setLyricsLineSpacing: (n: number) => void;
   setHaptics: (v: boolean) => void;
   setSwipeToSkip: (v: boolean) => void;
+  setReduceMotion: (v: boolean) => void;
+  setReduceBlur: (v: boolean) => void;
   setOfflineOnly: (v: boolean) => void;
   setThemeMode: (m: ThemeMode) => void;
   setMusicLanguage: (lang: MusicLanguage) => void;
@@ -48,12 +53,14 @@ export const useUi = create<UiState>()(
   persist(
     (set) => ({
       mode: 'glass' as const,
-      themeMode: 'default' as ThemeMode,
+      themeMode: 'system' as ThemeMode,
       musicLanguage: 'global' as MusicLanguage,
       lyricsTextSize: LYRICS_TEXT_SIZE.default,
       lyricsLineSpacing: LYRICS_LINE_SPACING.default,
       haptics: true,
       swipeToSkip: true,
+      reduceMotion: false,
+      reduceBlur: false,
       offlineOnly: false,
       innerTubeEnabled: true,
       innerTubeUrl: DEFAULT_INNERTUBEX_URL,
@@ -62,6 +69,8 @@ export const useUi = create<UiState>()(
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
       setHaptics: (v) => set({ haptics: v }),
       setSwipeToSkip: (v) => set({ swipeToSkip: v }),
+      setReduceMotion: (v) => set({ reduceMotion: v }),
+      setReduceBlur: (v) => set({ reduceBlur: v }),
       setOfflineOnly: (v) => set({ offlineOnly: v }),
       setThemeMode: (themeMode) => set({ themeMode }),
       setMusicLanguage: (musicLanguage) => set({ musicLanguage }),
@@ -82,6 +91,8 @@ export const useUi = create<UiState>()(
         lyricsLineSpacing: state.lyricsLineSpacing,
         haptics: state.haptics,
         swipeToSkip: state.swipeToSkip,
+        reduceMotion: state.reduceMotion,
+        reduceBlur: state.reduceBlur,
         offlineOnly: state.offlineOnly,
         innerTubeEnabled: state.innerTubeEnabled,
         innerTubeUrl: state.innerTubeUrl,
@@ -90,12 +101,14 @@ export const useUi = create<UiState>()(
         const prev = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<UiState>;
         return {
           mode: 'glass' as const,
-          themeMode: prev.themeMode ?? 'default',
+          themeMode: normalizeThemeMode(prev.themeMode),
           musicLanguage: prev.musicLanguage ?? 'global',
           lyricsTextSize: prev.lyricsTextSize ?? LYRICS_TEXT_SIZE.default,
           lyricsLineSpacing: prev.lyricsLineSpacing ?? LYRICS_LINE_SPACING.default,
           haptics: prev.haptics ?? true,
           swipeToSkip: prev.swipeToSkip ?? true,
+          reduceMotion: prev.reduceMotion ?? false,
+          reduceBlur: prev.reduceBlur ?? false,
           offlineOnly: prev.offlineOnly ?? false,
           innerTubeEnabled: fromVersion < 3 ? true : (prev.innerTubeEnabled ?? true),
           innerTubeUrl: prev.innerTubeUrl || DEFAULT_INNERTUBEX_URL,

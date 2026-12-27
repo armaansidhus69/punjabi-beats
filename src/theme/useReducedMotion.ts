@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { useUi } from '../store/ui';
+import { resolveEffectiveReducedMotion } from '../store/uiLogic';
 
-/** Tracks OS / browser reduced-motion preference (`prefers-reduced-motion`). */
+/** Tracks OS / browser reduced-motion preference combined with the in-app Reduce animation toggle. */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  const [osReduced, setOsReduced] = useState(false);
+  const userReduced = useUi((s) => s.reduceMotion);
 
   useEffect(() => {
     let alive = true;
     AccessibilityInfo.isReduceMotionEnabled()
       .then((v) => {
-        if (alive) setReduced(Boolean(v));
+        if (alive) setOsReduced(Boolean(v));
       })
       .catch(() => {});
 
     const sub = AccessibilityInfo.addEventListener?.('reduceMotionChanged', (v) => {
-      setReduced(Boolean(v));
+      setOsReduced(Boolean(v));
     });
 
     return () => {
@@ -23,5 +26,5 @@ export function useReducedMotion(): boolean {
     };
   }, []);
 
-  return reduced;
+  return resolveEffectiveReducedMotion(osReduced, userReduced);
 }

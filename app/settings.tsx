@@ -8,6 +8,7 @@ import { checkInnerTubeHealth } from '../src/api/innertubex';
 import { supabase } from '../src/api/supabase';
 import { useAppUpdate } from '../src/store/appUpdate';
 import { usePlayer } from '../src/store/player';
+import { QUALITY_LABELS, QUALITY_ORDER, CROSSFARE_PRESETS, type AudioQuality } from '../src/store/audioQualityLogic';
 import { useLibrary } from '../src/store/library';
 import { useDownloads } from '../src/store/downloads';
 import { clearLibrarySyncTimer } from '../src/store/librarySync';
@@ -34,6 +35,12 @@ export default function Settings() {
   const current = usePlayer((s) => s.current);
   const autoplay = usePlayer((s) => s.autoplay);
   const setAutoplay = usePlayer((s) => s.setAutoplay);
+  const crossfadeSeconds = usePlayer((s) => s.crossfadeSeconds);
+  const setCrossfadeSeconds = usePlayer((s) => s.setCrossfadeSeconds);
+  const audioQuality = usePlayer((s) => s.audioQuality);
+  const setAudioQuality = usePlayer((s) => s.setAudioQuality);
+  const normalizeVolume = usePlayer((s) => s.normalizeVolume);
+  const setNormalizeVolume = usePlayer((s) => s.setNormalizeVolume);
   const clearRecent = useLibrary((s) => s.clearRecent);
   const recentCount = useLibrary((s) => s.recent.length);
   const downloadedCount = useDownloads((s) => Object.keys(s.songs).length);
@@ -46,6 +53,10 @@ export default function Settings() {
   const setOfflineOnly = useUi((s) => s.setOfflineOnly);
   const themeMode = useUi((s) => s.themeMode);
   const setThemeMode = useUi((s) => s.setThemeMode);
+  const reduceMotion = useUi((s) => s.reduceMotion);
+  const setReduceMotion = useUi((s) => s.setReduceMotion);
+  const reduceBlur = useUi((s) => s.reduceBlur);
+  const setReduceBlur = useUi((s) => s.setReduceBlur);
   const musicLanguage = useUi((s) => s.musicLanguage);
   const setMusicLanguage = useUi((s) => s.setMusicLanguage);
   const lyricsTextSize = useUi((s) => s.lyricsTextSize);
@@ -179,39 +190,77 @@ export default function Settings() {
       </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Appearance</Text>
-      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k, paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
-        <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginBottom: 10 * k }}>Theme</Text>
-        <View style={{ flexDirection: 'row', gap: 8 * k }}>
-          {(['default', 'light', 'dark'] as ThemeMode[]).map((mode) => {
-            const active = themeMode === mode;
-            return (
-              <Pressable
-                key={mode}
-                testID={`settings-theme-${mode}`}
-                onPress={() => setThemeMode(mode)}
-                style={[
-                  {
-                    flex: 1,
-                    paddingVertical: 9 * k,
-                    borderRadius: 999,
-                    alignItems: 'center',
-                    backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
-                  },
-                ]}
-              >
-                <Text
-                  style={{
-                    fontFamily: FONT_SEMI,
-                    fontSize: 13 * k,
-                    color: active ? '#111111' : '#FFFFFF',
-                    textTransform: 'capitalize',
-                  }}
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+        <View style={{ paddingHorizontal: 16 * k, paddingVertical: 14 * k }}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginBottom: 10 * k }}>Theme</Text>
+          <View style={{ flexDirection: 'row', gap: 8 * k }}>
+            {(['system', 'light', 'dark'] as ThemeMode[]).map((mode) => {
+              const active = themeMode === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  testID={`settings-theme-${mode}`}
+                  onPress={() => setThemeMode(mode)}
+                  style={[
+                    {
+                      flex: 1,
+                      paddingVertical: 9 * k,
+                      borderRadius: 999,
+                      alignItems: 'center',
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                    },
+                  ]}
                 >
-                  {mode}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    style={{
+                      fontFamily: FONT_SEMI,
+                      fontSize: 13 * k,
+                      color: active ? '#111111' : '#FFFFFF',
+                      textTransform: 'capitalize',
+                    }}
+                  >
+                    {mode}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Reduce animation</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Minimize motion and transition effects across the app
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-reduce-motion-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: reduceMotion }}
+            onPress={() => setReduceMotion(!reduceMotion)}
+            style={[s.switch, reduceMotion && s.switchOn]}
+          >
+            <View style={[s.switchThumb, reduceMotion && s.switchThumbOn]} />
+          </Pressable>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Reduce blur</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Replace heavy glass blur with solid translucent surfaces
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-reduce-blur-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: reduceBlur }}
+            onPress={() => setReduceBlur(!reduceBlur)}
+            style={[s.switch, reduceBlur && s.switchOn]}
+          >
+            <View style={[s.switchThumb, reduceBlur && s.switchThumbOn]} />
+          </Pressable>
         </View>
       </View>
 
@@ -369,6 +418,103 @@ export default function Settings() {
             style={[s.switch, swipeToSkip && s.switchOn]}
           >
             <View style={[s.switchThumb, swipeToSkip && s.switchThumbOn]} />
+          </Pressable>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Crossfade</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Fade between tracks instead of a hard cut {crossfadeSeconds > 0 ? `(${crossfadeSeconds}s)` : '(off)'}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 * k, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {CROSSFARE_PRESETS.map((sec) => {
+              const active = crossfadeSeconds === sec;
+              return (
+                <Pressable
+                  key={sec}
+                  testID={`settings-crossfade-${sec}`}
+                  onPress={() => setCrossfadeSeconds(sec)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 10 * k,
+                      paddingVertical: 6 * k,
+                      borderRadius: 8 * k,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                    },
+                    pressed && { opacity: 0.78 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? '#111111' : '#FFFFFF' }}>{sec}s</Text>
+                </Pressable>
+              );
+            })}
+            <Pressable
+              testID="settings-crossfade-off"
+              onPress={() => setCrossfadeSeconds(0)}
+              style={({ pressed }) => [
+                {
+                  paddingHorizontal: 10 * k,
+                  paddingVertical: 6 * k,
+                  borderRadius: 8 * k,
+                  backgroundColor: crossfadeSeconds === 0 ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: crossfadeSeconds === 0 ? '#111111' : '#FFFFFF' }}>Off</Text>
+            </Pressable>
+          </View>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Audio quality</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Stream bitrate preference — lower quality saves data
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 * k, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {QUALITY_ORDER.map((q) => {
+              const active = audioQuality === q;
+              return (
+                <Pressable
+                  key={q}
+                  testID={`settings-quality-${q}`}
+                  onPress={() => setAudioQuality(q)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 10 * k,
+                      paddingVertical: 6 * k,
+                      borderRadius: 8 * k,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                    },
+                    pressed && { opacity: 0.78 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: active ? '#111111' : '#FFFFFF' }}>{QUALITY_LABELS[q]}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Volume normalization</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Keep loudness consistent across songs so volume doesn't jump
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-normalize-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: normalizeVolume }}
+            onPress={() => setNormalizeVolume(!normalizeVolume)}
+            style={[s.switch, normalizeVolume && s.switchOn]}
+          >
+            <View style={[s.switchThumb, normalizeVolume && s.switchThumbOn]} />
           </Pressable>
         </View>
       </View>
