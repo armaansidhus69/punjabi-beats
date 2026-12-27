@@ -1,8 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import Svg, { Circle } from 'react-native-svg';
 import type { Song } from '../api/saavn';
 import { usePlayer } from '../store/player';
+import { extractPrimaryArtist } from '../utils/artistLink';
 import { useScale } from '../theme/layout';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { AnimatedHeart } from './AnimatedHeart';
@@ -63,7 +65,21 @@ export function SongListRow({
         <Text numberOfLines={1} style={{ fontFamily: isCurrent ? FONT_BOLD : FONT_SEMI, fontSize: 15 * k, color: isCurrent ? '#FFE08A' : '#FFFFFF' }}>
           {song.title}
         </Text>
-        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,224,138,0.8)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
+        <Pressable
+          hitSlop={6}
+          testID={`song-artist-${song.id}`}
+          accessibilityRole="link"
+          accessibilityLabel={`Open artist ${song.artist}`}
+          onPress={(e) => {
+            e.stopPropagation();
+            const name = extractPrimaryArtist(song.artist);
+            if (!name) return;
+            router.push({ pathname: '/artist', params: { name } });
+          }}
+          style={({ pressed }) => [{ alignSelf: 'flex-start', maxWidth: '100%' }, pressed && { opacity: 0.7 }]}
+        >
+          <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: isCurrent ? 'rgba(255,224,138,0.8)' : '#8E8E93', marginTop: 2 * k }}>{song.artist}</Text>
+        </Pressable>
       </View>
       {showDuration && song.duration > 0 && (
         <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93' }}>
