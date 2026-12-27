@@ -1,19 +1,31 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient as SvgGrad, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, {
+  ClipPath,
+  Defs,
+  Image as SvgImage,
+  LinearGradient as SvgGrad,
+  Path,
+  Rect,
+  Stop,
+  Text as SvgText,
+} from 'react-native-svg';
 import type { ReplayHubStats } from '../store/listeningStatsLogic';
 import { useUi } from '../store/ui';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
-import { shareOrSavePngBase64, shareOrSaveReplayHubRecap } from '../utils/recapImageExport';
+import { fetchImageAsDataUri, shareOrSavePngBase64, shareOrSaveReplayHubRecap } from '../utils/recapImageExport';
 
 const SLIDE_GRADIENTS: readonly [string, string, string][] = [
   ['#4A182B', '#7B1E47', '#3B0D22'],
   ['#2F4F0F', '#4E7A14', '#1E3107'],
   ['#1A3D2E', '#214A37', '#0F1B15'],
   ['#244915', '#346619', '#122409'],
+  ['#4A2E0B', '#7A4C10', '#291804'],
+  ['#15324B', '#1D4D73', '#0B1A28'],
+  ['#3A1242', '#62196E', '#1F0824'],
 ];
 
 export function ReplayStoryModal({
@@ -28,16 +40,33 @@ export function ReplayStoryModal({
   const [slide, setSlide] = useState(0);
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [coverDataUris, setCoverDataUris] = useState<(string | null)[]>([]);
   const exportSvgRef = useRef<Svg | null>(null);
   const insets = useSafeAreaInsets();
-  const totalSlides = 4;
+  const totalSlides = 7;
+
+  const covers = stats.topSongs.map((s) => s.artwork).filter((u): u is string => Boolean(u));
+  const topArtist = stats.topArtists[0];
+  const topSong = stats.topSongs[0];
+  const topAlbum = stats.topAlbums[0];
+
+  useEffect(() => {
+    if (!shareSheetOpen) return;
+    let alive = true;
+    const urls = [covers[0], covers[1], covers[2]];
+    Promise.all(urls.map((u) => fetchImageAsDataUri(u)))
+      .then((res) => {
+        if (alive) setCoverDataUris(res);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [shareSheetOpen, covers[0], covers[1], covers[2]]);
 
   if (!visible) return null;
 
   const grad = SLIDE_GRADIENTS[slide % SLIDE_GRADIENTS.length];
-  const covers = stats.topSongs.map((s) => s.artwork).filter((u): u is string => Boolean(u));
-  const topArtist = stats.topArtists[0];
-  const topSong = stats.topSongs[0];
 
   const captureSvgPng = (): Promise<string | null> =>
     new Promise((resolve) => {
@@ -81,7 +110,7 @@ export function ReplayStoryModal({
         <View style={[s.inner, { paddingTop: Math.max(insets.top, 14) + 8, paddingBottom: Math.max(insets.bottom, 16) + 12 }]}>
           {/* Segmented progress bar */}
           <View style={s.progressRow}>
-            {[0, 1, 2, 3].map((i) => (
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
               <Pressable key={i} onPress={() => setSlide(i)} style={s.progressTrack}>
                 <View style={[s.progressFill, { opacity: i <= slide ? 1 : 0.28 }]} />
               </Pressable>
@@ -205,6 +234,91 @@ export function ReplayStoryModal({
                 </View>
               </>
             )}
+
+            {slide === 4 && (
+              <>
+                <Text style={s.heroTitle}>
+                  Your <Text style={{ fontFamily: FONT_BOLD }}>Top Album</Text> stayed on repeat.
+                </Text>
+                {topAlbum ? (
+                  <View style={s.spotlightRow}>
+                    {topAlbum.artwork ? (
+                      <Image source={{ uri: topAlbum.artwork }} style={s.spotlightSquare} contentFit="cover" />
+                    ) : (
+                      <View style={[s.spotlightSquare, s.collagePlaceholder]} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text numberOfLines={2} style={s.spotlightName}>{topAlbum.album}</Text>
+                      <Text numberOfLines={1} style={s.spotlightSub}>{`${topAlbum.artist}\n${Math.round(topAlbum.totalSec / 60)} min · ${topAlbum.plays} plays`}</Text>
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={s.footerNote}>No album plays recorded yet.</Text>
+                )}
+                <View style={s.rankList}>
+                  {stats.topAlbums.slice(1, 5).map((al, i) => (
+                    <View key={al.album} style={s.rankRow}>
+                      <Text style={s.rankIndex}>{i + 2}</Text>
+                      <View style={s.rankSquare}>
+                        {al.artwork ? <Image source={{ uri: al.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+                      </View>
+                      <Text numberOfLines={1} style={s.rankName}>{al.album}</Text>
+                      <Text style={s.rankMins}>{`${Math.round(al.totalSec / 60)} min`}</Text>
+                    </View>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {slide === 5 && (
+              <>
+                <Text style={s.heroTitle}>
+                  Your peak listening hour was <Text style={{ fontFamily: FONT_BOLD }}>{stats.peakHourLabel}</Text>.
+                </Text>
+                <View style={s.collageBox}>
+                  <Text style={{ fontFamily: FONT_BOLD, fontSize: 64, color: '#FFFFFF' }}>{stats.peakHourLabel}</Text>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 16, color: 'rgba(255,255,255,0.75)', marginTop: 8 }}>
+                    {`${stats.totalPlays} total plays · ${stats.totalMinutes} minutes`}
+                  </Text>
+                </View>
+                <Text style={s.footerNote}>
+                  {`Average session: ${stats.totalPlays ? Math.max(1, Math.round(stats.totalMinutes / stats.totalPlays)) : 0} min per play.`}
+                </Text>
+              </>
+            )}
+
+            {slide === 6 && (
+              <>
+                <Text style={s.heroTitle}>
+                  Your <Text style={{ fontFamily: FONT_BOLD }}>Replay</Text> Summary.
+                </Text>
+                <View style={s.rankList}>
+                  <View style={s.rankRow}>
+                    <Text style={s.rankName}>Minutes listened</Text>
+                    <Text style={s.rankMins}>{`${stats.totalMinutes} min`}</Text>
+                  </View>
+                  <View style={s.rankRow}>
+                    <Text style={s.rankName}>Total plays (30s+)</Text>
+                    <Text style={s.rankMins}>{`${stats.totalPlays}`}</Text>
+                  </View>
+                  <View style={s.rankRow}>
+                    <Text style={s.rankName}>Top artist</Text>
+                    <Text style={s.rankMins}>{topArtist?.name || '—'}</Text>
+                  </View>
+                  <View style={s.rankRow}>
+                    <Text style={s.rankName}>Top song</Text>
+                    <Text style={s.rankMins}>{topSong?.title || '—'}</Text>
+                  </View>
+                  <View style={s.rankRow}>
+                    <Text style={s.rankName}>Top album</Text>
+                    <Text style={s.rankMins}>{topAlbum?.album || '—'}</Text>
+                  </View>
+                </View>
+                <Text style={s.footerNote}>
+                  {`Punjabi Beats Listener · Member since ${stats.memberSinceLabel}`}
+                </Text>
+              </>
+            )}
           </Pressable>
 
           {/* Bottom-right share FAB */}
@@ -285,6 +399,15 @@ export function ReplayStoryModal({
                       <Stop offset="55%" stopColor={grad[1]} />
                       <Stop offset="100%" stopColor={grad[2]} />
                     </SvgGrad>
+                    <ClipPath id="clipMain">
+                      <Rect x={340} y={520} width={400} height={400} rx={36} />
+                    </ClipPath>
+                    <ClipPath id="clipSub1">
+                      <Rect x={140} y={460} width={210} height={210} rx={24} />
+                    </ClipPath>
+                    <ClipPath id="clipSub2">
+                      <Rect x={730} y={450} width={210} height={210} rx={24} />
+                    </ClipPath>
                   </Defs>
                   <Rect width={1080} height={1920} rx={48} fill="url(#rg)" />
                   <SvgText x={72} y={130} fill="#FFFFFF" fontSize={36} fontWeight="700">
@@ -298,22 +421,59 @@ export function ReplayStoryModal({
                       ? topArtist.name
                       : slide === 3 && topSong
                         ? topSong.title
-                        : `${stats.totalMinutes} minutes`}
+                        : slide === 4 && topAlbum
+                          ? topAlbum.album
+                          : `${stats.totalMinutes} minutes`}
                   </SvgText>
                   <SvgText x={72} y={395} fill="rgba(255,255,255,0.85)" fontSize={38} fontWeight="500">
                     {slide === 2 && topArtist
                       ? `Top artist · ${topArtist.plays} plays`
                       : slide === 3 && topSong
                         ? `${topSong.artist} · ${topSong.plays} plays`
-                        : `Across ${stats.totalPlays} plays · Peak ${stats.peakHourLabel}`}
+                        : slide === 4 && topAlbum
+                          ? `${topAlbum.artist} · ${topAlbum.plays} plays`
+                          : `Across ${stats.totalPlays} plays · Peak ${stats.peakHourLabel}`}
                   </SvgText>
+                  {coverDataUris[1] && (
+                    <SvgImage
+                      href={coverDataUris[1]}
+                      x={140}
+                      y={460}
+                      width={210}
+                      height={210}
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath="url(#clipSub1)"
+                    />
+                  )}
+                  {coverDataUris[2] && (
+                    <SvgImage
+                      href={coverDataUris[2]}
+                      x={730}
+                      y={450}
+                      width={210}
+                      height={210}
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath="url(#clipSub2)"
+                    />
+                  )}
+                  {coverDataUris[0] && (
+                    <SvgImage
+                      href={coverDataUris[0]}
+                      x={340}
+                      y={520}
+                      width={400}
+                      height={400}
+                      preserveAspectRatio="xMidYMid slice"
+                      clipPath="url(#clipMain)"
+                    />
+                  )}
                   {stats.topArtists.slice(0, 5).map((a, idx) => (
-                    <SvgText key={a.name} x={72} y={560 + idx * 80} fill="#FFFFFF" fontSize={34} fontWeight="600">
+                    <SvgText key={a.name} x={72} y={1020 + idx * 66} fill="#FFFFFF" fontSize={32} fontWeight="600">
                       {`${idx + 1}. ${a.name} (${Math.round(a.totalSec / 60)} min)`}
                     </SvgText>
                   ))}
                   {stats.topSongs.slice(0, 5).map((song, idx) => (
-                    <SvgText key={song.songId} x={72} y={1080 + idx * 80} fill="#FFE08A" fontSize={32} fontWeight="600">
+                    <SvgText key={song.songId} x={72} y={1400 + idx * 66} fill="#FFE08A" fontSize={30} fontWeight="600">
                       {`${idx + 1}. ${song.title} — ${song.artist}`}
                     </SvgText>
                   ))}

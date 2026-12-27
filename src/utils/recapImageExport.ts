@@ -136,6 +136,26 @@ export async function shareOrSaveReplayRecap(replay: YearlyReplayStats): Promise
   return 'shared';
 }
 
+export async function fetchImageAsDataUri(url: string | undefined): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    const mime = res.headers.get('content-type') || 'image/jpeg';
+    const b64 = typeof btoa === 'function' ? btoa(binary) : '';
+    return b64 ? `data:${mime};base64,${b64}` : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function shareOrSaveReplayHubRecap(stats: ReplayHubStats): Promise<'shared' | 'saved' | 'copied'> {
   return shareOrSaveReplayRecap({
     year: new Date().getFullYear(),

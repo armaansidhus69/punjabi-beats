@@ -59,6 +59,9 @@ export function GlassPlayer() {
   const toggleShuffle = usePlayer((s) => s.toggleShuffle);
   const cycleRepeat = usePlayer((s) => s.cycleRepeat);
   const moveQueue = usePlayer((s) => s.moveQueue);
+  const removeQueueIndices = usePlayer((s) => s.removeQueueIndices);
+  const crossfadeSeconds = usePlayer((s) => s.crossfadeSeconds);
+  const setCrossfadeSeconds = usePlayer((s) => s.setCrossfadeSeconds);
   const isLiked = usePlayer((s) => (current ? s.isLiked(current.id) : false));
   const toggleLike = usePlayer((s) => s.toggleLike);
 
@@ -596,10 +599,14 @@ export function GlassPlayer() {
           volume={volume}
           activeLyric={activeLyric}
           onAutoplay={() => setAutoplay(!autoplay)}
+          automix={crossfadeSeconds > 0}
+          onAutomix={() => setCrossfadeSeconds(crossfadeSeconds > 0 ? 0 : 4)}
           onShuffle={toggleShuffle}
           onRepeat={cycleRepeat}
           onJump={jumpTo}
           onMove={moveQueue}
+          onRemoveIndices={removeQueueIndices}
+          outputDeviceName={outputDeviceName}
           onMore={() => setOptionsOpen(true)}
           onAddToPlaylist={() => setOptionsOpen(true)}
           onLyrics={openLyrics}

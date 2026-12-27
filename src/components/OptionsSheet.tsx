@@ -13,6 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BlurView } from 'expo-blur';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
@@ -28,6 +29,7 @@ import { useSleepCountdown } from './SleepTimerBadge';
 import { ShareCardModal } from './ShareCardModal';
 import { StatsForNerdsModal } from './StatsForNerdsModal';
 import { TrackCreditsSheet } from './TrackCreditsSheet';
+import { VideoPlayerModal } from './VideoPlayerModal';
 import { isFeatureEnabled, useFeatureFlags } from '../store/featureFlags';
 import { useJam } from '../store/jam';
 import { useSharedBlend } from '../store/sharedBlend';
@@ -122,6 +124,7 @@ export function OptionsSheet({
   const [shareCardSong, setShareCardSong] = useState<Song | null>(null);
   const [creditsSong, setCreditsSong] = useState<Song | null>(null);
   const [nerdsSong, setNerdsSong] = useState<Song | null>(null);
+  const [videoSong, setVideoSong] = useState<Song | null>(null);
   const flags = useFeatureFlags((s) => s.flags);
   const creditsEnabled = isFeatureEnabled(flags, 'track_credits_sheet_enabled');
   const jamPhase = useJam((s) => s.phase);
@@ -320,7 +323,49 @@ export function OptionsSheet({
     }
   };
 
+  const handleUpgradeQuality = () => {
+    usePlayer.getState().setAudioQuality('high');
+    if (current?.id === song.id) {
+      playSong(song, queue, usePlayer.getState().from || 'Library');
+    }
+    showToast('Audio quality upgraded to High');
+    onClose();
+  };
+
+  const handleConvertToVideo = () => {
+    usePlayer.getState().setPlaying(false);
+    setVideoSong(song);
+    onClose();
+  };
+
+  const handleRemoveFromCache = async () => {
+    if (isDownloaded) {
+      await removeDownload(song.id);
+    }
+    try {
+      await AsyncStorage.removeItem(`lyrics:${song.id}`);
+    } catch {
+      // ignore missing cache key
+    }
+    showToast('Removed from cache');
+    onClose();
+  };
+
   const groupPlayback: RowItem[] = [
+    {
+      id: 'upgrade-quality',
+      icon: 'radio',
+      label: 'Upgrade quality',
+      sub: 'Switch to High audio quality',
+      action: handleUpgradeQuality,
+    },
+    {
+      id: 'convert-video',
+      icon: 'share',
+      label: 'Convert to video',
+      sub: 'Watch matching YouTube video',
+      action: handleConvertToVideo,
+    },
     {
       id: 'jam',
       icon: 'radio',
@@ -355,6 +400,13 @@ export function OptionsSheet({
           void downloadSong(song);
         }
       },
+    },
+    {
+      id: 'remove-cache',
+      icon: 'info',
+      label: 'Remove from cache',
+      sub: 'Clear cached lyrics & offline file',
+      action: () => void handleRemoveFromCache(),
     },
   ];
 
@@ -763,6 +815,11 @@ export function OptionsSheet({
         song={nerdsSong}
         visible={Boolean(nerdsSong)}
         onClose={() => setNerdsSong(null)}
+      />
+      <VideoPlayerModal
+        song={videoSong}
+        visible={Boolean(videoSong)}
+        onClose={() => setVideoSong(null)}
       />
     </>
   );

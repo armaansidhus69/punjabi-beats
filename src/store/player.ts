@@ -112,6 +112,7 @@ interface PlayerActions {
   jumpTo: (index: number) => void;
   /** Reorder the queue only — the playing track keeps playing; index follows it. */
   moveQueue: (from: number, to: number) => void;
+  removeQueueIndices: (indices: number[]) => void;
   setAutoplay: (v: boolean) => void;
   setVolume: (v: number) => void;
   toggleShuffle: () => void;
@@ -1158,6 +1159,18 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     else if (from < index && to >= index) idx = index - 1;
     else if (from > index && to <= index) idx = index + 1;
     set({ queue: q, index: idx });
+  },
+
+  removeQueueIndices: (indices) => {
+    const { queue, index } = get();
+    const removeSet = new Set(indices.filter((i) => i !== index && i >= 0 && i < queue.length));
+    if (removeSet.size === 0) return;
+    let removedBefore = 0;
+    for (const i of removeSet) {
+      if (i < index) removedBefore += 1;
+    }
+    const nextQueue = queue.filter((_, i) => !removeSet.has(i));
+    set({ queue: nextQueue, index: Math.max(0, index - removedBefore) });
   },
 
   setAutoplay: (v) => set({ autoplay: v }),
