@@ -1,0 +1,283 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Song } from '../../api/saavn.ts';
+import {
+  RESUME_TAIL_SECONDS,
+  arePersistSnapshotsEqual,
+  mergePersistedPlayerState,
+  parseSavedPosition,
+  resolveResumePosition,
+  sanitizeSong,
+  serializeSavedPosition,
+  validatePlayerSession,
+  type PersistedPlayerData,
+} from '../playerSessionLogic.ts';
+
+function makeSong(id: string, duration = 200): Song {
+  return {
+    id,
+    title: `Song ${id}`,
+    artist: 'Artist',
+    album: 'Album',
+    duration,
+    artwork: `https://example.com/${id}.jpg`,
+    streamUrl: `https://example.com/${id}.mp3`,
+  };
+}
+
+function makeDefaults(): PersistedPlayerData {
+  return {
+    shuffle: false,
+    repeat: 'off',
+    autoplay: true,
+    volume: 1,
+    crossfadeSeconds: 4,
+    audioQuality: 'auto',
+    normalizeVolume: true,
+    resumeOnOpen: false,
+    current: null,
+    queue: [],
+    index: -1,
+    duration: 0,
+    from: 'Home',
+  };
+}
+
+function makeQueue(count: number): Song[] {
+  return Array.from({ length: count }, (_, i) => makeSong(`s${i}`));
+}
+
+test('mergePersistedPlayerState restores valid settings and a 1600-song session', () => {
+  const defaults = makeDefaults();
+  const queue = makeQueue(1600);
+  const current = queue[1234];
+  const persisted = {
+    shuffle: true,
+    repeat: 'all',
+    autoplay: false,
+    volume: 0.42,
+    crossfadeSeconds: 6,
+    audioQuality: 'high',
+    normalizeVolume: false,
+    resumeOnOpen: true,
+    current,
+    queue,
+    index: 1234,
+    duration: 187.5,
+    from: 'Library',
+  };
+
+  const start = performance.now();
+  const raw = JSON.stringify({ state: persisted, version: 2 });
+  const parsed = JSON.parse(raw) as { state: unknown };
+  const merged = mergePersistedPlayerState(parsed.state, defaults);
+  const elapsedMs = performance.now() - start;
+
+  assert.equal(merged.resumeOnOpen, true);
+  assert.equal(merged.shuffle, true);
+  assert.equal(merged.repeat, 'all');
+  assert.equal(merged.autoplay, false);
+  assert.equal(merged.volume, 0.42);
+  assert.equal(merged.crossfadeSeconds, 6);
+  assert.equal(merged.audioQuality, 'high');
+  assert.equal(merged.normalizeVolume, false);
+  assert.equal(merged.queue.length, 1600);
+  assert.equal(merged.index, 1234);
+  assert.equal(merged.current?.id, 's1234');
+  assert.equal(merged.duration, 187.5);
+  assert.equal(merged.from, 'Library');
+  // Generous bound: catches accidental quadratic work on large queues.
+  assert.ok(elapsedMs < 2000, `1600-song restore took ${elapsedMs.toFixed(1)}ms`);
+});
+
+test('mergePersistedPlayerState falls back to empty session for corrupt or outdated data', () => {
+  const defaults = makeDefaults();
+
+  for (const persisted of [null, undefined, 'garbage', 42, [], {}]) {
+    const merged = mergePersistedPlayerState(persisted, defaults);
+    assert.equal(merged.current, null);
+    assert.deepEqual(merged.queue, []);
+    assert.equal(merged.index, -1);
+    assert.equal(merged.duration, 0);
+    assert.equal(merged.from, 'Home');
+    assert.equal(merged.resumeOnOpen, false);
+  }
+
+  // Old pb-player payload: valid settings only, no session fields.
+  const oldSettings = {
+    shuffle: true,
+    repeat: 'one',
+    autoplay: false,
+    volume: 0.7,
+    crossfadeSeconds: 2,
+    audioQuality: 'low',
+    normalizeVolume: false,
+  };
+  const migrated = mergePersistedPlayerState(oldSettings, defaults);
+  assert.equal(migrated.shuffle, true);
+  assert.equal(migrated.repeat, 'one');
+  assert.equal(migrated.volume, 0.7);
+  assert.equal(migrated.audioQuality, 'low');
+  assert.equal(migrated.resumeOnOpen, false);
+  assert.equal(migrated.current, null);
+  assert.deepEqual(migrated.queue, []);
+  assert.equal(migrated.index, -1);
+
+  // Valid settings with a corrupt session should keep settings but empty the player.
+  const corruptSession = {
+    ...oldSettings,
+    resumeOnOpen: true,
+    playing: true,
+    position: 90,
+    current: makeSong('missing'),
+    queue: [makeSong('a'), makeSong('b')],
+    index: 0,
+  };
+  const mergedCorrupt = mergePersistedPlayerState(corruptSession, defaults);
+  assert.equal(mergedCorrupt.volume, 0.7);
+  assert.equal(mergedCorrupt.resumeOnOpen, true);
+  assert.equal(mergedCorrupt.current, null);
+  assert.deepEqual(mergedCorrupt.queue, []);
+  assert.equal(mergedCorrupt.index, -1);
+  assert.equal((mergedCorrupt as unknown as Record<string, unknown>).playing, undefined);
+});
+
+test('mergePersistedPlayerState sanitizes invalid fields and non-finite settings', () => {
+  const defaults = makeDefaults();
+  const merged = mergePersistedPlayerState(
+    {
+      shuffle: 'yes',
+      repeat: 'shuffle',
+      autoplay: null,
+      volume: 9,
+      crossfadeSeconds: -4,
+      audioQuality: 'ultra',
+      normalizeVolume: 'no',
+      resumeOnOpen: 1,
+    },
+    defaults,
+  );
+  assert.equal(merged.shuffle, defaults.shuffle);
+  assert.equal(merged.repeat, 'off');
+  assert.equal(merged.autoplay, defaults.autoplay);
+  assert.equal(merged.volume, 1);
+  assert.equal(merged.crossfadeSeconds, 0);
+  assert.equal(merged.audioQuality, 'auto');
+  assert.equal(merged.normalizeVolume, defaults.normalizeVolume);
+  assert.equal(merged.resumeOnOpen, false);
+});
+
+test('validatePlayerSession filters corrupt songs and remaps a stale index by song id', () => {
+  const a = makeSong('a');
+  const b = makeSong('b');
+  const c = makeSong('c');
+  const session = validatePlayerSession({
+    current: c,
+    queue: [a, null, { id: '' }, { id: 'broken' }, b, { ...c, duration: -5 }],
+    index: 5,
+    duration: -10,
+    from: '',
+  });
+
+  assert.ok(session);
+  assert.deepEqual(session.queue.map((s) => s.id), ['a', 'b', 'c']);
+  assert.equal(session.current.id, 'c');
+  assert.equal(session.index, 2);
+  assert.equal(session.duration, 0);
+  assert.equal(session.from, 'Home');
+});
+
+test('validatePlayerSession uses a matching persisted index and rejects missing current', () => {
+  const a = makeSong('a');
+  const b = makeSong('b');
+  const session = validatePlayerSession({ current: b, queue: [a, b], index: 1, duration: 210, from: 'Search' });
+  assert.ok(session);
+  assert.equal(session.index, 1);
+  assert.equal(session.current.id, 'b');
+  assert.equal(session.duration, 210);
+  assert.equal(session.from, 'Search');
+
+  assert.equal(validatePlayerSession({ current: makeSong('x'), queue: [a, b], index: 0 }), null);
+  assert.equal(validatePlayerSession({ current: a, queue: [], index: 0 }), null);
+  // A non-numeric index is recovered by locating the current song id in the queue.
+  const remapped = validatePlayerSession({ current: a, queue: [a], index: '0' });
+  assert.ok(remapped);
+  assert.equal(remapped.index, 0);
+});
+
+test('sanitizeSong drops invalid entries and normalizes optional fields', () => {
+  assert.equal(sanitizeSong(null), null);
+  assert.equal(sanitizeSong({ id: '   ', title: 'x' }), null);
+  assert.equal(sanitizeSong({ id: 'x', title: '' }), null);
+  assert.deepEqual(sanitizeSong({ id: 'x', title: 'T', duration: 'long', streamUrl: 5 }), {
+    id: 'x',
+    title: 'T',
+    artist: '',
+    album: '',
+    duration: 0,
+    artwork: '',
+    streamUrl: '',
+  });
+});
+
+test('resolveResumePosition applies the last-5-seconds rule and needs a known duration', () => {
+  assert.equal(RESUME_TAIL_SECONDS, 5);
+  assert.equal(resolveResumePosition(120, 200), 120);
+  assert.equal(resolveResumePosition(194.99, 200), 194.99);
+  assert.equal(resolveResumePosition(195, 200), 0);
+  assert.equal(resolveResumePosition(196, 200), 0);
+  assert.equal(resolveResumePosition(250, 200), 0);
+  assert.equal(resolveResumePosition(0, 200), 0);
+  assert.equal(resolveResumePosition(-5, 200), 0);
+  assert.equal(resolveResumePosition(Number.NaN, 200), 0);
+  assert.equal(resolveResumePosition(120, 0), 0);
+  assert.equal(resolveResumePosition(2, 4), 0);
+});
+
+test('position key serialization round-trips and rejects corrupt values', () => {
+  const raw = serializeSavedPosition('song-1', 123.4567);
+  assert.deepEqual(parseSavedPosition(raw), { songId: 'song-1', position: 123.457 });
+  assert.deepEqual(parseSavedPosition(serializeSavedPosition('song-1', -3)), { songId: 'song-1', position: 0 });
+  assert.equal(parseSavedPosition(null), null);
+  assert.equal(parseSavedPosition(''), null);
+  assert.equal(parseSavedPosition('{oops'), null);
+  assert.equal(parseSavedPosition('[]'), null);
+  assert.equal(parseSavedPosition(JSON.stringify({ songId: '', position: 5 })), null);
+  assert.equal(parseSavedPosition(JSON.stringify({ songId: 'a', position: '5' })), null);
+  assert.equal(parseSavedPosition(JSON.stringify({ songId: 'a', position: -1 })), null);
+});
+
+test('arePersistSnapshotsEqual skips status ticks that do not touch persisted fields', () => {
+  const queue = makeQueue(1600);
+  const current = queue[50];
+  const before: PersistedPlayerData = {
+    ...makeDefaults(),
+    resumeOnOpen: true,
+    current,
+    queue,
+    index: 50,
+    duration: 200,
+    from: 'Home',
+  };
+  const tickSnapshot: PersistedPlayerData = {
+    ...before,
+  };
+  assert.equal(arePersistSnapshotsEqual(before as unknown as Record<string, unknown>, tickSnapshot as unknown as Record<string, unknown>), true);
+
+  assert.equal(
+    arePersistSnapshotsEqual(
+      before as unknown as Record<string, unknown>,
+      { ...before, index: 51 } as unknown as Record<string, unknown>,
+    ),
+    false,
+  );
+  assert.equal(
+    arePersistSnapshotsEqual(
+      before as unknown as Record<string, unknown>,
+      { ...before, volume: 0.5 } as unknown as Record<string, unknown>,
+    ),
+    false,
+  );
+  assert.equal(arePersistSnapshotsEqual(null, null), true);
+  assert.equal(arePersistSnapshotsEqual(null, {}), false);
+});

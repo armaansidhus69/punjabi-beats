@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { registerWebYouTubeBridge, usePlayer } from '../store/player';
+import { applyWebYouTubePendingResume, registerWebYouTubeBridge, usePlayer } from '../store/player';
 
 interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
@@ -190,10 +190,20 @@ export function WebYouTubeBridge() {
             if (!PS || !usePlayer.getState().ytEmbedVideoId) return;
             if (ev.data === PS.PLAYING) {
               const dur = Number(ev.target.getDuration?.() ?? 0);
+              const st = usePlayer.getState();
+              const effectiveDuration =
+                Number.isFinite(dur) && dur > 0 ? dur : (st.duration || st.current?.duration || 0);
+              const resumeTarget = st.current
+                ? applyWebYouTubePendingResume(st.current.id, effectiveDuration)
+                : null;
+              if (resumeTarget !== null && resumeTarget > 0) {
+                try { ev.target.seekTo(resumeTarget, true); } catch {}
+              }
               usePlayer.setState({
                 playing: true,
                 buffering: false,
                 ...(Number.isFinite(dur) && dur > 0 ? { duration: dur } : {}),
+                ...(resumeTarget !== null ? { position: resumeTarget } : {}),
               });
             } else if (ev.data === PS.PAUSED) {
               usePlayer.setState({ playing: false });

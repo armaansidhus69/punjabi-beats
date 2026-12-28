@@ -8,7 +8,7 @@ import {
   type AudioPlaylistLoopMode,
 } from 'expo-audio';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
+import { persist, type PersistStorage } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
 import { AppState, Platform } from 'react-native';
 import { audiusFallback, setAudioQualityPreference, type Song } from '../api/saavn';
@@ -32,8 +32,19 @@ import {
   type AudioQuality,
   type LoudnessState,
 } from './audioQualityLogic';
+import {
+  PLAYER_POSITION_KEY,
+  PLAYER_STORAGE_KEY,
+  arePersistSnapshotsEqual,
+  mergePersistedPlayerState,
+  parseSavedPosition,
+  resolveResumePosition,
+  serializeSavedPosition,
+  type PersistedPlayerData,
+  type RepeatMode,
+} from './playerSessionLogic';
 
-export type RepeatMode = 'off' | 'all' | 'one';
+export type { RepeatMode } from './playerSessionLogic';
 
 export interface WebYouTubeBridgeApi {
   play: () => void;
@@ -45,6 +56,18 @@ export interface WebYouTubeBridgeApi {
 let ytBridge: WebYouTubeBridgeApi | null = null;
 export function registerWebYouTubeBridge(api: WebYouTubeBridgeApi | null): void {
   ytBridge = api;
+}
+
+/**
+ * Web YouTube bridge: when the restored track reaches PLAYING, returns the
+ * one-shot resume target (or starts from 0 near the end) and clears it.
+ * Returns null when there is no pending resume for this song.
+ */
+export function applyWebYouTubePendingResume(songId: string, duration: number): number | null {
+  if (!pendingResume || pendingResume.songId !== songId) return null;
+  const target = resolveResumePosition(pendingResume.position, duration);
+  pendingResume = null;
+  return target;
 }
 
 export interface JamSyncHook {
@@ -95,6 +118,7 @@ interface PlayerState {
   crossfadeSeconds: number; // 0 = off; fade length between tracks (persisted)
   audioQuality: AudioQuality; // stream quality preference (persisted)
   normalizeVolume: boolean; // per-track loudness normalization (persisted)
+  resumeOnOpen: boolean; // auto-play the restored session on launch (persisted, default off)
 }
 
 interface PlayerActions {
@@ -125,6 +149,7 @@ interface PlayerActions {
   setCrossfadeSeconds: (seconds: number) => void;
   setAudioQuality: (q: AudioQuality) => void;
   setNormalizeVolume: (v: boolean) => void;
+  setResumeOnOpen: (v: boolean) => void;
 }
 
 const MAX_PLAYLIST_WINDOW = 60;
@@ -153,6 +178,148 @@ let consecutiveAutoSkips = 0;
 let offlineSongsPlayed = 0;
 const trackRetryCounts = new Map<string, number>();
 const SKIP_DEBOUNCE_MS = 220;
+const POSITION_SAVE_INTERVAL_MS = 3000;
+
+// Saved position of the restored track, applied once the same track actually
+// starts playing at a known duration.
+let pendingResume: { songId: string; position: number } | null = null;
+let lastPositionWriteAt = 0;
+let lastPositionWriteSongId = '';
+let restoreHandled = false;
+
+/**
+ * Persist storage for pb-player:
+ * - Parses defensively (corrupt JSON yields null -> empty session, no crash).
+ * - Skips redundant writes when the persisted snapshot is unchanged, so
+ *   position/buffering status ticks do not re-serialize a 1600-song queue.
+ */
+function createPlayerPersistStorage(): PersistStorage<PersistedPlayerData> {
+  let lastSnapshot: PersistedPlayerData | null = null;
+  let lastVersion: number | undefined;
+
+  return {
+    getItem: async (name) => {
+      try {
+        const raw = await nonBlockingStorage.getItem(name);
+        if (!raw) return null;
+        const parsed: unknown = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+        const record = parsed as { state?: unknown; version?: unknown };
+        if (!('state' in record)) return null;
+        return {
+          state: record.state as PersistedPlayerData,
+          version: typeof record.version === 'number' ? record.version : 0,
+        };
+      } catch {
+        return null;
+      }
+    },
+    setItem: async (name, value) => {
+      if (
+        lastVersion === value.version &&
+        arePersistSnapshotsEqual(
+          lastSnapshot as unknown as Record<string, unknown> | null,
+          value.state as unknown as Record<string, unknown>,
+        )
+      ) {
+        return;
+      }
+      lastSnapshot = value.state;
+      lastVersion = value.version;
+      try {
+        await nonBlockingStorage.setItem(name, JSON.stringify(value));
+      } catch {
+        // ignore storage/serialization failures; retry on the next update
+        lastSnapshot = null;
+        lastVersion = undefined;
+      }
+    },
+    removeItem: async (name) => {
+      lastSnapshot = null;
+      lastVersion = undefined;
+      await nonBlockingStorage.removeItem(name);
+    },
+  };
+}
+
+function persistPositionNow(songId: string, position: number) {
+  if (!songId) return;
+  const safe = Number.isFinite(position) && position > 0 ? position : 0;
+  lastPositionWriteAt = Date.now();
+  lastPositionWriteSongId = songId;
+  void nonBlockingStorage.setItem(PLAYER_POSITION_KEY, serializeSavedPosition(songId, safe));
+}
+
+function maybePersistPosition(songId: string, position: number) {
+  const now = Date.now();
+  if (songId === lastPositionWriteSongId && now - lastPositionWriteAt < POSITION_SAVE_INTERVAL_MS) {
+    return;
+  }
+  persistPositionNow(songId, position);
+}
+
+function flushPersistedPosition() {
+  const st = usePlayer.getState();
+  if (!st.current) return;
+  persistPositionNow(st.current.id, st.position);
+}
+
+function maybeAutoResumeRestored() {
+  const st = usePlayer.getState();
+  const song = st.current;
+  if (!song) return;
+  const hasLocalDownload =
+    Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
+  if (useNetwork.getState().isOffline && !hasLocalDownload) {
+    usePlayer.setState({ playing: false, error: 'No internet connection' });
+    useUi.getState().showToast('No internet connection');
+    return;
+  }
+  userPaused = false;
+  usePlayer.setState({ playing: true, error: null });
+  startPlaybackWithFallback(song);
+}
+
+async function restoreSessionAfterHydration() {
+  if (restoreHandled) return;
+  restoreHandled = true;
+  try {
+    const hydrated = usePlayer.getState();
+    const hydratedSongId = hydrated.current?.id;
+    if (!hydratedSongId || hydrated.queue.length === 0 || hydrated.index < 0) {
+      pendingResume = null;
+      return;
+    }
+    const rawPosition = await nonBlockingStorage.getItem(PLAYER_POSITION_KEY);
+    const st = usePlayer.getState();
+    const current = st.current;
+    if (!current || st.queue.length === 0 || st.index < 0) {
+      pendingResume = null;
+      return;
+    }
+    // The user already started playback (or picked another track) while the
+    // separate position key was still loading: don't interfere.
+    if (player || st.playing || current.id !== hydratedSongId) {
+      return;
+    }
+    const saved = parseSavedPosition(rawPosition);
+    let displayPosition = 0;
+    if (saved && saved.songId === current.id) {
+      pendingResume = saved.position > 0 ? { songId: current.id, position: saved.position } : null;
+      const knownDuration =
+        st.duration > 0 ? st.duration : current.duration > 0 ? current.duration : 0;
+      displayPosition = resolveResumePosition(saved.position, knownDuration);
+    } else {
+      pendingResume = null;
+    }
+    usePlayer.setState({ position: displayPosition, playing: false, buffering: false, error: null });
+    if (st.resumeOnOpen) {
+      maybeAutoResumeRestored();
+    }
+  } catch {
+    // never let a malformed or unreadable saved session crash startup
+  }
+}
 
 // --- New playback features state ---
 let crossfadeTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -367,6 +534,7 @@ function triggerSleepFadeOut() {
 
 function stopAndClearSession() {
   userPaused = true;
+  pendingResume = null;
   if (usePlayer.getState().ytEmbedVideoId && ytBridge) {
     ytBridge.pause();
   }
@@ -497,12 +665,33 @@ function ensurePlaylist(): AudioPlaylist {
           ? statusDuration
           : (st.current.duration > 0 ? st.current.duration : st.duration);
         const statusPosition = Number(s.currentTime);
-        const position = resolveSeekPosition(statusPosition, st.position);
-        if (position >= 1.5 && s.playing) {
+        const isPlaying = typeof s.playing === 'boolean' ? s.playing : st.playing;
+        const pending = pendingResume && pendingResume.songId === st.current.id ? pendingResume : null;
+        const pendingNotStarted = Boolean(pending) && !(duration > 0 && isPlaying);
+        let position = pendingNotStarted
+          ? st.position
+          : resolveSeekPosition(statusPosition, st.position);
+        if (pending && !pendingNotStarted) {
+          // The restored track actually started playing at a known duration:
+          // apply the saved position once (or start from 0 near the end).
+          const target = resolveResumePosition(pending.position, duration);
+          pendingResume = null;
+          if (target > 0) {
+            position = target;
+            lastSeekTarget = { position: target, untilMs: Date.now() + 1500 };
+            try {
+              Promise.resolve(player?.seekTo(target)).catch(() => {
+                lastSeekTarget = null;
+              });
+            } catch {
+              lastSeekTarget = null;
+            }
+          }
+        }
+        if (position >= 1.5 && isPlaying) {
           consecutiveAutoSkips = 0;
           trackRetryCounts.delete(st.current.id);
         }
-        const isPlaying = typeof s.playing === 'boolean' ? s.playing : st.playing;
         usePlayer.setState({
           position,
           duration,
@@ -544,6 +733,9 @@ function ensurePlaylist(): AudioPlaylist {
         const song = st.queue[queueIdx];
         if (!song) return;
         if (queueIdx !== st.index || st.current?.id !== song.id) {
+          if (pendingResume && pendingResume.songId !== song.id) {
+            pendingResume = null;
+          }
           usePlayer.setState({
             current: song,
             index: queueIdx,
@@ -600,6 +792,10 @@ function ensurePlaylist(): AudioPlaylist {
     if (Platform.OS !== 'web' && !appStateSub) {
       try {
         appStateSub = AppState.addEventListener('change', (nextState) => {
+          if (nextState === 'background' || nextState === 'inactive') {
+            flushPersistedPosition();
+            return;
+          }
           if (nextState === 'active') {
             setTimeout(() => {
               void reconnectAudioService();
@@ -736,6 +932,9 @@ function schedulePlaybackLoad(song: Song, delayMs = 120) {
 
 function startPlaybackWithFallback(song: Song) {
   userPaused = false;
+  if (pendingResume && pendingResume.songId !== song.id) {
+    pendingResume = null;
+  }
   const epoch = ++playbackEpoch;
   if (fallbackTimer) {
     clearTimeout(fallbackTimer);
@@ -758,11 +957,12 @@ function startPlaybackWithFallback(song: Song) {
   if (isCloudYouTubeTrack(song)) {
     try { player?.pause(); } catch {}
     const videoId = song.id.replace(/^yt:/, '');
+    const keepRestoredPosition = pendingResume?.songId === song.id;
     usePlayer.setState({
       ytEmbedVideoId: videoId,
       playing: true,
       buffering: true,
-      position: 0,
+      position: keepRestoredPosition ? usePlayer.getState().position : 0,
       duration: song.duration,
       error: null,
     });
@@ -783,7 +983,16 @@ function startPlaybackWithFallback(song: Song) {
     fallbackTimer = null;
     if (playbackEpoch !== epoch || userPaused) return;
     const st = usePlayer.getState();
-    if (st.current?.id === song.id && st.position < 0.3 && (st.buffering || !st.playing)) {
+    // Use native progress rather than the displayed position, which may still
+    // hold a restored resume position while the stream is failing to load.
+    const nativeTime = Number(player?.currentTime);
+    const nativePlaying = typeof player?.playing === 'boolean' ? player.playing : st.playing;
+    const playbackStarted = Number.isFinite(nativeTime) && nativeTime >= 0.3;
+    if (
+      st.current?.id === song.id &&
+      !playbackStarted &&
+      (st.buffering || !st.playing || !nativePlaying)
+    ) {
       const retries = trackRetryCounts.get(song.id) ?? 0;
       const offlineNow = useNetwork.getState().isOffline;
       const isLocal = Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
@@ -859,6 +1068,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
 
   const { queue, index, autoplay, repeat } = usePlayer.getState();
   if (queue.length === 0) return;
+  pendingResume = null;
   const isOffline = useNetwork.getState().isOffline;
 
   const nextIndex = index + 1;
@@ -976,6 +1186,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   crossfadeSeconds: 4,
   audioQuality: 'auto',
   normalizeVolume: true,
+  resumeOnOpen: false,
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -986,6 +1197,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       preShuffle = q;
       q = shuffleUpcoming(q, index);
     }
+    pendingResume = null;
     set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);
     resetLoudnessForTrack();
@@ -996,7 +1208,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   toggle: () => {
-    const { playing, current, ytEmbedVideoId } = get();
+    const { playing, current, ytEmbedVideoId, error } = get();
     if (ytEmbedVideoId && ytBridge) {
       if (playing) {
         userPaused = true;
@@ -1012,7 +1224,11 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       return;
     }
     if (!player) {
-      if (current) {
+      if (playing) {
+        userPaused = true;
+        set({ playing: false });
+      } else if (current) {
+        userPaused = false;
         set({ playing: true, error: null });
         startPlaybackWithFallback(current);
       }
@@ -1028,6 +1244,13 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       player.pause();
       set({ playing: false });
       jamSyncHook?.onAction('pause', get().position);
+    } else if (error && current) {
+      // Previous attempt failed (offline / expired stream). Pressing play
+      // retries from scratch so the link can be refreshed or a fallback tried.
+      userPaused = false;
+      set({ playing: true, error: null, buffering: true });
+      startPlaybackWithFallback(current);
+      jamSyncHook?.onAction('play', get().position);
     } else {
       userPaused = false;
       player.play();
@@ -1049,11 +1272,29 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       }
       return;
     }
-    if (!player) return;
+    if (!player) {
+      if (wantPlaying) {
+        const cur = get().current;
+        if (!cur) return;
+        userPaused = false;
+        set({ playing: true, error: null });
+        startPlaybackWithFallback(cur);
+      } else {
+        userPaused = true;
+        set({ playing: false });
+      }
+      return;
+    }
     if (wantPlaying) {
       userPaused = false;
-      try { player.play(); } catch {}
-      set({ playing: true, error: null });
+      const failedCurrent = get().error ? get().current : null;
+      if (failedCurrent) {
+        set({ playing: true, error: null, buffering: true });
+        startPlaybackWithFallback(failedCurrent);
+      } else {
+        try { player.play(); } catch {}
+        set({ playing: true, error: null });
+      }
     } else {
       userPaused = true;
       try { player.pause(); } catch {}
@@ -1143,6 +1384,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     const { queue } = get();
     const song = queue[index];
     if (!song) return;
+    pendingResume = null;
     set({ current: song, index, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
@@ -1209,6 +1451,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     applyNormalizedVolume();
   },
 
+  setResumeOnOpen: (v) => set({ resumeOnOpen: v }),
+
   toggleShuffle: () => {
     const { shuffle, queue, index, preShuffle } = get();
     if (!shuffle) {
@@ -1238,6 +1482,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (queue.length === 0) return;
     const prevIndex = (index - 1 + queue.length) % queue.length;
     const song = queue[prevIndex];
+    pendingResume = null;
     set({ current: song, index: prevIndex, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
@@ -1249,12 +1494,26 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (st.ytEmbedVideoId && ytBridge) {
       const mediaDuration = st.duration > 0 ? st.duration : (st.current?.duration ?? 0);
       const target = mediaDuration > 0 ? Math.max(0, Math.min(seconds, mediaDuration)) : Math.max(0, seconds);
+      if (st.current && pendingResume?.songId === st.current.id) {
+        pendingResume = target > 0 ? { songId: st.current.id, position: target } : null;
+      }
       ytBridge.seekTo(target);
       set({ position: target });
       jamSyncHook?.onAction('seek', target);
       return;
     }
-    if (!player) return;
+    if (!player) {
+      // Restored but not loaded yet: remember the scrub target so the first
+      // play starts from the position the user chose.
+      const mediaDuration = st.duration > 0 ? st.duration : (st.current?.duration ?? 0);
+      const target = mediaDuration > 0 ? Math.max(0, Math.min(seconds, mediaDuration)) : Math.max(0, seconds);
+      set({ position: target });
+      if (st.current) {
+        pendingResume = target > 0 ? { songId: st.current.id, position: target } : null;
+      }
+      jamSyncHook?.onAction('seek', target);
+      return;
+    }
     const nativeDuration = Number(player.duration);
     const mediaDuration = nativeDuration > 0
       ? nativeDuration
@@ -1263,6 +1522,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       ? Math.max(0, Math.min(seconds, mediaDuration))
       : Math.max(0, seconds);
 
+    if (st.current && pendingResume?.songId === st.current.id) {
+      pendingResume = target > 0 ? { songId: st.current.id, position: target } : null;
+    }
     lastSeekTarget = { position: target, untilMs: Date.now() + 650 };
     set({ position: target });
     jamSyncHook?.onAction('seek', target);
@@ -1342,8 +1604,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     return true;
   },
 }), {
-  name: 'pb-player',
-  storage: createJSONStorage(() => nonBlockingStorage),
+  name: PLAYER_STORAGE_KEY,
+  version: 2,
+  storage: createPlayerPersistStorage(),
   partialize: (s) => ({
     shuffle: s.shuffle,
     repeat: s.repeat,
@@ -1352,8 +1615,41 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     crossfadeSeconds: s.crossfadeSeconds,
     audioQuality: s.audioQuality,
     normalizeVolume: s.normalizeVolume,
+    resumeOnOpen: s.resumeOnOpen,
+    current: s.current,
+    queue: s.queue,
+    index: s.index,
+    duration: s.duration,
+    from: s.from,
   }),
+  migrate: (persisted) => persisted as PersistedPlayerData,
+  merge: (persisted, current) => mergePersistedPlayerState(persisted, current),
+  onRehydrateStorage: () => (state) => {
+    if (state) void restoreSessionAfterHydration();
+  },
 }));
+
+usePlayer.subscribe((state, prev) => {
+  const songChanged = state.current?.id !== prev.current?.id;
+  const justPaused = prev.playing && !state.playing;
+  if (!state.current) return;
+  if (justPaused) {
+    persistPositionNow(state.current.id, state.position);
+    return;
+  }
+  if (songChanged) {
+    if (state.playing) persistPositionNow(state.current.id, state.position);
+    return;
+  }
+  if (state.position !== prev.position) {
+    if (state.playing) {
+      maybePersistPosition(state.current.id, state.position);
+    } else if (prev.current) {
+      // Scrubbing a paused (including restored) track is saved immediately.
+      persistPositionNow(state.current.id, state.position);
+    }
+  }
+});
 
 useLibrary.subscribe((st, prev) => {
   if (st.likes !== prev.likes) {

@@ -36,6 +36,8 @@ export default function Settings() {
   const current = usePlayer((s) => s.current);
   const autoplay = usePlayer((s) => s.autoplay);
   const setAutoplay = usePlayer((s) => s.setAutoplay);
+  const resumeOnOpen = usePlayer((s) => s.resumeOnOpen);
+  const setResumeOnOpen = usePlayer((s) => s.setResumeOnOpen);
   const crossfadeSeconds = usePlayer((s) => s.crossfadeSeconds);
   const setCrossfadeSeconds = usePlayer((s) => s.setCrossfadeSeconds);
   const audioQuality = usePlayer((s) => s.audioQuality);
@@ -385,6 +387,24 @@ export default function Settings() {
             style={[s.switch, autoplay && s.switchOn]}
           >
             <View style={[s.switchThumb, autoplay && s.switchThumbOn]} />
+          </Pressable>
+        </View>
+        <View style={s.divider} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Auto-play when I reopen the app</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Pick up the last song and queue automatically when the app opens
+            </Text>
+          </View>
+          <Pressable
+            testID="settings-resume-on-open-toggle"
+            accessibilityRole="switch"
+            accessibilityState={{ checked: resumeOnOpen }}
+            onPress={() => setResumeOnOpen(!resumeOnOpen)}
+            style={[s.switch, resumeOnOpen && s.switchOn]}
+          >
+            <View style={[s.switchThumb, resumeOnOpen && s.switchThumbOn]} />
           </Pressable>
         </View>
         <View style={s.divider} />
