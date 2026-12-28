@@ -23,7 +23,7 @@ import { nonBlockingStorage } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
 import { generateRadioMix } from './radioMix';
 import { logger } from '../utils/logger';
-import { useNetwork } from './network';
+import { probeConnectivity, useNetwork } from './network';
 import { canPlayNextOffline, decideTrackFailureAction } from './offlinePlaybackLogic';
 import {
   clampCrossfadeSeconds,
@@ -34,14 +34,18 @@ import {
 } from './audioQualityLogic';
 import {
   PLAYER_POSITION_KEY,
+  PLAYER_SESSION_KEY,
   PLAYER_STORAGE_KEY,
   arePersistSnapshotsEqual,
   mergePersistedPlayerState,
+  parsePersistedSession,
   parseSavedPosition,
   resolveResumePosition,
+  serializePersistedSession,
   serializeSavedPosition,
-  type PersistedPlayerData,
+  type PersistedPlayerSettings,
   type RepeatMode,
+  type SessionFields,
 } from './playerSessionLogic';
 
 export type { RepeatMode } from './playerSessionLogic';
@@ -178,23 +182,38 @@ let consecutiveAutoSkips = 0;
 let offlineSongsPlayed = 0;
 const trackRetryCounts = new Map<string, number>();
 const SKIP_DEBOUNCE_MS = 220;
-const POSITION_SAVE_INTERVAL_MS = 3000;
+const POSITION_SAVE_INTERVAL_MS = 1000;
+const SESSION_SAVE_DEBOUNCE_MS = 100;
 
 // Saved position of the restored track, applied once the same track actually
-// starts playing at a known duration.
-let pendingResume: { songId: string; position: number } | null = null;
+// starts playing at a known duration and confirmed once the native player
+// reaches the target.
+let pendingResume: {
+  songId: string;
+  position: number;
+  seekIssuedAt?: number;
+  lastSeekAt?: number;
+  seekAttempts?: number;
+} | null = null;
 let lastPositionWriteAt = 0;
 let lastPositionWriteSongId = '';
 let restoreHandled = false;
+let userActedBeforeHydration = false;
+
+// Session persistence (separate from settings so settings edits never rewrite
+// the queue). Snapshots are coalesced and serialized off the interaction path.
+let lastSessionSnapshot: SessionFields | null = null;
+let latestPendingSession: SessionFields | null = null;
+let sessionPersistTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * Persist storage for pb-player:
- * - Parses defensively (corrupt JSON yields null -> empty session, no crash).
- * - Skips redundant writes when the persisted snapshot is unchanged, so
- *   position/buffering status ticks do not re-serialize a 1600-song queue.
+ * Persist storage for pb-player settings only:
+ * - Parses defensively (corrupt JSON yields null -> defaults, no crash).
+ * - Skips redundant writes when the persisted snapshot is unchanged.
+ * - Session data lives in pb-session, so settings edits stay tiny.
  */
-function createPlayerPersistStorage(): PersistStorage<PersistedPlayerData> {
-  let lastSnapshot: PersistedPlayerData | null = null;
+function createPlayerPersistStorage(): PersistStorage<PersistedPlayerSettings> {
+  let lastSnapshot: PersistedPlayerSettings | null = null;
   let lastVersion: number | undefined;
 
   return {
@@ -207,7 +226,7 @@ function createPlayerPersistStorage(): PersistStorage<PersistedPlayerData> {
         const record = parsed as { state?: unknown; version?: unknown };
         if (!('state' in record)) return null;
         return {
-          state: record.state as PersistedPlayerData,
+          state: record.state as PersistedPlayerSettings,
           version: typeof record.version === 'number' ? record.version : 0,
         };
       } catch {
@@ -264,56 +283,344 @@ function flushPersistedPosition() {
   persistPositionNow(st.current.id, st.position);
 }
 
+function getSessionSnapshot(st: {
+  current: Song | null;
+  queue: Song[];
+  index: number;
+  duration: number;
+  from: string;
+}): SessionFields | null {
+  if (!st.current || st.queue.length === 0 || st.index < 0) return null;
+  return {
+    current: st.current,
+    queue: st.queue,
+    index: st.index,
+    duration: st.duration,
+    from: st.from,
+  };
+}
+
+function areSessionSnapshotsEqual(a: SessionFields | null, b: SessionFields | null): boolean {
+  return arePersistSnapshotsEqual(
+    a as unknown as Record<string, unknown> | null,
+    b as unknown as Record<string, unknown> | null,
+  );
+}
+
+function writeSessionSnapshot(snapshot: SessionFields) {
+  let encoded: string;
+  try {
+    encoded = serializePersistedSession(snapshot);
+  } catch {
+    return;
+  }
+  lastSessionSnapshot = snapshot;
+  void nonBlockingStorage.setItem(PLAYER_SESSION_KEY, encoded);
+}
+
+function scheduleSessionPersist(snapshotInput?: SessionFields | null) {
+  const snapshot = snapshotInput === undefined ? getSessionSnapshot(usePlayer.getState()) : snapshotInput;
+  if (!snapshot) return;
+  // Always record the newest snapshot (even if it equals what was persisted) so
+  // a pending older write cannot overwrite a reverted state.
+  latestPendingSession = snapshot;
+  if (sessionPersistTimer) return;
+  sessionPersistTimer = setTimeout(() => {
+    sessionPersistTimer = null;
+    const pending = latestPendingSession;
+    latestPendingSession = null;
+    if (!pending) return;
+    if (areSessionSnapshotsEqual(lastSessionSnapshot, pending)) return;
+    writeSessionSnapshot(pending);
+  }, SESSION_SAVE_DEBOUNCE_MS);
+}
+
+function flushSessionPersist() {
+  if (sessionPersistTimer) {
+    clearTimeout(sessionPersistTimer);
+    sessionPersistTimer = null;
+  }
+  const snapshot = latestPendingSession ?? getSessionSnapshot(usePlayer.getState());
+  latestPendingSession = null;
+  if (!snapshot) return;
+  if (areSessionSnapshotsEqual(lastSessionSnapshot, snapshot)) return;
+  writeSessionSnapshot(snapshot);
+}
+
+function clearPersistedSession() {
+  if (sessionPersistTimer) {
+    clearTimeout(sessionPersistTimer);
+    sessionPersistTimer = null;
+  }
+  latestPendingSession = null;
+  lastSessionSnapshot = null;
+  void nonBlockingStorage.removeItem(PLAYER_SESSION_KEY);
+  void nonBlockingStorage.removeItem(PLAYER_POSITION_KEY);
+  lastPositionWriteSongId = '';
+  lastPositionWriteAt = 0;
+}
+
+let lifecycleFlushSub: { remove: () => void } | null = null;
+let webLifecycleFlushInstalled = false;
+
+function installLifecycleFlush() {
+  if (Platform.OS === 'web') {
+    if (webLifecycleFlushInstalled) return;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    webLifecycleFlushInstalled = true;
+    const flush = () => {
+      flushPersistedPosition();
+      flushSessionPersist();
+    };
+    window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush();
+    });
+    return;
+  }
+  if (lifecycleFlushSub) return;
+  try {
+    lifecycleFlushSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        flushPersistedPosition();
+        flushSessionPersist();
+      }
+    });
+  } catch {
+    // ignore AppState registration failures on unsupported runtimes
+  }
+}
+
+function updateResolvedStreamUrl(songId: string, streamUrl: string) {
+  if (!streamUrl) return;
+  const st = usePlayer.getState();
+  const currentChanged = st.current?.id === songId && st.current.streamUrl !== streamUrl;
+  const queueChanged = st.queue.some((song) => song.id === songId && song.streamUrl !== streamUrl);
+  if (!currentChanged && !queueChanged) return;
+  usePlayer.setState({
+    ...(currentChanged && st.current ? { current: { ...st.current, streamUrl } } : {}),
+    ...(queueChanged
+      ? {
+          queue: st.queue.map((song) =>
+            song.id === songId && song.streamUrl !== streamUrl ? { ...song, streamUrl } : song,
+          ),
+        }
+      : {}),
+  });
+}
+
+function beginAutoResume(songId: string) {
+  const st = usePlayer.getState();
+  if (!st.current || st.current.id !== songId || player || st.playing) return;
+  userPaused = false;
+  usePlayer.setState({ playing: true, error: null });
+  startPlaybackWithFallback(st.current);
+}
+
+function showOfflineAutoResumeError() {
+  usePlayer.setState({ playing: false, buffering: false, error: 'No internet connection' });
+  useUi.getState().showToast('No internet connection');
+}
+
 function maybeAutoResumeRestored() {
   const st = usePlayer.getState();
   const song = st.current;
   if (!song) return;
   const hasLocalDownload =
     Platform.OS !== 'web' && Boolean(useDownloads.getState().getLocalUri(song.id));
-  if (useNetwork.getState().isOffline && !hasLocalDownload) {
-    usePlayer.setState({ playing: false, error: 'No internet connection' });
-    useUi.getState().showToast('No internet connection');
+  if (hasLocalDownload) {
+    beginAutoResume(song.id);
     return;
   }
-  userPaused = false;
-  usePlayer.setState({ playing: true, error: null });
-  startPlaybackWithFallback(song);
+  const net = useNetwork.getState();
+  if (net.connectivityKnown) {
+    if (net.isOffline) {
+      showOfflineAutoResumeError();
+      return;
+    }
+    beginAutoResume(song.id);
+    return;
+  }
+  // Native: wait for the connectivity probe before touching the audio engine
+  // so launching offline stays paused without starting a doomed stream.
+  const songId = song.id;
+  void probeConnectivity()
+    .then((online) => {
+      const cur = usePlayer.getState();
+      if (!cur.current || cur.current.id !== songId || cur.playing || player) return;
+      if (!online) {
+        showOfflineAutoResumeError();
+        return;
+      }
+      beginAutoResume(songId);
+    })
+    .catch(() => {
+      const cur = usePlayer.getState();
+      if (cur.current?.id === songId && !cur.playing && !player) showOfflineAutoResumeError();
+    });
+}
+
+type MergeablePlayerState = PlayerState & PlayerActions;
+
+/**
+ * Merge used by zustand hydration. If the user already started playback (or
+ * changed playback state) before async hydration finished, keep that live
+ * playback state instead of letting the old persisted session overwrite it.
+ */
+function mergeHydratedPlayerState<T extends MergeablePlayerState>(persisted: unknown, current: T): T {
+  const merged = mergePersistedPlayerState(persisted, current);
+  const liveSession =
+    current.current !== null ||
+    current.queue.length > 0 ||
+    current.index !== -1 ||
+    current.playing ||
+    current.position > 0 ||
+    current.duration !== 0 ||
+    current.error !== null ||
+    current.ytEmbedVideoId !== null ||
+    current.from !== 'Home';
+  const settingsTouched =
+    current.shuffle !== false ||
+    current.repeat !== 'off' ||
+    current.autoplay !== true ||
+    current.volume !== 1 ||
+    current.crossfadeSeconds !== 4 ||
+    current.audioQuality !== 'auto' ||
+    current.normalizeVolume !== true ||
+    current.resumeOnOpen !== false;
+  if (!liveSession) {
+    if (!settingsTouched) return merged;
+    return {
+      ...merged,
+      shuffle: current.shuffle,
+      repeat: current.repeat,
+      autoplay: current.autoplay,
+      volume: current.volume,
+      crossfadeSeconds: current.crossfadeSeconds,
+      audioQuality: current.audioQuality,
+      normalizeVolume: current.normalizeVolume,
+      resumeOnOpen: current.resumeOnOpen,
+    } as T;
+  }
+  userActedBeforeHydration = true;
+  return {
+    ...merged,
+    current: current.current,
+    queue: current.queue,
+    index: current.index,
+    duration: current.duration,
+    from: current.from,
+    position: current.position,
+    playing: current.playing,
+    buffering: current.buffering,
+    error: current.error,
+    ytEmbedVideoId: current.ytEmbedVideoId,
+    preShuffle: current.preShuffle,
+    shuffle: current.shuffle !== false ? current.shuffle : merged.shuffle,
+    repeat: current.repeat !== 'off' ? current.repeat : merged.repeat,
+    autoplay: current.autoplay !== true ? current.autoplay : merged.autoplay,
+    volume: current.volume !== 1 ? current.volume : merged.volume,
+    crossfadeSeconds: current.crossfadeSeconds !== 4 ? current.crossfadeSeconds : merged.crossfadeSeconds,
+    audioQuality: current.audioQuality !== 'auto' ? current.audioQuality : merged.audioQuality,
+    normalizeVolume: current.normalizeVolume !== true ? current.normalizeVolume : merged.normalizeVolume,
+    resumeOnOpen: current.resumeOnOpen !== false ? current.resumeOnOpen : merged.resumeOnOpen,
+  } as T;
 }
 
 async function restoreSessionAfterHydration() {
   if (restoreHandled) return;
   restoreHandled = true;
   try {
+    if (userActedBeforeHydration) return;
     const hydrated = usePlayer.getState();
-    const hydratedSongId = hydrated.current?.id;
-    if (!hydratedSongId || hydrated.queue.length === 0 || hydrated.index < 0) {
-      pendingResume = null;
-      return;
-    }
-    const rawPosition = await nonBlockingStorage.getItem(PLAYER_POSITION_KEY);
+    const initial = {
+      current: hydrated.current,
+      queue: hydrated.queue,
+      index: hydrated.index,
+      position: hydrated.position,
+    };
+    const [rawSession, rawPosition] = await Promise.all([
+      nonBlockingStorage.getItem(PLAYER_SESSION_KEY),
+      nonBlockingStorage.getItem(PLAYER_POSITION_KEY),
+    ]);
     const st = usePlayer.getState();
-    const current = st.current;
-    if (!current || st.queue.length === 0 || st.index < 0) {
-      pendingResume = null;
+    // The user already started playback (or changed the queue/position) while
+    // the separate keys were still loading: don't interfere.
+    if (
+      player ||
+      st.playing ||
+      st.current !== initial.current ||
+      st.current?.id !== initial.current?.id ||
+      st.queue !== initial.queue ||
+      st.index !== initial.index ||
+      st.position !== initial.position
+    ) {
       return;
     }
-    // The user already started playback (or picked another track) while the
-    // separate position key was still loading: don't interfere.
-    if (player || st.playing || current.id !== hydratedSongId) {
-      return;
+
+    if (rawSession != null) {
+      const parsed = parsePersistedSession(rawSession);
+      if (!parsed) {
+        // Dedicated session is corrupt/outdated: start empty, don't keep stale data.
+        pendingResume = null;
+        lastSessionSnapshot = null;
+        usePlayer.setState({
+          current: null,
+          queue: [],
+          index: -1,
+          duration: 0,
+          from: 'Home',
+          position: 0,
+          playing: false,
+          buffering: false,
+          error: null,
+        });
+        void nonBlockingStorage.removeItem(PLAYER_SESSION_KEY);
+        return;
+      }
+      const loaded: SessionFields = {
+        current: parsed.current,
+        queue: parsed.queue,
+        index: parsed.index,
+        duration: parsed.duration,
+        from: parsed.from,
+      };
+      lastSessionSnapshot = loaded;
+      usePlayer.setState({
+        current: loaded.current,
+        queue: loaded.queue,
+        index: loaded.index,
+        duration: loaded.duration,
+        from: loaded.from,
+      });
+    } else {
+      // First launch after upgrading from combined pb-player v2: keep any
+      // session restored from that legacy payload and persist it to pb-session.
+      const legacySnapshot = getSessionSnapshot(st);
+      if (!legacySnapshot) {
+        pendingResume = null;
+        usePlayer.setState({ position: 0, playing: false, buffering: false, error: null });
+        return;
+      }
+      scheduleSessionPersist(legacySnapshot);
     }
+
+    const active = usePlayer.getState();
+    const current = active.current;
+    if (!current) return;
     const saved = parseSavedPosition(rawPosition);
     let displayPosition = 0;
     if (saved && saved.songId === current.id) {
       pendingResume = saved.position > 0 ? { songId: current.id, position: saved.position } : null;
       const knownDuration =
-        st.duration > 0 ? st.duration : current.duration > 0 ? current.duration : 0;
+        active.duration > 0 ? active.duration : current.duration > 0 ? current.duration : 0;
       displayPosition = resolveResumePosition(saved.position, knownDuration);
     } else {
       pendingResume = null;
     }
     usePlayer.setState({ position: displayPosition, playing: false, buffering: false, error: null });
-    if (st.resumeOnOpen) {
+    if (active.resumeOnOpen) {
       maybeAutoResumeRestored();
     }
   } catch {
@@ -608,9 +915,26 @@ async function reconnectAudioService(): Promise<void> {
         const curPos = Number(player.currentTime);
         const curDur = Number(player.duration);
         const isPlaying = typeof player.playing === 'boolean' ? player.playing : st.playing;
+        const nextDuration = curDur > 0 ? curDur : st.duration;
+        let nextPosition = Number.isFinite(curPos) ? curPos : st.position;
+        const pending = pendingResume && pendingResume.songId === st.current.id ? pendingResume : null;
+        if (pending) {
+          const target = resolveResumePosition(
+            pending.position,
+            nextDuration > 0 ? nextDuration : st.current.duration,
+          );
+          // Never let native 0/failed-load position clobber the restored
+          // position while the saved seek is still pending.
+          if (
+            target > 0 &&
+            (!isPlaying || !Number.isFinite(curPos) || Math.abs(curPos - target) > 1)
+          ) {
+            nextPosition = st.position > 0 ? st.position : target;
+          }
+        }
         usePlayer.setState({
-          position: Number.isFinite(curPos) ? curPos : st.position,
-          duration: curDur > 0 ? curDur : st.duration,
+          position: nextPosition,
+          duration: nextDuration,
           playing: isPlaying,
         });
       } catch {
@@ -666,25 +990,68 @@ function ensurePlaylist(): AudioPlaylist {
           : (st.current.duration > 0 ? st.current.duration : st.duration);
         const statusPosition = Number(s.currentTime);
         const isPlaying = typeof s.playing === 'boolean' ? s.playing : st.playing;
+        const bufferingNow = Boolean(s.isBuffering);
         const pending = pendingResume && pendingResume.songId === st.current.id ? pendingResume : null;
-        const pendingNotStarted = Boolean(pending) && !(duration > 0 && isPlaying);
+        // Wait until the stream is actually playing (not buffering) before
+        // seeking, so a failed/expired link never gets its pending resume
+        // cleared by a seek on a stream that never produced audio.
+        const pendingNotStarted = Boolean(pending) && !(duration > 0 && isPlaying && !bufferingNow);
         let position = pendingNotStarted
           ? st.position
           : resolveSeekPosition(statusPosition, st.position);
         if (pending && !pendingNotStarted) {
           // The restored track actually started playing at a known duration:
-          // apply the saved position once (or start from 0 near the end).
+          // apply the saved position (or start from 0 near the end) and keep
+          // it pending until native playback confirms the seek landed. If the
+          // load fails and the fallback stream reloads, the next status tick
+          // sees the pending target and seeks again instead of restarting at 0.
           const target = resolveResumePosition(pending.position, duration);
-          pendingResume = null;
-          if (target > 0) {
+          if (target <= 0) {
+            pendingResume = null;
+            lastSeekTarget = null;
+          } else if (pending.seekIssuedAt === undefined) {
+            const now = Date.now();
+            pending.seekIssuedAt = now;
+            pending.lastSeekAt = now;
+            pending.seekAttempts = 0;
             position = target;
-            lastSeekTarget = { position: target, untilMs: Date.now() + 1500 };
+            lastSeekTarget = { position: target, untilMs: now + 1500 };
             try {
               Promise.resolve(player?.seekTo(target)).catch(() => {
                 lastSeekTarget = null;
               });
             } catch {
               lastSeekTarget = null;
+            }
+          } else {
+            const now = Date.now();
+            const landed =
+              Number.isFinite(statusPosition) && statusPosition >= 0 && statusPosition >= target - 1;
+            if (landed) {
+              pendingResume = null;
+              lastSeekTarget = null;
+              position = statusPosition;
+            } else if (now - pending.seekIssuedAt > 5000) {
+              // Give up hiding the native position if seeks keep failing.
+              pendingResume = null;
+              lastSeekTarget = null;
+              position = resolveSeekPosition(statusPosition, st.position);
+            } else {
+              // Not landed yet: keep showing the restored target and retry the
+              // seek a couple of times if the first one was dropped during load.
+              position = target;
+              if (now - (pending.lastSeekAt ?? pending.seekIssuedAt) > 1200 && (pending.seekAttempts ?? 0) < 2) {
+                pending.seekAttempts = (pending.seekAttempts ?? 0) + 1;
+                pending.lastSeekAt = now;
+                lastSeekTarget = { position: target, untilMs: now + 1500 };
+                try {
+                  Promise.resolve(player?.seekTo(target)).catch(() => {
+                    lastSeekTarget = null;
+                  });
+                } catch {
+                  lastSeekTarget = null;
+                }
+              }
             }
           }
         }
@@ -695,10 +1062,12 @@ function ensurePlaylist(): AudioPlaylist {
         usePlayer.setState({
           position,
           duration,
-          buffering: Boolean(s.isBuffering),
+          buffering: bufferingNow,
           playing: isPlaying,
         });
-        const trackResult = advancePlayTracker(playTracker, st.current, position, isPlaying);
+        const trackerPosition =
+          Number.isFinite(statusPosition) && statusPosition >= 0 ? statusPosition : position;
+        const trackResult = advancePlayTracker(playTracker, st.current, trackerPosition, isPlaying);
         playTracker = trackResult.nextTracker;
         if (trackResult.action === 'record') {
           useListeningHistory.getState().recordPlay(trackResult.event);
@@ -861,6 +1230,11 @@ function load(song: Song, url: string) {
   if (sleepFadeInterval) {
     clearInterval(sleepFadeInterval);
     sleepFadeInterval = null;
+  }
+  // Persist a refreshed/fallback stream URL so the next reopen/replay does not
+  // start from a stale (expired) link again.
+  if (/^https?:\/\//i.test(url) && url !== song.streamUrl) {
+    updateResolvedStreamUrl(song.id, url);
   }
   try {
     const st = usePlayer.getState();
@@ -1607,6 +1981,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   name: PLAYER_STORAGE_KEY,
   version: 2,
   storage: createPlayerPersistStorage(),
+  // Settings only: tiny writes on volume/quality/repeat changes. The playback
+  // session lives under PLAYER_SESSION_KEY so settings edits never rewrite the queue.
   partialize: (s) => ({
     shuffle: s.shuffle,
     repeat: s.repeat,
@@ -1616,14 +1992,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     audioQuality: s.audioQuality,
     normalizeVolume: s.normalizeVolume,
     resumeOnOpen: s.resumeOnOpen,
-    current: s.current,
-    queue: s.queue,
-    index: s.index,
-    duration: s.duration,
-    from: s.from,
   }),
-  migrate: (persisted) => persisted as PersistedPlayerData,
-  merge: (persisted, current) => mergePersistedPlayerState(persisted, current),
+  migrate: (persisted) => persisted as PersistedPlayerSettings,
+  merge: (persisted, current) => mergeHydratedPlayerState(persisted, current),
   onRehydrateStorage: () => (state) => {
     if (state) void restoreSessionAfterHydration();
   },
@@ -1631,6 +2002,28 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
 usePlayer.subscribe((state, prev) => {
   const songChanged = state.current?.id !== prev.current?.id;
+
+  // Session (queue/current/index): coalesced and debounced off the interaction
+  // path, bounded in size, and skipped when only position/buffering changed.
+  if (state.current) {
+    // Ignore sub-second native duration jitter so status ticks don't rewrite
+    // the queue; only a meaningful duration change (e.g. 0 -> real) counts.
+    const durationChanged =
+      (prev.duration === 0 && state.duration > 0) ||
+      Math.abs(state.duration - prev.duration) > 1;
+    if (
+      state.current !== prev.current ||
+      state.queue !== prev.queue ||
+      state.index !== prev.index ||
+      state.from !== prev.from ||
+      durationChanged
+    ) {
+      scheduleSessionPersist();
+    }
+  } else if (prev.current) {
+    clearPersistedSession();
+  }
+
   const justPaused = prev.playing && !state.playing;
   if (!state.current) return;
   if (justPaused) {
@@ -1650,6 +2043,8 @@ usePlayer.subscribe((state, prev) => {
     }
   }
 });
+
+installLifecycleFlush();
 
 useLibrary.subscribe((st, prev) => {
   if (st.likes !== prev.likes) {

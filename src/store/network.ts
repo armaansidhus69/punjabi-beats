@@ -4,8 +4,14 @@ import { useUi } from './ui';
 
 interface NetworkState {
   isOffline: boolean;
+  /** False on native until the first connectivity probe settles. */
+  connectivityKnown: boolean;
   setOffline: (offline: boolean) => void;
 }
+
+const initialKnown =
+  useUi.getState().offlineOnly ||
+  (Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean');
 
 export const useNetwork = create<NetworkState>((set, get) => ({
   isOffline:
@@ -13,43 +19,46 @@ export const useNetwork = create<NetworkState>((set, get) => ({
     (Platform.OS === 'web' && typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
       ? !navigator.onLine
       : false),
+  connectivityKnown: initialKnown,
   setOffline: (offline) => {
     const effective = useUi.getState().offlineOnly ? true : offline;
-    if (get().isOffline !== effective) {
-      set({ isOffline: effective });
+    if (get().isOffline !== effective || !get().connectivityKnown) {
+      set({ isOffline: effective, connectivityKnown: true });
     }
   },
 }));
 
 const PROBE_URL = 'https://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam/health';
 let monitorStarted = false;
-let probeInFlight = false;
+let probePromise: Promise<boolean> | null = null;
 
-export async function probeConnectivity(): Promise<boolean> {
+export function probeConnectivity(): Promise<boolean> {
   if (useUi.getState().offlineOnly) {
     useNetwork.getState().setOffline(true);
-    return false;
+    return Promise.resolve(false);
   }
   if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.onLine === false) {
     useNetwork.getState().setOffline(true);
-    return false;
+    return Promise.resolve(false);
   }
-  if (probeInFlight) return !useNetwork.getState().isOffline;
-  probeInFlight = true;
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 3000);
-  try {
-    const res = await fetch(PROBE_URL, { method: 'GET', signal: ac.signal });
-    const ok = res.ok || res.status < 500;
-    useNetwork.getState().setOffline(!ok);
-    return ok;
-  } catch {
-    useNetwork.getState().setOffline(true);
-    return false;
-  } finally {
-    clearTimeout(timer);
-    probeInFlight = false;
-  }
+  if (probePromise) return probePromise;
+  probePromise = (async () => {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 3000);
+    try {
+      const res = await fetch(PROBE_URL, { method: 'GET', signal: ac.signal });
+      const ok = res.ok || res.status < 500;
+      useNetwork.getState().setOffline(!ok);
+      return ok;
+    } catch {
+      useNetwork.getState().setOffline(true);
+      return false;
+    } finally {
+      clearTimeout(timer);
+      probePromise = null;
+    }
+  })();
+  return probePromise;
 }
 
 export function startNetworkMonitor(): () => void {

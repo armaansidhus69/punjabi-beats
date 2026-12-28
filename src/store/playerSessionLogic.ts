@@ -9,8 +9,11 @@ import type { AudioQuality } from './audioQualityLogic';
 export type RepeatMode = 'off' | 'all' | 'one';
 
 export const PLAYER_STORAGE_KEY = 'pb-player';
+export const PLAYER_SESSION_KEY = 'pb-session';
 export const PLAYER_POSITION_KEY = 'pb-player-pos';
 export const RESUME_TAIL_SECONDS = 5;
+/** Upper bound for the persisted queue (AutoDJ can grow the live queue without limit). */
+export const MAX_PERSISTED_QUEUE = 2000;
 
 const REPEAT_MODES: RepeatMode[] = ['off', 'all', 'one'];
 const AUDIO_QUALITIES: AudioQuality[] = ['auto', 'high', 'low'];
@@ -20,7 +23,7 @@ export interface SavedPosition {
   position: number;
 }
 
-export interface PersistedPlayerData {
+export interface PersistedPlayerSettings {
   shuffle: boolean;
   repeat: RepeatMode;
   autoplay: boolean;
@@ -29,12 +32,18 @@ export interface PersistedPlayerData {
   audioQuality: AudioQuality;
   normalizeVolume: boolean;
   resumeOnOpen: boolean;
+}
+
+export interface SessionFields {
   current: Song | null;
   queue: Song[];
   index: number;
   duration: number;
   from: string;
 }
+
+/** Legacy combined pb-player payload (v2 stored settings + session together). */
+export interface PersistedPlayerData extends PersistedPlayerSettings, SessionFields {}
 
 export interface RestoredSession {
   current: Song;
@@ -200,6 +209,45 @@ export function parseSavedPosition(raw: string | null | undefined): SavedPositio
       return null;
     }
     return { songId, position };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bounds the persisted queue around the current song while keeping the live
+ * queue untouched. Queues up to MAX_PERSISTED_QUEUE (e.g. 1600 songs) are kept
+ * in full; larger AutoDJ queues keep a centered window around the active song.
+ */
+export function pickPersistedSession(state: SessionFields): SessionFields {
+  const length = state.queue.length;
+  if (length <= MAX_PERSISTED_QUEUE) {
+    return { ...state, queue: state.queue };
+  }
+  const validIndex = state.index >= 0 && state.index < length;
+  const anchor = validIndex ? state.index : 0;
+  const half = Math.floor((MAX_PERSISTED_QUEUE - 1) / 2);
+  const start = Math.max(0, Math.min(anchor - half, length - MAX_PERSISTED_QUEUE));
+  return {
+    ...state,
+    queue: state.queue.slice(start, start + MAX_PERSISTED_QUEUE),
+    index: validIndex ? anchor - start : state.index,
+  };
+}
+
+export function serializePersistedSession(state: SessionFields): string {
+  return JSON.stringify(pickPersistedSession(state));
+}
+
+/**
+ * Parses the dedicated pb-session payload. Corrupt/outdated data returns null
+ * so the app can start with an empty session.
+ */
+export function parsePersistedSession(raw: string | null | undefined): RestoredSession | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return validatePlayerSession(parsed);
   } catch {
     return null;
   }

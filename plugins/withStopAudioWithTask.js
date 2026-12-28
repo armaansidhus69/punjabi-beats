@@ -15,6 +15,9 @@ function findBlockEnd(src, openBraceIndex) {
   let depth = 0;
   let i = openBraceIndex;
   let inString = false;
+  let inRawString = false;
+  let inChar = false;
+  let inBacktick = false;
   let inLineComment = false;
   let inBlockComment = false;
   while (i < src.length) {
@@ -27,17 +30,34 @@ function findBlockEnd(src, openBraceIndex) {
         inBlockComment = false;
         i += 1;
       }
+    } else if (inRawString) {
+      if (ch === '"' && next === '"' && src[i + 2] === '"') {
+        inRawString = false;
+        i += 2;
+      }
     } else if (inString) {
       if (ch === '\\') i += 1;
       else if (ch === '"') inString = false;
+    } else if (inChar) {
+      if (ch === '\\') i += 1;
+      else if (ch === "'") inChar = false;
+    } else if (inBacktick) {
+      if (ch === '`') inBacktick = false;
     } else if (ch === '/' && next === '/') {
       inLineComment = true;
       i += 1;
     } else if (ch === '/' && next === '*') {
       inBlockComment = true;
       i += 1;
+    } else if (ch === '"' && next === '"' && src[i + 2] === '"') {
+      inRawString = true;
+      i += 2;
     } else if (ch === '"') {
       inString = true;
+    } else if (ch === "'") {
+      inChar = true;
+    } else if (ch === '`') {
+      inBacktick = true;
     } else if (ch === '{') {
       depth += 1;
     } else if (ch === '}') {
@@ -91,10 +111,25 @@ function patchAudioControlsService(projectRoot) {
     'service',
     'AudioControlsService.kt',
   );
-  if (!fs.existsSync(target)) return;
+  if (!fs.existsSync(target)) {
+    throw new Error(
+      `[withStopAudioWithTask] ${target} not found. expo-audio's Android service moved or was removed; update plugins/withStopAudioWithTask.js so swipe-away still stops playback.`,
+    );
+  }
   let src = fs.readFileSync(target, 'utf8');
-  if (src.includes(PATCH_MARKER)) return;
-  if (!src.includes(DESTROY_SIGNATURE)) return;
+  if (src.includes(PATCH_MARKER)) {
+    if (!src.includes('override fun onTaskRemoved(') || !src.includes('super.onDestroy()')) {
+      throw new Error(
+        '[withStopAudioWithTask] patched AudioControlsService.kt no longer contains the expected onTaskRemoved/onDestroy code. Re-apply the patch for the current expo-audio version.',
+      );
+    }
+    return;
+  }
+  if (!src.includes(DESTROY_SIGNATURE)) {
+    throw new Error(
+      `[withStopAudioWithTask] AudioControlsService.kt is missing "${DESTROY_SIGNATURE}". expo-audio likely changed onDestroy(); update plugins/withStopAudioWithTask.js.`,
+    );
+  }
 
   // Drop any previous onTaskRemoved override (old patch version or upstream).
   src = removeFunction(src, 'override fun onTaskRemoved');
@@ -104,7 +139,11 @@ function patchAudioControlsService(projectRoot) {
   const destroyIdx = src.indexOf(DESTROY_SIGNATURE);
   const openBrace = destroyIdx + DESTROY_SIGNATURE.length - 1;
   const superIdx = src.indexOf('super.onDestroy()', openBrace);
-  if (superIdx === -1) return;
+  if (superIdx === -1) {
+    throw new Error(
+      '[withStopAudioWithTask] could not find super.onDestroy() inside onDestroy(); update plugins/withStopAudioWithTask.js.',
+    );
+  }
   const prologue =
     '\n' +
     '    ' +
@@ -114,7 +153,8 @@ function patchAudioControlsService(projectRoot) {
     '    try { hideNotification() } catch (_: Exception) {}\n' +
     '    try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}\n' +
     '    ';
-  src = src.slice(0, openBrace + 1) + prologue + src.slice(superIdx);
+  // Prepend the stop prologue while keeping any existing onDestroy cleanup code.
+  src = src.slice(0, openBrace + 1) + prologue + src.slice(openBrace + 1);
 
   const canonicalTaskRemoved = `  ${PATCH_MARKER}
   override fun onTaskRemoved(rootIntent: Intent?) {
@@ -132,6 +172,17 @@ function patchAudioControlsService(projectRoot) {
 `;
   const destroyLineStart = src.lastIndexOf('\n', src.indexOf(DESTROY_SIGNATURE)) + 1;
   src = src.slice(0, destroyLineStart) + canonicalTaskRemoved + src.slice(destroyLineStart);
+
+  // Fail the prebuild if the expected result is not actually present.
+  const hiddenBeforeClear =
+    src.includes('override fun onTaskRemoved(rootIntent: Intent?)') &&
+    src.indexOf('hideNotification()', src.indexOf('override fun onTaskRemoved(')) <
+      src.indexOf('clearSessionInternal()', src.indexOf('override fun onTaskRemoved('));
+  if (!hiddenBeforeClear || !src.includes(PATCH_MARKER)) {
+    throw new Error(
+      '[withStopAudioWithTask] failed to verify the AudioControlsService.kt patch (onTaskRemoved/hideNotification).',
+    );
+  }
 
   fs.writeFileSync(target, src, 'utf8');
 }
@@ -168,7 +219,7 @@ function ensurePlaybackService(manifest) {
   service['intent-filter'] = filters;
 }
 
-module.exports = function withStopAudioWithTask(config) {
+function withStopAudioWithTask(config) {
   config = withAndroidManifest(config, (cfg) => {
     ensurePlaybackService(cfg.modResults);
     return cfg;
@@ -181,4 +232,13 @@ module.exports = function withStopAudioWithTask(config) {
       return cfg;
     },
   ]);
+}
+
+module.exports = withStopAudioWithTask;
+module.exports._internal = {
+  findBlockEnd,
+  removeFunction,
+  patchAudioControlsService,
+  ensurePlaybackService,
+  PATCH_MARKER,
 };

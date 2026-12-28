@@ -9,7 +9,7 @@
 ## 1. Tech Stack & Targets
 
 - **Framework:** Expo `~58.1.2`, React `19.3.0`, React Native `0.88.2`, Expo Router `^58.0.35` (`expo-router/entry`).
-- **State Management:** Zustand `^5.1.0` with AsyncStorage persistence (`src/store/asyncPersistStorage.ts`). The playback session and position persist under `pb-player` / `pb-player-pos` via `src/store/playerSessionLogic.ts`.
+- **State Management:** Zustand `^5.1.0` with AsyncStorage persistence (`src/store/asyncPersistStorage.ts`). Player settings persist under `pb-player` (small, frequent writes), the playback session under `pb-session` (debounced, bounded to 2000 songs around the current track), and the last position under `pb-player-pos` via `src/store/playerSessionLogic.ts`.
 - **Audio & Media:** `expo-audio`, `expo-image`, `expo-blur`, `expo-linear-gradient`, `react-native-svg`.
 - **Auth & Realtime Jam:** `@supabase/supabase-js` + Supabase Edge Function (`supabase/functions/jam/index.ts` on Deno).
 - **Desktop:** Electron (`electron/main.js`) + `electron-builder` (NSIS installer & portable `.exe`).
@@ -62,8 +62,8 @@ punjabi-beats-react/
 - Central playback store (`usePlayer`) backed by `expo-audio`.
 - **Sequential playback chain & debouncing:** `next()` and `prev()` are debounced (`SKIP_DEBOUNCE_MS = 220`); track loads (`startPlaybackWithFallback` -> `loadForCurrentBrowser` -> `load`) run sequentially via `playbackChain` with stale 4-second fallback timers cancelled. Async/native player calls are wrapped in `try/catch`.
 - **Background/lifecycle reconnect:** Reconnects/rehydrates the audio service when returning from background without blocking the main thread.
-- **Resume on reopen:** Persists the session (`current`, `queue`, `index`, `duration`, `from`) in `pb-player` alongside settings, plus the last position in `pb-player-pos` (throttled every 3s while playing, flushed on pause/background). Reopening restores the song/queue paused at the saved position (position within the last 5s starts from 0). Settings → Playback → **Auto-play when I reopen the app** (`resumeOnOpen`, default off) resumes automatically on launch; offline launches stay paused with an error and pressing play retries/refreshes the stream. Pure validation/merge helpers live in `src/store/playerSessionLogic.ts`; corrupt or outdated saved data falls back to an empty session.
-- **Swipe-away stop (Android):** `plugins/withStopAudioWithTask.js` enforces the expo-audio playback service manifest attrs (`stopWithTask="false"`, `exported="false"`, `foregroundServiceType="mediaPlayback"`, Media3 `MediaSessionService` intent filter) and patches `AudioControlsService` so `onTaskRemoved()`/`onDestroy()` stop the player, clear the media session, and remove the notification + lock-screen card.
+- **Resume on reopen:** Settings persist in `pb-player`; the session (`current`, `queue`, `index`, `duration`, `from`) persists separately in `pb-session` (debounced writes, queues over 2000 songs windowed around the current track); the last position persists in `pb-player-pos` (throttled every 1s while playing, flushed on pause, scrub, song change, and background/pagehide). Reopening restores the song/queue paused at the saved position (position within the last 5s starts from 0); the restored position stays pending until native playback confirms the seek so fallback reloads re-seek, and it is never clobbered by reconnect/status ticks. If the user starts playback before async hydration finishes, hydration keeps the live session instead of overwriting it. Settings → Playback → **Auto-play when I reopen the app** (`resumeOnOpen`, default off) resumes automatically once connectivity is known; offline launches stay paused with an error and pressing play retries/refreshes the stream. Fetched fallback stream URLs are written back to the current song/queue. Pure validation/merge helpers live in `src/store/playerSessionLogic.ts`; corrupt or outdated saved data falls back to an empty session.
+- **Swipe-away stop (Android):** `plugins/withStopAudioWithTask.js` enforces the expo-audio playback service manifest attrs (`stopWithTask="false"`, `exported="false"`, `foregroundServiceType="mediaPlayback"`, Media3 `MediaSessionService` intent filter) and patches `AudioControlsService` so `onTaskRemoved()`/`onDestroy()` stop the player, clear the media session, and remove the notification + lock-screen card. The plugin throws during prebuild if expo-audio moves/changes the Kotlin service instead of failing silently; transform tests live in `src/store/__tests__/withStopAudioWithTask.test.ts`.
 - **Stream resolution:** JioSaavn primary (`src/api/saavn.ts`) with InnerTubeX (`src/api/innertubex.ts`), engine fallback (`src/api/engineFallback.ts`), and Audius fallback.
 
 ### Library, Playlists, Cloud Sync, Downloads & Imports (`src/store/library.ts`, `src/store/librarySync.ts`, `src/store/downloads.ts`, `src/store/spotifyImport.ts`, `src/store/csvImport.ts`)
@@ -97,7 +97,7 @@ punjabi-beats-react/
 Run all commands from `punjabi-beats-react/`:
 
 ```bash
-npm test                                    # Node test runner (151 unit tests across src/*/__tests__)
+npm test                                    # Node test runner (159 unit tests across src/*/__tests__)
 npx tsc --noEmit                            # TypeScript check (note: supabase/functions Edge functions use Deno globals; ignore those supabase-only errors)
 npx expo start                              # Start Expo dev server
 npm run desktop                             # Run Electron desktop app

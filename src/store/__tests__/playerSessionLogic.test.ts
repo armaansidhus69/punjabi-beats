@@ -2,12 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Song } from '../../api/saavn.ts';
 import {
+  MAX_PERSISTED_QUEUE,
   RESUME_TAIL_SECONDS,
   arePersistSnapshotsEqual,
   mergePersistedPlayerState,
+  parsePersistedSession,
   parseSavedPosition,
+  pickPersistedSession,
   resolveResumePosition,
   sanitizeSong,
+  serializePersistedSession,
   serializeSavedPosition,
   validatePlayerSession,
   type PersistedPlayerData,
@@ -245,6 +249,94 @@ test('position key serialization round-trips and rejects corrupt values', () => 
   assert.equal(parseSavedPosition(JSON.stringify({ songId: '', position: 5 })), null);
   assert.equal(parseSavedPosition(JSON.stringify({ songId: 'a', position: '5' })), null);
   assert.equal(parseSavedPosition(JSON.stringify({ songId: 'a', position: -1 })), null);
+});
+
+test('pickPersistedSession keeps a 1600-song queue intact and bounds larger queues around the current song', () => {
+  const full = makeQueue(1600);
+  const kept = pickPersistedSession(makeSession(full, 1234));
+  assert.equal(kept.queue.length, 1600);
+  assert.equal(kept.index, 1234);
+  assert.equal(kept.queue[kept.index].id, 's1234');
+
+  const huge = makeQueue(3000);
+  const bounded = pickPersistedSession(makeSession(huge, 2500));
+  assert.equal(MAX_PERSISTED_QUEUE, 2000);
+  assert.equal(bounded.queue.length, 2000);
+  assert.equal(bounded.queue[bounded.index].id, 's2500');
+  assert.equal(bounded.current?.id, 's2500');
+  assert.equal(bounded.queue[0].id, 's1000');
+
+  // Near the start and end of the queue the window is clamped, never oversized.
+  const atStart = pickPersistedSession(makeSession(huge, 5));
+  assert.equal(atStart.queue.length, 2000);
+  assert.equal(atStart.queue[atStart.index].id, 's5');
+  const atEnd = pickPersistedSession(makeSession(huge, 2999));
+  assert.equal(atEnd.queue.length, 2000);
+  assert.equal(atEnd.queue[atEnd.index].id, 's2999');
+});
+
+function makeSession(queue: Song[], index: number) {
+  return {
+    current: queue[index],
+    queue,
+    index,
+    duration: queue[index].duration,
+    from: 'Home',
+  };
+}
+
+test('session serialization round-trips, caps large queues, and rejects corrupt payloads', () => {
+  const queue = makeQueue(1600);
+  const raw = serializePersistedSession(makeSession(queue, 900));
+  const parsed = parsePersistedSession(raw);
+  assert.ok(parsed);
+  assert.equal(parsed.queue.length, 1600);
+  assert.equal(parsed.index, 900);
+  assert.equal(parsed.current.id, 's900');
+  assert.equal(parsed.duration, 200);
+
+  const huge = makeQueue(2600);
+  const boundedRaw = serializePersistedSession(makeSession(huge, 2000));
+  const bounded = parsePersistedSession(boundedRaw);
+  assert.ok(bounded);
+  assert.equal(bounded.queue.length, MAX_PERSISTED_QUEUE);
+  assert.equal(bounded.current.id, 's2000');
+  assert.equal(bounded.current.streamUrl, 'https://example.com/s2000.mp3');
+
+  assert.equal(parsePersistedSession(null), null);
+  assert.equal(parsePersistedSession(''), null);
+  assert.equal(parsePersistedSession('{broken'), null);
+  assert.equal(parsePersistedSession('null'), null);
+  assert.equal(parsePersistedSession(JSON.stringify({ current: null, queue: [], index: -1 })), null);
+  assert.equal(parsePersistedSession(JSON.stringify({ current: makeSong('x'), queue: makeQueue(3), index: 0 })), null);
+});
+
+test('mergePersistedPlayerState restores settings from a settings-only pb-player v3 payload with an empty session', () => {
+  const defaults = makeDefaults();
+  const merged = mergePersistedPlayerState(
+    {
+      shuffle: true,
+      repeat: 'one',
+      autoplay: false,
+      volume: 0.35,
+      crossfadeSeconds: 8,
+      audioQuality: 'high',
+      normalizeVolume: false,
+      resumeOnOpen: true,
+    },
+    defaults,
+  );
+  assert.equal(merged.shuffle, true);
+  assert.equal(merged.repeat, 'one');
+  assert.equal(merged.autoplay, false);
+  assert.equal(merged.volume, 0.35);
+  assert.equal(merged.crossfadeSeconds, 8);
+  assert.equal(merged.audioQuality, 'high');
+  assert.equal(merged.normalizeVolume, false);
+  assert.equal(merged.resumeOnOpen, true);
+  assert.equal(merged.current, null);
+  assert.deepEqual(merged.queue, []);
+  assert.equal(merged.index, -1);
 });
 
 test('arePersistSnapshotsEqual skips status ticks that do not touch persisted fields', () => {
