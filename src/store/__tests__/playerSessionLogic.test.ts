@@ -324,6 +324,48 @@ test('session serialization round-trips, caps large queues, and rejects corrupt 
   assert.equal(parsePersistedSession(JSON.stringify({ current: makeSong('x'), queue: makeQueue(3), index: 0 })), null);
 });
 
+test('serializePersistedSession reuses cached queue JSON across track changes and invalidates on new arrays', () => {
+  const queue = makeQueue(1600);
+  const base = makeSession(queue, 10, queue);
+  const first = serializePersistedSession(base);
+  const parsedFirst = parsePersistedSession(first);
+  assert.ok(parsedFirst);
+  assert.equal(parsedFirst.queue.length, 1600);
+  assert.equal(parsedFirst.preShuffle.length, 1600);
+  assert.equal(parsedFirst.current.id, 's10');
+
+  // Same queue/preShuffle refs, new current/index: output must still be valid JSON.
+  const next = serializePersistedSession({ ...base, current: queue[11], index: 11 });
+  const parsedNext = parsePersistedSession(next);
+  assert.ok(parsedNext);
+  assert.equal(parsedNext.index, 11);
+  assert.equal(parsedNext.current.id, 's11');
+  assert.deepEqual(parsedNext.preShuffle.map((s) => s.id), queue.map((s) => s.id));
+
+  // A replaced queue array (e.g. resolved stream URL update) must not use stale JSON.
+  const updatedQueue = queue.map((s, i) =>
+    i === 11 ? { ...s, streamUrl: 'https://fresh.example/s11.mp3' } : s,
+  );
+  const updated = parsePersistedSession(
+    serializePersistedSession({ ...base, queue: updatedQueue, current: updatedQueue[11], index: 11 }),
+  );
+  assert.ok(updated);
+  assert.equal(updated.current.streamUrl, 'https://fresh.example/s11.mp3');
+  assert.equal(updated.queue[11].streamUrl, 'https://fresh.example/s11.mp3');
+
+  // Note: preShuffle still holds the old queue reference, so it keeps its own cached JSON.
+  const legacyNoPre = serializePersistedSession({
+    current: queue[0],
+    queue,
+    index: 0,
+    duration: 200,
+    from: 'Home',
+  } as unknown as Parameters<typeof serializePersistedSession>[0]);
+  const parsedLegacy = parsePersistedSession(legacyNoPre);
+  assert.ok(parsedLegacy);
+  assert.deepEqual(parsedLegacy.preShuffle, []);
+});
+
 test('restored session keeps preShuffle so shuffle can be turned off after reopen', () => {
   const orig = makeQueue(8);
   const byId = new Map(orig.map((s) => [s.id, s]));

@@ -257,8 +257,38 @@ export function pickPersistedSession(state: SessionFields): SessionFields {
   };
 }
 
+// Queue arrays and their Song entries are treated as immutable by the store
+// (changes replace the array/object), so the JSON text for a given array
+// reference can be cached. Track changes only swap `current`/`index` while
+// reusing the same 1600-song queue, which avoids re-stringifying the whole
+// queue on every save.
+const queueJsonCache = new WeakMap<Song[], string>();
+const preShuffleJsonCache = new WeakMap<Song[], string>();
+
+function cachedArrayJson(cache: WeakMap<Song[], string>, list: Song[]): string {
+  const cached = cache.get(list);
+  if (cached !== undefined) return cached;
+  const json = JSON.stringify(list);
+  cache.set(list, json);
+  return json;
+}
+
 export function serializePersistedSession(state: SessionFields): string {
-  return JSON.stringify(pickPersistedSession(state));
+  if (state.queue.length > MAX_PERSISTED_QUEUE) {
+    return JSON.stringify(pickPersistedSession(state));
+  }
+  const preShuffle = Array.isArray(state.preShuffle) ? state.preShuffle : [];
+  const queueJson = cachedArrayJson(queueJsonCache, state.queue);
+  const preShuffleJson = cachedArrayJson(preShuffleJsonCache, preShuffle);
+  // Compose the same object shape/order as JSON.stringify(pickPersistedSession).
+  return (
+    `{"current":${JSON.stringify(state.current)}` +
+    `,"queue":${queueJson}` +
+    `,"index":${JSON.stringify(state.index)}` +
+    `,"duration":${JSON.stringify(state.duration)}` +
+    `,"from":${JSON.stringify(state.from)}` +
+    `,"preShuffle":${preShuffleJson}}`
+  );
 }
 
 /**

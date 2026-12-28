@@ -97,7 +97,7 @@ punjabi-beats-react/
 Run all commands from `punjabi-beats-react/`:
 
 ```bash
-npm test                                    # Node test runner (160 unit tests across src/*/__tests__)
+npm test                                    # Node test runner (161 unit tests across src/*/__tests__)
 npx tsc --noEmit                            # TypeScript check (note: supabase/functions Edge functions use Deno globals; ignore those supabase-only errors)
 npx expo start                              # Start Expo dev server
 npm run desktop                             # Run Electron desktop app
