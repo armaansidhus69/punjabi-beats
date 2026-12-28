@@ -55,6 +55,15 @@
     "lint": "expo lint"
   },
   "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-audio"
+        ]
+      }
+    }
+  },
   "build": {
     "appId": "com.punjabibeats.app",
     "productName": "Punjabi Beats",

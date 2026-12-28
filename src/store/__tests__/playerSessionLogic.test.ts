@@ -7,9 +7,11 @@ import {
   RESUME_TAIL_SECONDS,
   arePersistSnapshotsEqual,
   mergePersistedPlayerState,
+  parseNativeResumeSnapshot,
   parsePersistedSession,
   parseSavedPosition,
   pickPersistedSession,
+  pickResumePosition,
   resolveResumePosition,
   sanitizeSong,
   serializePersistedSession,
@@ -241,9 +243,29 @@ test('resolveResumePosition applies the last-5-seconds rule and needs a known du
 });
 
 test('position key serialization round-trips and rejects corrupt values', () => {
-  const raw = serializeSavedPosition('song-1', 123.4567);
-  assert.deepEqual(parseSavedPosition(raw), { songId: 'song-1', position: 123.457 });
-  assert.deepEqual(parseSavedPosition(serializeSavedPosition('song-1', -3)), { songId: 'song-1', position: 0 });
+  const raw = serializeSavedPosition('song-1', 123.4567, 1700000000000);
+  assert.deepEqual(parseSavedPosition(raw), {
+    songId: 'song-1',
+    position: 123.457,
+    savedAt: 1700000000000,
+  });
+  assert.deepEqual(parseSavedPosition(serializeSavedPosition('song-1', -3, 1700000000000)), {
+    songId: 'song-1',
+    position: 0,
+    savedAt: 1700000000000,
+  });
+  // Default timestamp is a plausible positive epoch ms.
+  const auto = parseSavedPosition(serializeSavedPosition('song-1', 10));
+  assert.ok(auto && auto.savedAt !== undefined && auto.savedAt > 1600000000000);
+  // Legacy positions without savedAt still parse.
+  assert.deepEqual(parseSavedPosition(JSON.stringify({ songId: 'legacy', position: 42 })), {
+    songId: 'legacy',
+    position: 42,
+  });
+  assert.deepEqual(parseSavedPosition(JSON.stringify({ songId: 'legacy', position: 42, savedAt: -1 })), {
+    songId: 'legacy',
+    position: 42,
+  });
   assert.equal(parseSavedPosition(null), null);
   assert.equal(parseSavedPosition(''), null);
   assert.equal(parseSavedPosition('{oops'), null);
@@ -251,6 +273,89 @@ test('position key serialization round-trips and rejects corrupt values', () => 
   assert.equal(parseSavedPosition(JSON.stringify({ songId: '', position: 5 })), null);
   assert.equal(parseSavedPosition(JSON.stringify({ songId: 'a', position: '5' })), null);
   assert.equal(parseSavedPosition(JSON.stringify({ songId: 'a', position: -1 })), null);
+});
+
+test('native swipe-away snapshot parsing and resume position selection', () => {
+  const nativeRaw = JSON.stringify({
+    v: 1,
+    songId: 'song-1',
+    position: 87.25,
+    savedAt: 2000,
+    reason: 'taskRemoved',
+  });
+  assert.deepEqual(parseNativeResumeSnapshot(nativeRaw), {
+    songId: 'song-1',
+    position: 87.25,
+    savedAt: 2000,
+    reason: 'taskRemoved',
+  });
+  assert.equal(
+    parseNativeResumeSnapshot(nativeRaw.replace('taskRemoved', 'destroy'))?.reason,
+    'destroy',
+  );
+  assert.equal(parseNativeResumeSnapshot(null), null);
+  assert.equal(parseNativeResumeSnapshot('{oops'), null);
+  assert.equal(
+    parseNativeResumeSnapshot(JSON.stringify({ v: 2, songId: 'a', position: 1, savedAt: 2, reason: 'destroy' })),
+    null,
+  );
+  assert.equal(
+    parseNativeResumeSnapshot(JSON.stringify({ v: 1, songId: '', position: 1, savedAt: 2, reason: 'destroy' })),
+    null,
+  );
+  assert.equal(
+    parseNativeResumeSnapshot(JSON.stringify({ v: 1, songId: 'a', position: -1, savedAt: 2, reason: 'destroy' })),
+    null,
+  );
+  assert.equal(
+    parseNativeResumeSnapshot(JSON.stringify({ v: 1, songId: 'a', position: 1, savedAt: 0, reason: 'destroy' })),
+    null,
+  );
+  assert.equal(
+    parseNativeResumeSnapshot(JSON.stringify({ v: 1, songId: 'a', position: '1', savedAt: 2, reason: 'destroy' })),
+    null,
+  );
+  // Missing/unknown reason is rejected (snapshot format is owned end-to-end).
+  assert.equal(
+    parseNativeResumeSnapshot(JSON.stringify({ v: 1, songId: 'a', position: 1, savedAt: 2 })),
+    null,
+  );
+  assert.equal(
+    parseNativeResumeSnapshot(
+      JSON.stringify({ v: 1, songId: 'a', position: 1, savedAt: 2, reason: 'other' }),
+    ),
+    null,
+  );
+
+  const saved = { songId: 'song-1', position: 80, savedAt: 1000 };
+  const destroySnapshot = {
+    songId: 'song-1',
+    position: 87,
+    savedAt: 2000,
+    reason: 'destroy' as const,
+  };
+  // Newer native destroy snapshot wins for the same song.
+  assert.equal(pickResumePosition(saved, destroySnapshot, 'song-1'), 87);
+  // A later JS save (e.g. pause after an early service onDestroy) wins.
+  assert.equal(
+    pickResumePosition({ songId: 'song-1', position: 95, savedAt: 3000 }, destroySnapshot, 'song-1'),
+    95,
+  );
+  // Legacy JS positions without a timestamp lose to a matching native snapshot.
+  assert.equal(pickResumePosition({ songId: 'song-1', position: 80 }, destroySnapshot, 'song-1'), 87);
+  // A swipe-away (taskRemoved) snapshot always wins when it matches the song,
+  // even if a JS flush raced in with a newer timestamp and staler position.
+  const taskSnapshot = { ...destroySnapshot, reason: 'taskRemoved' as const };
+  assert.equal(
+    pickResumePosition({ songId: 'song-1', position: 70, savedAt: 9000 }, taskSnapshot, 'song-1'),
+    87,
+  );
+  // Mismatched song ids are ignored.
+  assert.equal(pickResumePosition(saved, destroySnapshot, 'song-2'), 0);
+  assert.equal(pickResumePosition(saved, { ...destroySnapshot, songId: 'song-2' }, 'song-1'), 80);
+  assert.equal(pickResumePosition(null, destroySnapshot, 'song-1'), 87);
+  assert.equal(pickResumePosition(saved, null, 'song-1'), 80);
+  assert.equal(pickResumePosition(null, null, 'song-1'), 0);
 });
 
 test('pickPersistedSession keeps a 1600-song queue intact and bounds larger queues around the current song', () => {

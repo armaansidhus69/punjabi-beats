@@ -11,6 +11,8 @@ export type RepeatMode = 'off' | 'all' | 'one';
 export const PLAYER_STORAGE_KEY = 'pb-player';
 export const PLAYER_SESSION_KEY = 'pb-session';
 export const PLAYER_POSITION_KEY = 'pb-player-pos';
+/** Written by Android's AudioControlsService in onTaskRemoved/onDestroy. */
+export const NATIVE_RESUME_FILENAME = 'pb-native-resume.json';
 export const RESUME_TAIL_SECONDS = 5;
 /** Upper bound for the persisted queue (AutoDJ can grow the live queue without limit). */
 export const MAX_PERSISTED_QUEUE = 2000;
@@ -21,6 +23,16 @@ const AUDIO_QUALITIES: AudioQuality[] = ['auto', 'high', 'low'];
 export interface SavedPosition {
   songId: string;
   position: number;
+  savedAt?: number;
+}
+
+/** Snapshot saved by the Android playback service when the app is swiped away. */
+export interface NativeResumeSnapshot {
+  songId: string;
+  position: number;
+  savedAt: number;
+  /** `taskRemoved` = swipe-away from recents; `destroy` = service torn down by the OS. */
+  reason: 'taskRemoved' | 'destroy';
 }
 
 export interface PersistedPlayerSettings {
@@ -208,12 +220,20 @@ export function resolveResumePosition(savedPosition: number, duration: number): 
   return savedPosition;
 }
 
-export function serializeSavedPosition(songId: string, position: number): string {
+export function serializeSavedPosition(
+  songId: string,
+  position: number,
+  savedAt: number = Date.now(),
+): string {
   const safePosition =
     typeof position === 'number' && Number.isFinite(position) && position > 0
       ? Math.round(position * 1000) / 1000
       : 0;
-  return JSON.stringify({ songId, position: safePosition });
+  const safeSavedAt =
+    typeof savedAt === 'number' && Number.isFinite(savedAt) && savedAt > 0
+      ? Math.round(savedAt)
+      : Date.now();
+  return JSON.stringify({ songId, position: safePosition, savedAt: safeSavedAt });
 }
 
 export function parseSavedPosition(raw: string | null | undefined): SavedPosition | null {
@@ -226,10 +246,64 @@ export function parseSavedPosition(raw: string | null | undefined): SavedPositio
     if (!songId || typeof position !== 'number' || !Number.isFinite(position) || position < 0) {
       return null;
     }
+    const savedAt = parsed.savedAt;
+    if (typeof savedAt === 'number' && Number.isFinite(savedAt) && savedAt > 0) {
+      return { songId, position, savedAt };
+    }
     return { songId, position };
   } catch {
     return null;
   }
+}
+
+export function parseNativeResumeSnapshot(raw: string | null | undefined): NativeResumeSnapshot | null {
+  if (typeof raw !== 'string' || !raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed) || parsed.v !== 1) return null;
+    const songId = typeof parsed.songId === 'string' ? parsed.songId.trim() : '';
+    const position = parsed.position;
+    const savedAt = parsed.savedAt;
+    if (!songId || typeof position !== 'number' || !Number.isFinite(position) || position < 0) {
+      return null;
+    }
+    if (typeof savedAt !== 'number' || !Number.isFinite(savedAt) || savedAt <= 0) {
+      return null;
+    }
+    const reason = parsed.reason;
+    if (reason !== 'taskRemoved' && reason !== 'destroy') return null;
+    return { songId, position, savedAt, reason };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Choose the resume position for `songId` from the JS-throttled position and
+ * the native snapshot. A `taskRemoved` (swipe-away) snapshot always wins when
+ * it matches the song: it is captured natively as playback stops, whereas a
+ * JS flush racing with task removal can carry a newer timestamp but a staler
+ * position. A `destroy` snapshot only wins when it is at least as new as the
+ * JS position (e.g. an older service teardown shouldn't override a later pause).
+ */
+export function pickResumePosition(
+  saved: SavedPosition | null,
+  nativeSnapshot: NativeResumeSnapshot | null,
+  songId: string,
+): number {
+  const savedForSong = saved && saved.songId === songId ? saved : null;
+  const nativeForSong = nativeSnapshot && nativeSnapshot.songId === songId ? nativeSnapshot : null;
+  if (nativeForSong) {
+    if (nativeForSong.reason === 'taskRemoved') return nativeForSong.position;
+    if (
+      !savedForSong ||
+      savedForSong.savedAt === undefined ||
+      nativeForSong.savedAt >= savedForSong.savedAt
+    ) {
+      return nativeForSong.position;
+    }
+  }
+  return savedForSong ? savedForSong.position : 0;
 }
 
 /**

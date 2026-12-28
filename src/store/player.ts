@@ -10,6 +10,7 @@ import {
 import { create } from 'zustand';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
+import * as FileSystem from 'expo-file-system/legacy';
 import { AppState, Platform } from 'react-native';
 import { audiusFallback, setAudioQualityPreference, type Song } from '../api/saavn';
 import { searchSongsWithFallback } from '../api/engineFallback';
@@ -33,13 +34,16 @@ import {
   type LoudnessState,
 } from './audioQualityLogic';
 import {
+  NATIVE_RESUME_FILENAME,
   PLAYER_POSITION_KEY,
   PLAYER_SESSION_KEY,
   PLAYER_STORAGE_KEY,
   arePersistSnapshotsEqual,
   mergePersistedPlayerState,
+  parseNativeResumeSnapshot,
   parsePersistedSession,
   parseSavedPosition,
+  pickResumePosition,
   resolveResumePosition,
   serializePersistedSession,
   serializeSavedPosition,
@@ -533,11 +537,39 @@ function mergeHydratedPlayerState<T extends MergeablePlayerState>(persisted: unk
   } as T;
 }
 
+/**
+ * Reads the snapshot Android's AudioControlsService writes on swipe-away /
+ * service destroy and deletes it immediately so a stale snapshot can never
+ * override a later restore (even when hydration is skipped because the user
+ * already started playback).
+ */
+async function readAndConsumeNativeResume(): Promise<string | null> {
+  if (Platform.OS !== 'android') return null;
+  const dir = FileSystem.documentDirectory;
+  if (!dir) return null;
+  const uri = `${dir}${NATIVE_RESUME_FILENAME}`;
+  try {
+    return await FileSystem.readAsStringAsync(uri);
+  } catch {
+    return null;
+  } finally {
+    try {
+      await FileSystem.deleteAsync(uri, { idempotent: true });
+    } catch {
+      // ignore cleanup failures
+    }
+  }
+}
+
 async function restoreSessionAfterHydration() {
   if (restoreHandled) return;
   restoreHandled = true;
   try {
-    if (userActedBeforeHydration) return;
+    const nativeRawPromise = readAndConsumeNativeResume();
+    if (userActedBeforeHydration) {
+      await nativeRawPromise;
+      return;
+    }
     const hydrated = usePlayer.getState();
     const initial = {
       current: hydrated.current,
@@ -545,9 +577,10 @@ async function restoreSessionAfterHydration() {
       index: hydrated.index,
       position: hydrated.position,
     };
-    const [rawSession, rawPosition] = await Promise.all([
+    const [rawSession, rawPosition, rawNative] = await Promise.all([
       nonBlockingStorage.getItem(PLAYER_SESSION_KEY),
       nonBlockingStorage.getItem(PLAYER_POSITION_KEY),
+      nativeRawPromise,
     ]);
     const st = usePlayer.getState();
     // The user already started playback (or changed the queue/position) while
@@ -618,15 +651,15 @@ async function restoreSessionAfterHydration() {
     const current = active.current;
     if (!current) return;
     const saved = parseSavedPosition(rawPosition);
-    let displayPosition = 0;
-    if (saved && saved.songId === current.id) {
-      pendingResume = saved.position > 0 ? { songId: current.id, position: saved.position } : null;
-      const knownDuration =
-        active.duration > 0 ? active.duration : current.duration > 0 ? current.duration : 0;
-      displayPosition = resolveResumePosition(saved.position, knownDuration);
-    } else {
-      pendingResume = null;
-    }
+    const nativeSaved = parseNativeResumeSnapshot(rawNative);
+    // Prefer the exact native swipe-away snapshot when it matches the restored
+    // song (taskRemoved always wins; destroy wins when at least as new as the
+    // JS-throttled position).
+    const resumePosition = pickResumePosition(saved, nativeSaved, current.id);
+    pendingResume = resumePosition > 0 ? { songId: current.id, position: resumePosition } : null;
+    const knownDuration =
+      active.duration > 0 ? active.duration : current.duration > 0 ? current.duration : 0;
+    const displayPosition = resolveResumePosition(resumePosition, knownDuration);
     usePlayer.setState({ position: displayPosition, playing: false, buffering: false, error: null });
     if (active.resumeOnOpen) {
       maybeAutoResumeRestored();
@@ -805,7 +838,10 @@ function metadataFor(song: Song): AudioMetadata {
     artist: song.artist,
     albumTitle: song.album || undefined,
     artworkUrl: song.artwork || undefined,
-  };
+    // Read by the patched Android AudioControlsService so a swipe-away snapshot
+    // knows which JS song the native player is on. Ignored on other platforms.
+    songId: song.id,
+  } as AudioMetadata;
 }
 
 function clearSleepHandles() {
