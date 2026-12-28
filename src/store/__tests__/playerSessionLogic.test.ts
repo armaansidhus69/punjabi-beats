@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Song } from '../../api/saavn.ts';
+import { unshuffleUpcoming } from '../queueOrder.ts';
 import {
   MAX_PERSISTED_QUEUE,
   RESUME_TAIL_SECONDS,
@@ -44,6 +45,7 @@ function makeDefaults(): PersistedPlayerData {
     index: -1,
     duration: 0,
     from: 'Home',
+    preShuffle: [],
   };
 }
 
@@ -273,15 +275,26 @@ test('pickPersistedSession keeps a 1600-song queue intact and bounds larger queu
   const atEnd = pickPersistedSession(makeSession(huge, 2999));
   assert.equal(atEnd.queue.length, 2000);
   assert.equal(atEnd.queue[atEnd.index].id, 's2999');
+
+  // With shuffle on, preShuffle is windowed to the ids that remain persisted.
+  const boundedWithShuffle = pickPersistedSession(
+    makeSession(huge, 2500, [...huge].reverse()),
+  );
+  assert.equal(boundedWithShuffle.preShuffle.length, MAX_PERSISTED_QUEUE);
+  const windowIds = new Set(boundedWithShuffle.queue.map((s) => s.id));
+  assert.ok(boundedWithShuffle.preShuffle.every((s) => windowIds.has(s.id)));
+  assert.equal(boundedWithShuffle.preShuffle[0].id, 's2999');
+  assert.equal(boundedWithShuffle.preShuffle[boundedWithShuffle.preShuffle.length - 1].id, 's1000');
 });
 
-function makeSession(queue: Song[], index: number) {
+function makeSession(queue: Song[], index: number, preShuffle: Song[] = []) {
   return {
     current: queue[index],
     queue,
     index,
     duration: queue[index].duration,
     from: 'Home',
+    preShuffle,
   };
 }
 
@@ -309,6 +322,35 @@ test('session serialization round-trips, caps large queues, and rejects corrupt 
   assert.equal(parsePersistedSession('null'), null);
   assert.equal(parsePersistedSession(JSON.stringify({ current: null, queue: [], index: -1 })), null);
   assert.equal(parsePersistedSession(JSON.stringify({ current: makeSong('x'), queue: makeQueue(3), index: 0 })), null);
+});
+
+test('restored session keeps preShuffle so shuffle can be turned off after reopen', () => {
+  const orig = makeQueue(8);
+  const byId = new Map(orig.map((s) => [s.id, s]));
+  const shuffled = ['s0', 's5', 's2', 's7', 's1', 's3', 's6', 's4'].map((id) => byId.get(id)!);
+  const raw = serializePersistedSession(makeSession(shuffled, 1, orig));
+  const restored = parsePersistedSession(raw);
+  assert.ok(restored);
+  assert.deepEqual(restored.queue.map((s) => s.id), ['s0', 's5', 's2', 's7', 's1', 's3', 's6', 's4']);
+  assert.deepEqual(restored.preShuffle.map((s) => s.id), orig.map((s) => s.id));
+
+  const unshuffled = unshuffleUpcoming(restored.queue, restored.index, restored.preShuffle);
+  assert.deepEqual(unshuffled.map((s) => s.id), ['s0', 's5', 's6', 's7', 's1', 's2', 's3', 's4']);
+
+  // preShuffle entries that are corrupt, duplicated or not in the queue are dropped.
+  const sanitized = validatePlayerSession({
+    current: shuffled[1],
+    queue: shuffled,
+    index: 1,
+    preShuffle: [orig[0], orig[0], null, { id: '', title: '' }, makeSong('ghost'), orig[2]],
+  });
+  assert.ok(sanitized);
+  assert.deepEqual(sanitized.preShuffle.map((s) => s.id), ['s0', 's2']);
+
+  // Older sessions with no preShuffle still restore with an empty array.
+  const legacy = validatePlayerSession({ current: shuffled[1], queue: shuffled, index: 1 });
+  assert.ok(legacy);
+  assert.deepEqual(legacy.preShuffle, []);
 });
 
 test('mergePersistedPlayerState restores settings from a settings-only pb-player v3 payload with an empty session', () => {

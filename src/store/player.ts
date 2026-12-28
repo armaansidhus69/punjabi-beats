@@ -289,6 +289,7 @@ function getSessionSnapshot(st: {
   index: number;
   duration: number;
   from: string;
+  preShuffle: Song[];
 }): SessionFields | null {
   if (!st.current || st.queue.length === 0 || st.index < 0) return null;
   return {
@@ -297,6 +298,7 @@ function getSessionSnapshot(st: {
     index: st.index,
     duration: st.duration,
     from: st.from,
+    preShuffle: st.preShuffle,
   };
 }
 
@@ -571,6 +573,7 @@ async function restoreSessionAfterHydration() {
           index: -1,
           duration: 0,
           from: 'Home',
+          preShuffle: [],
           position: 0,
           playing: false,
           buffering: false,
@@ -585,6 +588,7 @@ async function restoreSessionAfterHydration() {
         index: parsed.index,
         duration: parsed.duration,
         from: parsed.from,
+        preShuffle: parsed.preShuffle,
       };
       lastSessionSnapshot = loaded;
       usePlayer.setState({
@@ -593,6 +597,7 @@ async function restoreSessionAfterHydration() {
         index: loaded.index,
         duration: loaded.duration,
         from: loaded.from,
+        preShuffle: loaded.preShuffle,
       });
     } else {
       // First launch after upgrading from combined pb-player v2: keep any
@@ -889,10 +894,15 @@ function ensureAudioMode(): Promise<void> {
   return audioModePromise;
 }
 
+/**
+ * Native status ticks can briefly report the pre-seek position after a remote
+ * seek. Keep displaying the requested target until native reaches it (within
+ * 1.5s) or the seek confirmation window expires.
+ */
 function resolveSeekPosition(rawPos: number, fallbackPos: number): number {
   let pos = Number.isFinite(rawPos) && rawPos >= 0 ? rawPos : fallbackPos;
   if (lastSeekTarget) {
-    if (Date.now() < lastSeekTarget.untilMs && Math.abs(pos - lastSeekTarget.position) > 0.75) {
+    if (Date.now() < lastSeekTarget.untilMs && Math.abs(pos - lastSeekTarget.position) > 1.5) {
       pos = fallbackPos;
     } else {
       lastSeekTarget = null;
@@ -1899,14 +1909,16 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (st.current && pendingResume?.songId === st.current.id) {
       pendingResume = target > 0 ? { songId: st.current.id, position: target } : null;
     }
-    lastSeekTarget = { position: target, untilMs: Date.now() + 650 };
+    // Remote/progressive seeks can take well over a second to land; hide stale
+    // native positions until the seek is confirmed or the window expires.
+    lastSeekTarget = { position: target, untilMs: Date.now() + 3000 };
     set({ position: target });
     jamSyncHook?.onAction('seek', target);
 
     const syncActualPosition = () => {
       if (!player) return;
       const actual = Number(player.currentTime);
-      if (Number.isFinite(actual) && actual >= 0 && Math.abs(actual - target) <= 0.75) {
+      if (Number.isFinite(actual) && actual >= 0 && Math.abs(actual - target) <= 1.5) {
         lastSeekTarget = null;
         set({ position: actual });
       }
@@ -2016,6 +2028,7 @@ usePlayer.subscribe((state, prev) => {
       state.queue !== prev.queue ||
       state.index !== prev.index ||
       state.from !== prev.from ||
+      state.preShuffle !== prev.preShuffle ||
       durationChanged
     ) {
       scheduleSessionPersist();

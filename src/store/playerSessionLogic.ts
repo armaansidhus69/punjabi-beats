@@ -40,6 +40,8 @@ export interface SessionFields {
   index: number;
   duration: number;
   from: string;
+  /** Original queue order saved while shuffle is on, so shuffle can be undone after reopen. */
+  preShuffle: Song[];
 }
 
 /** Legacy combined pb-player payload (v2 stored settings + session together). */
@@ -51,6 +53,7 @@ export interface RestoredSession {
   index: number;
   duration: number;
   from: string;
+  preShuffle: Song[];
 }
 
 export function emptySession() {
@@ -60,6 +63,7 @@ export function emptySession() {
     index: -1,
     duration: 0,
     from: 'Home',
+    preShuffle: [] as Song[],
   };
 }
 
@@ -127,7 +131,21 @@ export function validatePlayerSession(raw: unknown): RestoredSession | null {
       : 0;
   const from = typeof raw.from === 'string' && raw.from.trim() ? raw.from : 'Home';
 
-  return { current: queue[index], queue, index, duration, from };
+  // preShuffle is optional (older sessions lack it); keep only unique songs
+  // that still exist in the restored queue so undoing shuffle stays consistent.
+  const queueIds = new Set(queue.map((song) => song.id));
+  const preShuffle: Song[] = [];
+  if (Array.isArray(raw.preShuffle)) {
+    const seen = new Set<string>();
+    for (const entry of raw.preShuffle) {
+      const song = sanitizeSong(entry);
+      if (!song || !queueIds.has(song.id) || seen.has(song.id)) continue;
+      seen.add(song.id);
+      preShuffle.push(song);
+    }
+  }
+
+  return { current: queue[index], queue, index, duration, from, preShuffle };
 }
 
 /**
@@ -221,17 +239,21 @@ export function parseSavedPosition(raw: string | null | undefined): SavedPositio
  */
 export function pickPersistedSession(state: SessionFields): SessionFields {
   const length = state.queue.length;
+  const preShuffle = Array.isArray(state.preShuffle) ? state.preShuffle : [];
   if (length <= MAX_PERSISTED_QUEUE) {
-    return { ...state, queue: state.queue };
+    return { ...state, queue: state.queue, preShuffle };
   }
   const validIndex = state.index >= 0 && state.index < length;
   const anchor = validIndex ? state.index : 0;
   const half = Math.floor((MAX_PERSISTED_QUEUE - 1) / 2);
   const start = Math.max(0, Math.min(anchor - half, length - MAX_PERSISTED_QUEUE));
+  const queue = state.queue.slice(start, start + MAX_PERSISTED_QUEUE);
+  const windowIds = new Set(queue.map((song) => song.id));
   return {
     ...state,
-    queue: state.queue.slice(start, start + MAX_PERSISTED_QUEUE),
+    queue,
     index: validIndex ? anchor - start : state.index,
+    preShuffle: preShuffle.filter((song) => windowIds.has(song.id)),
   };
 }
 
