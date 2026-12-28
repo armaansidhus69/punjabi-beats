@@ -9,7 +9,7 @@
 ## 1. Tech Stack & Targets
 
 - **Framework:** Expo `~58.1.2`, React `19.3.0`, React Native `0.88.2`, Expo Router `^58.0.35` (`expo-router/entry`).
-- **State Management:** Zustand `^5.1.0` with AsyncStorage persistence (`src/store/asyncPersistStorage.ts`). Player settings persist under `pb-player` (small, frequent writes), the playback session under `pb-session` (debounced, bounded to 2000 songs around the current track), and the last position under `pb-player-pos` via `src/store/playerSessionLogic.ts`.
+- **State Management:** Zustand `^5.1.0` with AsyncStorage persistence (`src/store/asyncPersistStorage.ts` — coalesces queued writes to the latest value per key and supports an immediate web unload write). Player settings persist under `pb-player` (small, frequent writes), the playback session under `pb-session` (debounced, bounded to 2000 songs around the current track), and the last position under `pb-player-pos` via `src/store/playerSessionLogic.ts`.
 - **Audio & Media:** `expo-audio`, `expo-image`, `expo-blur`, `expo-linear-gradient`, `react-native-svg`.
 - **Auth & Realtime Jam:** `@supabase/supabase-js` + Supabase Edge Function (`supabase/functions/jam/index.ts` on Deno).
 - **Desktop:** Electron (`electron/main.js`) + `electron-builder` (NSIS installer & portable `.exe`).

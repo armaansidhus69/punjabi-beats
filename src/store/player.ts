@@ -19,7 +19,7 @@ import { useListeningHistory } from './listeningHistory';
 import { advancePlayTracker, INITIAL_PLAY_TRACKER } from './listeningHistoryLogic';
 import { useDownloads } from './downloads';
 import { useUi } from './ui';
-import { nonBlockingStorage } from './asyncPersistStorage';
+import { nonBlockingStorage, setItemImmediate } from './asyncPersistStorage';
 import { shuffleUpcoming, unshuffleUpcoming } from './queueOrder';
 import { generateRadioMix } from './radioMix';
 import { logger } from '../utils/logger';
@@ -261,12 +261,14 @@ function createPlayerPersistStorage(): PersistStorage<PersistedPlayerSettings> {
   };
 }
 
-function persistPositionNow(songId: string, position: number) {
+function persistPositionNow(songId: string, position: number, immediate = false) {
   if (!songId) return;
   const safe = Number.isFinite(position) && position > 0 ? position : 0;
   lastPositionWriteAt = Date.now();
   lastPositionWriteSongId = songId;
-  void nonBlockingStorage.setItem(PLAYER_POSITION_KEY, serializeSavedPosition(songId, safe));
+  const encoded = serializeSavedPosition(songId, safe);
+  if (immediate) setItemImmediate(PLAYER_POSITION_KEY, encoded);
+  else void nonBlockingStorage.setItem(PLAYER_POSITION_KEY, encoded);
 }
 
 function maybePersistPosition(songId: string, position: number) {
@@ -277,10 +279,10 @@ function maybePersistPosition(songId: string, position: number) {
   persistPositionNow(songId, position);
 }
 
-function flushPersistedPosition() {
+function flushPersistedPosition(immediate = false) {
   const st = usePlayer.getState();
   if (!st.current) return;
-  persistPositionNow(st.current.id, st.position);
+  persistPositionNow(st.current.id, st.position, immediate);
 }
 
 function getSessionSnapshot(st: {
@@ -309,7 +311,7 @@ function areSessionSnapshotsEqual(a: SessionFields | null, b: SessionFields | nu
   );
 }
 
-function writeSessionSnapshot(snapshot: SessionFields) {
+function writeSessionSnapshot(snapshot: SessionFields, immediate = false) {
   let encoded: string;
   try {
     encoded = serializePersistedSession(snapshot);
@@ -317,7 +319,8 @@ function writeSessionSnapshot(snapshot: SessionFields) {
     return;
   }
   lastSessionSnapshot = snapshot;
-  void nonBlockingStorage.setItem(PLAYER_SESSION_KEY, encoded);
+  if (immediate) setItemImmediate(PLAYER_SESSION_KEY, encoded);
+  else void nonBlockingStorage.setItem(PLAYER_SESSION_KEY, encoded);
 }
 
 function scheduleSessionPersist(snapshotInput?: SessionFields | null) {
@@ -337,7 +340,7 @@ function scheduleSessionPersist(snapshotInput?: SessionFields | null) {
   }, SESSION_SAVE_DEBOUNCE_MS);
 }
 
-function flushSessionPersist() {
+function flushSessionPersist(immediate = false) {
   if (sessionPersistTimer) {
     clearTimeout(sessionPersistTimer);
     sessionPersistTimer = null;
@@ -346,7 +349,7 @@ function flushSessionPersist() {
   latestPendingSession = null;
   if (!snapshot) return;
   if (areSessionSnapshotsEqual(lastSessionSnapshot, snapshot)) return;
-  writeSessionSnapshot(snapshot);
+  writeSessionSnapshot(snapshot, immediate);
 }
 
 function clearPersistedSession() {
@@ -371,8 +374,8 @@ function installLifecycleFlush() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     webLifecycleFlushInstalled = true;
     const flush = () => {
-      flushPersistedPosition();
-      flushSessionPersist();
+      flushPersistedPosition(true);
+      flushSessionPersist(true);
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
@@ -1009,6 +1012,21 @@ function ensurePlaylist(): AudioPlaylist {
         let position = pendingNotStarted
           ? st.position
           : resolveSeekPosition(statusPosition, st.position);
+        if (
+          pending &&
+          pendingNotStarted &&
+          !isPlaying &&
+          !st.playing &&
+          pending.seekIssuedAt !== undefined
+        ) {
+          // User paused/stopped while a resume seek was still in flight: forget
+          // the attempt timing so the target is re-applied from scratch when
+          // playback starts again.
+          pending.seekIssuedAt = undefined;
+          pending.lastSeekAt = undefined;
+          pending.seekAttempts = undefined;
+          lastSeekTarget = null;
+        }
         if (pending && !pendingNotStarted) {
           // The restored track actually started playing at a known duration:
           // apply the saved position (or start from 0 near the end) and keep
@@ -1016,14 +1034,14 @@ function ensurePlaylist(): AudioPlaylist {
           // load fails and the fallback stream reloads, the next status tick
           // sees the pending target and seeks again instead of restarting at 0.
           const target = resolveResumePosition(pending.position, duration);
+          const now = Date.now();
           if (target <= 0) {
             pendingResume = null;
             lastSeekTarget = null;
           } else if (pending.seekIssuedAt === undefined) {
-            const now = Date.now();
             pending.seekIssuedAt = now;
             pending.lastSeekAt = now;
-            pending.seekAttempts = 0;
+            pending.seekAttempts = 1;
             position = target;
             lastSeekTarget = { position: target, untilMs: now + 1500 };
             try {
@@ -1034,34 +1052,37 @@ function ensurePlaylist(): AudioPlaylist {
               lastSeekTarget = null;
             }
           } else {
-            const now = Date.now();
             const landed =
               Number.isFinite(statusPosition) && statusPosition >= 0 && statusPosition >= target - 1;
+            const attempts = pending.seekAttempts ?? 1;
+            // Retry timing is measured only while the stream is actually
+            // playing, so slow failure/recovery does not consume the budget.
+            const sinceLastSeek = now - (pending.lastSeekAt ?? pending.seekIssuedAt);
             if (landed) {
               pendingResume = null;
               lastSeekTarget = null;
               position = statusPosition;
-            } else if (now - pending.seekIssuedAt > 5000) {
+            } else if (attempts < 3 && sinceLastSeek > 1200) {
+              // Re-issue if the earlier seek was dropped (e.g. the stream
+              // reloaded through a fallback URL).
+              pending.seekAttempts = attempts + 1;
+              pending.lastSeekAt = now;
+              position = target;
+              lastSeekTarget = { position: target, untilMs: now + 1500 };
+              try {
+                Promise.resolve(player?.seekTo(target)).catch(() => {
+                  lastSeekTarget = null;
+                });
+              } catch {
+                lastSeekTarget = null;
+              }
+            } else if (attempts >= 3 && sinceLastSeek > 1500) {
               // Give up hiding the native position if seeks keep failing.
               pendingResume = null;
               lastSeekTarget = null;
               position = resolveSeekPosition(statusPosition, st.position);
             } else {
-              // Not landed yet: keep showing the restored target and retry the
-              // seek a couple of times if the first one was dropped during load.
               position = target;
-              if (now - (pending.lastSeekAt ?? pending.seekIssuedAt) > 1200 && (pending.seekAttempts ?? 0) < 2) {
-                pending.seekAttempts = (pending.seekAttempts ?? 0) + 1;
-                pending.lastSeekAt = now;
-                lastSeekTarget = { position: target, untilMs: now + 1500 };
-                try {
-                  Promise.resolve(player?.seekTo(target)).catch(() => {
-                    lastSeekTarget = null;
-                  });
-                } catch {
-                  lastSeekTarget = null;
-                }
-              }
             }
           }
         }
