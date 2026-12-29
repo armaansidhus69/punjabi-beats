@@ -1367,7 +1367,12 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
     const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl || '');
     if (ytAlt) return ytAlt;
     const { searchSongs } = await import('../api/saavn');
-    const query = `${song.title} ${song.artist}`.trim();
+    const cleanTitle = song.title
+      .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+      .replace(/\s*\|.*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const query = `${cleanTitle} ${song.artist}`.trim();
     if (query) {
       const saavnHits = await searchSongs(query, 5);
       const playable = saavnHits.find((s) => Boolean(s.streamUrl));

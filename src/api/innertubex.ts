@@ -283,6 +283,27 @@ export async function resolveDirectYouTubeStream(
       // try next Piped instance
     }
   }
+
+  // Invidious API fallback
+  const invidiousBases = [
+    'https://inv.nadeko.net',
+    'https://yewtu.be',
+  ];
+  for (const base of invidiousBases) {
+    try {
+      const res = await fetchImpl(`${base}/api/v1/videos/${encodeURIComponent(cleanId)}`);
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        adaptiveFormats?: { url?: string; type?: string; bitrate?: string | number }[];
+      };
+      const audio = (data.adaptiveFormats ?? [])
+        .filter((f) => typeof f.url === 'string' && f.url.length > 0 && (f.type ?? '').includes('audio'))
+        .sort((a, b) => Number(b.bitrate ?? 0) - Number(a.bitrate ?? 0));
+      if (audio[0]?.url) return audio[0].url;
+    } catch {
+      // try next Invidious instance
+    }
+  }
   return null;
 }
 
