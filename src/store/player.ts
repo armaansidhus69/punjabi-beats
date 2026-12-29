@@ -1363,10 +1363,15 @@ function load(song: Song, url: string) {
 
 async function resolveFallbackStream(song: Song): Promise<string | null> {
   try {
-    const { innerTubeEnabled, innerTubeUrl } = useUi.getState();
-    if (innerTubeEnabled && innerTubeUrl) {
-      const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl);
-      if (ytAlt) return ytAlt;
+    const { innerTubeUrl } = useUi.getState();
+    const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl || '');
+    if (ytAlt) return ytAlt;
+    const { searchSongs } = await import('../api/saavn');
+    const query = `${song.title} ${song.artist}`.trim();
+    if (query) {
+      const saavnHits = await searchSongs(query, 5);
+      const playable = saavnHits.find((s) => Boolean(s.streamUrl));
+      if (playable?.streamUrl) return playable.streamUrl;
     }
     return await audiusFallback(song);
   } catch {

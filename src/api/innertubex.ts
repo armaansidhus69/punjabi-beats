@@ -190,17 +190,48 @@ export async function resolveDirectYouTubeStream(
 ): Promise<string | null> {
   const cleanId = videoId.replace(/^yt:/, '').trim();
   if (!cleanId) return null;
+  // Browser CORS blocks direct POSTs to www.youtube.com/youtubei/v1/player
+  if (typeof window !== 'undefined' && typeof document !== 'undefined' && fetchImpl === fetch) {
+    return null;
+  }
 
-  const clients = [
-    { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
-    { clientName: 'IOS', clientVersion: '19.45.4' },
+  const clients: {
+    client: Record<string, unknown>;
+    headers: Record<string, string>;
+  }[] = [
+    {
+      client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 13; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
+        'X-YouTube-Client-Name': '28',
+        'X-YouTube-Client-Version': '1.60.19',
+      },
+    },
+    {
+      client: { clientName: 'IOS', clientVersion: '19.45.4' },
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
+        'X-YouTube-Client-Name': '5',
+        'X-YouTube-Client-Version': '19.45.4',
+      },
+    },
+    {
+      client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-YouTube-Client-Name': '85',
+        'X-YouTube-Client-Version': '2.0',
+      },
+    },
   ];
 
-  for (const client of clients) {
+  for (const { client, headers } of clients) {
     try {
       const res = await fetchImpl('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({
           videoId: cleanId,
           context: { client },
@@ -210,11 +241,13 @@ export async function resolveDirectYouTubeStream(
       });
       if (!res.ok) continue;
       const data = (await res.json()) as {
+        playabilityStatus?: { status?: string };
         streamingData?: {
           adaptiveFormats?: { url?: string; mimeType?: string; bitrate?: number }[];
           formats?: { url?: string; mimeType?: string; bitrate?: number }[];
         };
       };
+      if (data.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
       const all = [
         ...(data.streamingData?.adaptiveFormats ?? []),
         ...(data.streamingData?.formats ?? []),
