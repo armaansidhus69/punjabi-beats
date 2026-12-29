@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
 import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { MOODS, searchSongs, type Song } from '../src/api/saavn';
@@ -77,7 +78,12 @@ export default function Explore() {
           <Pressable
             key={m.label}
             testID={`explore-mood-${m.label.toLowerCase()}`}
-            onPress={() => openMood(m)}
+            onPress={() =>
+              router.push({
+                pathname: '/mood',
+                params: { label: m.label, query: m.query, color: m.color },
+              })
+            }
             style={({ pressed }) => [
               { width: tileSize, height: tileSize, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.05)', padding: 12 * k, justifyContent: 'space-between' },
               pressed && { opacity: 0.85 },
