@@ -86,7 +86,7 @@ punjabi-beats-react/
 - Startup/Settings update check against GitHub Releases (`src/api/appUpdate.ts`).
 
 ### UI, Player & Theme (`src/components/`, `src/theme/`)
-- `src/components/player/GlassPlayer.tsx` + `Artwork.tsx`, `Controls.tsx`, `ProgressBar.tsx`, `QueueView.tsx`, `TrackInfo.tsx`, `VolumeBar.tsx`, `BottomActions.tsx`, `Background.tsx`.
+- `src/components/player/GlassPlayer.tsx` + `Artwork.tsx`, `Controls.tsx`, `ProgressBar.tsx`, `QueueView.tsx`, `TrackInfo.tsx`, `VolumeBar.tsx`, `UtilityBar.tsx`, `PlayerMenuSheet.tsx`, `QueueSheet.tsx`, `SleepTimerSheet.tsx`, `Background.tsx`.
 - `MiniPlayer.tsx`, `NavDock.tsx`, `SongListRow.tsx`, `OptionsSheet.tsx`, `AudioOutputSheet.tsx`, `ToastHost.tsx`, `ErrorBoundary.tsx`.
 - `src/theme/useSkin.ts`, `tokens.ts`, `glass.ts`, `layout.ts`, `fonts.ts`, `motionConfig.ts` — supports glass/light/dark/default themes and desktop/mobile responsive layout.
 

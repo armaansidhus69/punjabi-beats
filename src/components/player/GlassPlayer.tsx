@@ -10,10 +10,9 @@ import { PillBox } from './Pill';
 import { usePlayer } from '../../store/player';
 import { useUi } from '../../store/ui';
 import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
-import { generateRadioMix } from '../../store/radioMix';
 import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { Background } from './Background';
 import { Artwork } from './Artwork';
 import { useCoverBrightness } from './useCoverBrightness';
@@ -22,12 +21,15 @@ import { TrackInfo } from './TrackInfo';
 import { ProgressBar, ProgressTimes } from './ProgressBar';
 import { Controls } from './Controls';
 import { VolumeBar } from './VolumeBar';
-import { BottomActions } from './BottomActions';
+import { UtilityBar } from './UtilityBar';
+import { QueueSheet } from './QueueSheet';
+import { PlayerMenuSheet } from './PlayerMenuSheet';
+import { SleepTimerSheet } from './SleepTimerSheet';
 import { QueueView } from './QueueView';
 import { OptionsSheet } from '../OptionsSheet';
-import { SleepTimerBadge } from '../SleepTimerBadge';
 import { ToastHost } from '../ToastHost';
 import { AudioOutputSheet } from '../AudioOutputSheet';
+import { ShareCardModal } from '../ShareCardModal';
 
 /**
  * Liquid Glass player — layout per 393×873 dp spec.
@@ -62,6 +64,7 @@ export function GlassPlayer() {
   const removeQueueIndices = usePlayer((s) => s.removeQueueIndices);
   const crossfadeSeconds = usePlayer((s) => s.crossfadeSeconds);
   const setCrossfadeSeconds = usePlayer((s) => s.setCrossfadeSeconds);
+  const sleepActive = usePlayer((s) => s.sleepTimerEndAt !== null || s.sleepTimerEndOfTrack);
   const isLiked = usePlayer((s) => (current ? s.isLiked(current.id) : false));
   const toggleLike = usePlayer((s) => s.toggleLike);
 
@@ -73,6 +76,10 @@ export function GlassPlayer() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
+  const [queueSheetOpen, setQueueSheetOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sleepOpen, setSleepOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<'lyrics' | 'queue'>('queue');
 
   // Desktop web (>= 780px): full-window 2-column Liquid Glass layout (no black bars).
@@ -121,23 +128,7 @@ export function GlassPlayer() {
     setExpanded(false);
     router.push('/lyrics');
   };
-
-  const handleStartRadio = async () => {
-    if (!current) return;
-    try {
-      const mix = await generateRadioMix(current, [], 18);
-      const radioQueue = mix.length ? [current, ...mix] : [current];
-      usePlayer.getState().setAutoplay(true);
-      usePlayer.getState().playSong(
-        current,
-        radioQueue,
-        `Radio · ${current.artist.split(',')[0].trim() || current.title}`,
-      );
-      useUi.getState().showToast('Endless Radio started');
-    } catch {
-      useUi.getState().showToast('Could not start radio');
-    }
-  };
+  const sourceLabel = from?.trim() || current.album?.trim() || 'Punjabi Beats';
 
   if (isDesktop) {
     const colW = Math.min(430, Math.max(320, winW * 0.4));
@@ -155,58 +146,64 @@ export function GlassPlayer() {
           pointerEvents="none"
         />
 
-        {/* Top bar */}
+        {/* Top bar: minimize chevron · playing-from name · three-dots menu */}
         <View style={{ height: 60, paddingHorizontal: 28, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Pressable
-              hitSlop={10}
-              accessibilityLabel="Minimize player"
-              onPress={() => setExpanded(false)}
-              style={({ pressed }) => [
-                {
-                  width: 34,
-                  height: 34,
-                  borderRadius: 17,
-                  backgroundColor: 'rgba(255,255,255,0.10)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(255,255,255,0.18)',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Svg width={16} height={16} viewBox="0 0 24 24">
-                <Path d="M6 9l6 6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-            </Pressable>
-            <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13, color: 'rgba(255,255,255,0.86)' }}>
-              Playing from {from}
+          <Pressable
+            hitSlop={10}
+            accessibilityLabel="Minimize player"
+            onPress={() => setExpanded(false)}
+            style={({ pressed }) => [
+              {
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: 'rgba(255,255,255,0.10)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.18)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Svg width={16} height={16} viewBox="0 0 24 24">
+              <Path d="M6 9l6 6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            </Svg>
+          </Pressable>
+
+          <View pointerEvents="none" style={{ position: 'absolute', left: 92, right: 92, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontFamily: FONT_MED, fontSize: 10.5, lineHeight: 13, letterSpacing: 0.5, color: 'rgba(255,255,255,0.55)' }}>
+              Playing from
+            </Text>
+            <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5, lineHeight: 17, color: 'rgba(255,255,255,0.92)' }}>
+              {sourceLabel}
             </Text>
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <SleepTimerBadge scale={0.95} />
-            <Pressable
-              testID="player-this-device"
-              onPress={() => setAudioOpen(true)}
-              style={({ pressed }) => [
-                {
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255,255,255,0.08)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(255,255,255,0.14)',
-                },
-                pressed && { opacity: 0.75 },
-              ]}
-            >
-              <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12, color: 'rgba(255,255,255,0.84)', maxWidth: 180 }}>
-                {outputDeviceName}
-              </Text>
-            </Pressable>
-          </View>
+          <Pressable
+            testID="player-menu"
+            accessibilityLabel="Track options"
+            onPress={() => setMenuOpen(true)}
+            style={({ pressed }) => [
+              {
+                width: 34,
+                height: 34,
+                borderRadius: 17,
+                backgroundColor: 'rgba(255,255,255,0.10)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.18)',
+                alignItems: 'center',
+                justifyContent: 'center',
+              },
+              pressed && { opacity: 0.7 },
+            ]}
+          >
+            <Svg width={16} height={16} viewBox="0 0 24 24">
+              <Circle cx="12" cy="5" r="1.9" fill="#FFFFFF" />
+              <Circle cx="12" cy="12" r="1.9" fill="#FFFFFF" />
+              <Circle cx="12" cy="19" r="1.9" fill="#FFFFFF" />
+            </Svg>
+          </Pressable>
         </View>
 
         {/* 2-Column Body */}
@@ -230,7 +227,7 @@ export function GlassPlayer() {
             </View>
 
             <View style={{ width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={{ fontFamily: FONT_BOLD, fontSize: 20, color: '#FFFFFF' }}>
                   {current.title}
                 </Text>
@@ -247,36 +244,11 @@ export function GlassPlayer() {
                   </Text>
                 </Pressable>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-start-radio">
-                  <Pressable
-                    accessibilityLabel="Start Radio"
-                    onPress={() => void handleStartRadio()}
-                    style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}
-                  >
-                    <Svg width={17} height={17} viewBox="0 0 24 24">
-                      <Path
-                        d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M12 13a1 1 0 100-2 1 1 0 000 2z"
-                        stroke="#FFFFFF"
-                        strokeWidth={1.9}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        fill="none"
-                      />
-                    </Svg>
-                  </Pressable>
-                </PillBox>
-                <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-heart">
-                  <Pressable onPress={() => toggleLike(current)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                    <AnimatedHeart liked={isLiked} size={18} trackKey={current.id} unlikedColor="#FFFFFF" />
-                  </Pressable>
-                </PillBox>
-                <PillBox radius={18} style={{ width: 36, height: 36 }}>
-                  <Pressable onPress={() => setOptionsOpen(true)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 17, color: '#FFFFFF', marginTop: -3 }}>⋯</Text>
-                  </Pressable>
-                </PillBox>
-              </View>
+              <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-heart">
+                <Pressable onPress={() => toggleLike(current)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+                  <AnimatedHeart liked={isLiked} size={18} trackKey={current.id} unlikedColor="#FFFFFF" />
+                </Pressable>
+              </PillBox>
             </View>
 
             <View style={{ width: '100%', gap: 6 }}>
@@ -285,18 +257,33 @@ export function GlassPlayer() {
             </View>
 
             <View style={{ width: '100%' }}>
-              <Controls playing={playing} canPrev={queue.length > 1} onPrev={prev} onToggle={toggle} onNext={next} scale={ds} width={colW} />
-            </View>
-
-            <View style={{ width: '100%', alignItems: 'center', gap: 10 }}>
-              <VolumeBar volume={volume} onVolume={setVolume} scale={ds} />
-              <BottomActions
-                onLyrics={() => setDesktopTab('lyrics')}
-                onOutput={() => setAudioOpen(true)}
-                onQueue={() => setDesktopTab('queue')}
-                queueActive={desktopTab === 'queue'}
+              <Controls
+                playing={playing}
+                canPrev={queue.length > 1}
+                onPrev={prev}
+                onToggle={toggle}
+                onNext={next}
                 scale={ds}
                 width={colW}
+                shuffle={shuffle}
+                onShuffle={toggleShuffle}
+                repeat={repeat}
+                onRepeat={cycleRepeat}
+                sleepActive={sleepActive}
+                onSleep={() => setSleepOpen(true)}
+              />
+            </View>
+
+            <View style={{ width: '100%', alignItems: 'center', gap: 12 }}>
+              <VolumeBar volume={volume} onVolume={setVolume} scale={ds} />
+              <UtilityBar
+                width={colW}
+                scale={ds}
+                deviceName={outputDeviceName}
+                onDevice={() => setAudioOpen(true)}
+                onShare={() => setShareOpen(true)}
+                onQueue={() => setDesktopTab('queue')}
+                queueActive={desktopTab === 'queue'}
                 bright={bright}
               />
             </View>
@@ -339,38 +326,11 @@ export function GlassPlayer() {
                   );
                 })}
               </View>
-              {desktopTab === 'queue' ? (
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <Pressable
-                    onPress={toggleShuffle}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 999,
-                      backgroundColor: shuffle ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
-                    }}
-                  >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5, color: shuffle ? '#111111' : '#FFFFFF' }}>Shuffle</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={cycleRepeat}
-                    style={{
-                      paddingHorizontal: 10,
-                      paddingVertical: 5,
-                      borderRadius: 999,
-                      backgroundColor: repeat !== 'off' ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
-                    }}
-                  >
-                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5, color: repeat !== 'off' ? '#111111' : '#FFFFFF' }}>
-                      {repeat === 'one' ? 'Repeat 1' : repeat === 'all' ? 'Repeat All' : 'Repeat'}
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : (
+              {desktopTab === 'lyrics' ? (
                 <Pressable onPress={openLyrics}>
                   <Text style={{ fontFamily: FONT_MED, fontSize: 12.5, color: 'rgba(255,255,255,0.72)' }}>Full screen ›</Text>
                 </Pressable>
-              )}
+              ) : null}
             </View>
 
             {/* Panel Content */}
@@ -468,6 +428,14 @@ export function GlassPlayer() {
           </View>
         </View>
 
+        <PlayerMenuSheet
+          song={menuOpen ? current : null}
+          visible={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          onMore={() => setOptionsOpen(true)}
+        />
+        <SleepTimerSheet visible={sleepOpen} onClose={() => setSleepOpen(false)} />
+        <ShareCardModal song={shareOpen ? current : null} visible={shareOpen} onClose={() => setShareOpen(false)} />
         <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={winW} height={winH} tint={tint} />
         <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
         <ToastHost insidePlayer />
@@ -505,8 +473,8 @@ export function GlassPlayer() {
       />
 
       {/* L4 — controls */}
-      {/* drag handle y=49 */}
-      <View style={[{ position: 'absolute', alignSelf: 'center', width: 42 * S, height: 5 * S, borderRadius: 3 * S, backgroundColor: 'rgba(255,255,255,0.55)' }, A(0.056, 5)]} />
+      {/* drag handle */}
+      <View style={[{ position: 'absolute', alignSelf: 'center', width: 42 * S, height: 5 * S, borderRadius: 3 * S, backgroundColor: 'rgba(255,255,255,0.55)' }, A(0.034, 5)]} />
       <Pressable testID="player-close" style={[StyleSheet.absoluteFill, { zIndex: 1 }]} onPress={() => setExpanded(false)} />
 
       {/* controls layer — above background/gradient/fade; box-none so empty space still collapses */}
@@ -537,19 +505,32 @@ export function GlassPlayer() {
           <Path d="M6 9l6 6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </Svg>
       </Pressable>
-      {/* caption y=67 — constrained away from collapse chevron on narrow screens */}
-      {!queueOpen && <Text
-        numberOfLines={1}
-        style={[{ position: 'absolute', left: pad + 38 * S, right: pad + 38 * S, textAlign: 'center', fontFamily: FONT_SEMI, fontSize: 12 * S, color: 'rgba(255,255,255,0.9)' }, A(0.077, 15)]}
-      >
-        Playing from {from}
-      </Text>}
+
+      {/* centred "Playing from" playlist/album name */}
+      {!queueOpen && (
+        <View
+          pointerEvents="none"
+          style={[
+            { position: 'absolute', left: pad + 42 * S, right: pad + 42 * S, height: 36 * S, alignItems: 'center', justifyContent: 'center' },
+            A(0.068, 36),
+          ]}
+        >
+          <Text style={{ fontFamily: FONT_MED, fontSize: 9.5 * S, lineHeight: 11.5 * S, letterSpacing: 0.5, color: 'rgba(255,255,255,0.55)' }}>
+            Playing from
+          </Text>
+          <Text numberOfLines={1} testID="player-source" style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * S, lineHeight: 15.5 * S, color: 'rgba(255,255,255,0.92)' }}>
+            {sourceLabel}
+          </Text>
+        </View>
+      )}
+
+      {/* top-right three-dots track menu */}
       {!queueOpen && (
         <Pressable
-          testID="player-start-radio"
+          testID="player-menu"
           hitSlop={10}
-          accessibilityLabel="Start Radio"
-          onPress={() => void handleStartRadio()}
+          accessibilityLabel="Track options"
+          onPress={() => setMenuOpen(true)}
           style={({ pressed }) => [
             {
               position: 'absolute',
@@ -569,14 +550,9 @@ export function GlassPlayer() {
           ]}
         >
           <Svg width={16 * S} height={16 * S} viewBox="0 0 24 24">
-            <Path
-              d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5M12 13a1 1 0 100-2 1 1 0 000 2z"
-              stroke="#FFFFFF"
-              strokeWidth={1.9}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              fill="none"
-            />
+            <Circle cx="12" cy="5" r="1.9" fill="#FFFFFF" />
+            <Circle cx="12" cy="12" r="1.9" fill="#FFFFFF" />
+            <Circle cx="12" cy="19" r="1.9" fill="#FFFFFF" />
           </Svg>
         </Pressable>
       )}
@@ -619,17 +595,16 @@ export function GlassPlayer() {
         />
       ) : (
         <>
-          {/* title 49% / artist 52% / ⋯ centred between */}
+          {/* title 49% / artist 52% / heart centred between */}
           <TrackInfo
             title={current.title}
             artist={current.artist}
-            onMore={() => setOptionsOpen(true)}
             song={current}
             scale={S}
             pad={pad}
             titleTop={A(0.49, 26).top}
             artistTop={A(0.52, 26).top}
-            moreTop={A(0.505, 36).top}
+            heartTop={A(0.505, 36).top}
           />
 
           {/* lyric line y=519 */}
@@ -652,9 +627,23 @@ export function GlassPlayer() {
             <ProgressTimes position={position} duration={duration} scale={S} />
           </View>
 
-          {/* transport y=641 */}
+          {/* transport y=641 — shuffle · prev · play · next · repeat · sleep timer */}
           <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.735, 52)]}>
-            <Controls playing={playing} canPrev={queue.length > 1} onPrev={prev} onToggle={toggle} onNext={next} scale={S} width={W} />
+            <Controls
+              playing={playing}
+              canPrev={queue.length > 1}
+              onPrev={prev}
+              onToggle={toggle}
+              onNext={next}
+              scale={S}
+              width={W}
+              shuffle={shuffle}
+              onShuffle={toggleShuffle}
+              repeat={repeat}
+              onRepeat={cycleRepeat}
+              sleepActive={sleepActive}
+              onSleep={() => setSleepOpen(true)}
+            />
           </View>
 
           {/* volume y=722 */}
@@ -662,29 +651,49 @@ export function GlassPlayer() {
             <VolumeBar volume={volume} onVolume={setVolume} scale={S} />
           </View>
 
-          {/* bottom actions y=770 */}
-          <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.88, 30)]}>
-            <BottomActions onLyrics={openLyrics} onOutput={() => setAudioOpen(true)} onQueue={() => setQueueOpen(true)} queueActive={false} scale={S} width={W} bright={bright} />
-          </View>
-
-          {/* device name y=821 */}
-          <View style={[{ position: 'absolute', left: 0, right: 0, alignItems: 'center', gap: 4 * S }, A(0.92, 36)]}>
-            <SleepTimerBadge scale={S} />
-            <Pressable testID="player-this-device" onPress={() => setAudioOpen(true)} hitSlop={8}>
-              <Text numberOfLines={1} style={{ textAlign: 'center', fontFamily: FONT_MED, fontSize: 12 * S, color: 'rgba(255,255,255,0.58)', maxWidth: W - 48 }}>
-                {outputDeviceName}
-              </Text>
-            </Pressable>
+          {/* bottom utility row — connected device on the left, share + queue on the right */}
+          <View style={[{ position: 'absolute', left: pad, right: pad, height: 42 * S, justifyContent: 'center' }, A(0.9, 42)]}>
+            <UtilityBar
+              width={W - pad * 2}
+              scale={S}
+              deviceName={outputDeviceName}
+              onDevice={() => setAudioOpen(true)}
+              onShare={() => setShareOpen(true)}
+              onQueue={() => setQueueSheetOpen(true)}
+              bright={bright}
+            />
           </View>
         </>
       )}
 
       </View>
 
+      <QueueSheet
+        visible={queueSheetOpen}
+        onClose={() => setQueueSheetOpen(false)}
+        current={current}
+        queue={queue}
+        index={queueIndex}
+        playing={playing}
+        from={from}
+        outputDeviceName={outputDeviceName}
+        onJump={jumpTo}
+        onEditQueue={() => {
+          setQueueSheetOpen(false);
+          setQueueOpen(true);
+        }}
+      />
+      <PlayerMenuSheet
+        song={menuOpen ? current : null}
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onMore={() => setOptionsOpen(true)}
+      />
+      <SleepTimerSheet visible={sleepOpen} onClose={() => setSleepOpen(false)} />
+      <ShareCardModal song={shareOpen ? current : null} visible={shareOpen} onClose={() => setShareOpen(false)} />
       <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={W} height={H} tint={tint} />
       <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
       <ToastHost insidePlayer />
     </View>
   );
 }
-

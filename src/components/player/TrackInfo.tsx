@@ -7,32 +7,30 @@ import { usePlayer } from '../../store/player';
 import type { Song } from '../../api/saavn';
 
 /**
- * Title (21 bold, centre at titleTop) + artist (21 regular, warm tint, centre at
- * artistTop) + 36px ⋯ circle (centre at moreTop). Tops are px, from % of height.
+ * Title (21 bold) + artist (21 regular, warm tint) + 36px heart pill.
+ * The three-dots track menu now lives in the top-right corner of the player.
  */
 export function TrackInfo({
   title,
   artist,
-  onMore,
   song,
   scale,
   pad,
   titleTop,
   artistTop,
-  moreTop,
+  heartTop,
 }: {
   title: string;
   artist: string;
-  onMore: () => void;
   song: Song;
   scale: number;
   pad: number;
   titleTop: number;
   artistTop: number;
-  moreTop: number;
+  heartTop: number;
 }) {
-  // Reserve space for both 36px action pills on the right (more + heart)
-  const textRight = pad + 94 * scale;
+  // Reserve space for the 36px heart pill on the right
+  const textRight = pad + 46 * scale;
   const isLiked = usePlayer((s) => s.isLiked(song.id));
   const toggleLike = usePlayer((s) => s.toggleLike);
   const setExpanded = usePlayer((s) => s.setExpanded);
@@ -64,12 +62,7 @@ export function TrackInfo({
           {artist}
         </Text>
       </Pressable>
-      <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad, top: moreTop, width: 36 * scale, height: 36 * scale }}>
-        <Pressable onPress={onMore} style={pillFill}>
-          <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * scale, color: '#fff', marginTop: -3 * scale }}>⋯</Text>
-        </Pressable>
-      </PillBox>
-      <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad + 46 * scale, top: moreTop, width: 36 * scale, height: 36 * scale }} testID="player-heart">
+      <PillBox radius={18 * scale} style={{ position: 'absolute', right: pad, top: heartTop, width: 36 * scale, height: 36 * scale }} testID="player-heart">
         <Pressable onPress={() => toggleLike(song)} style={pillFill}>
           <AnimatedHeart liked={isLiked} size={18 * scale} trackKey={song.id} unlikedColor="#FFFFFF" />
         </Pressable>
