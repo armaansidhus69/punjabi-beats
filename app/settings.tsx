@@ -85,6 +85,17 @@ export default function Settings() {
   const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
   const [settingsQuery, setSettingsQuery] = useState('');
   const [activeSection, setActiveSection] = useState<string | null>(null);
+  const playNextOnSwipe = useUi((st) => st.playNextOnSwipe);
+  const dontRepeatSessionSongs = useUi((st) => st.dontRepeatSessionSongs);
+  const stopMusicOnClose = useUi((st) => st.stopMusicOnClose);
+  const hidePlayerHandle = useUi((st) => st.hidePlayerHandle);
+  const showListenTogetherButton = useUi((st) => st.showListenTogetherButton);
+  const keepScreenOn = useUi((st) => st.keepScreenOn);
+  const hideStatusBar = useUi((st) => st.hideStatusBar);
+  const showQueueHistory = useUi((st) => st.showQueueHistory);
+  const hideSongStatus = useUi((st) => st.hideSongStatus);
+  const appIconStyle = useUi((st) => st.appIconStyle);
+  const smartAudioAlignment = usePlayer((st) => st.smartAudioAlignment);
   const [focusedRow, setFocusedRow] = useState<'jam' | 'update' | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountName, setAccountName] = useState<string | null>(null);
@@ -1219,15 +1230,15 @@ export default function Settings() {
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Miscellaneous</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
         {([
-          { key: 'playNextOnSwipe', label: 'Play next on swipe', val: useUi((st) => st.playNextOnSwipe) },
-          { key: 'dontRepeatSessionSongs', label: "Don't repeat songs in session", val: useUi((st) => st.dontRepeatSessionSongs) },
-          { key: 'stopMusicOnClose', label: 'Stop music on close', val: useUi((st) => st.stopMusicOnClose) },
-          { key: 'hidePlayerHandle', label: 'Hide player handle', val: useUi((st) => st.hidePlayerHandle) },
-          { key: 'showListenTogetherButton', label: 'Show Listen Together button', val: useUi((st) => st.showListenTogetherButton) },
-          { key: 'keepScreenOn', label: 'Keep screen on', val: useUi((st) => st.keepScreenOn) },
-          { key: 'hideStatusBar', label: 'Hide status bar', val: useUi((st) => st.hideStatusBar) },
-          { key: 'showQueueHistory', label: 'Show queue history', val: useUi((st) => st.showQueueHistory) },
-          { key: 'hideSongStatus', label: 'Hide Song Status', val: useUi((st) => st.hideSongStatus) },
+          { key: 'playNextOnSwipe', label: 'Play next on swipe', val: playNextOnSwipe },
+          { key: 'dontRepeatSessionSongs', label: "Don't repeat songs in session", val: dontRepeatSessionSongs },
+          { key: 'stopMusicOnClose', label: 'Stop music on close', val: stopMusicOnClose },
+          { key: 'hidePlayerHandle', label: 'Hide player handle', val: hidePlayerHandle },
+          { key: 'showListenTogetherButton', label: 'Show Listen Together button', val: showListenTogetherButton },
+          { key: 'keepScreenOn', label: 'Keep screen on', val: keepScreenOn },
+          { key: 'hideStatusBar', label: 'Hide status bar', val: hideStatusBar },
+          { key: 'showQueueHistory', label: 'Show queue history', val: showQueueHistory },
+          { key: 'hideSongStatus', label: 'Hide Song Status', val: hideSongStatus },
         ] as { key: MiscToggleKey; label: string; val: boolean }[]).map((item, idx) => (
           <View key={item.key}>
             {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
@@ -1246,7 +1257,7 @@ export default function Settings() {
             </Text>
           </View>
           <Switch
-            value={usePlayer((st) => st.smartAudioAlignment)}
+            value={smartAudioAlignment}
             onValueChange={(v) => usePlayer.getState().setSmartAudioAlignment(v)}
           />
         </View>
@@ -1264,7 +1275,7 @@ export default function Settings() {
               { id: 'monochrome', label: 'Monochrome' },
               { id: 'liquid_glass', label: 'Liquid Glass' },
             ] as { id: AppIconStyle; label: string }[]).map((icon) => {
-              const active = useUi((st) => st.appIconStyle) === icon.id;
+              const active = appIconStyle === icon.id;
               return (
                 <Pressable
                   key={icon.id}
