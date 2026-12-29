@@ -2422,6 +2422,13 @@ export default function Library() {
             {/* Secondary tools kept one tap away below the main grid */}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k, marginTop: -8 * k, marginBottom: 6 * k }}>
               <Pressable
+                testID="library-replay-button"
+                onPress={() => router.push('/replay')}
+                style={({ pressed }) => [s.footerChip, { height: 36 * k, paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>Replay</Text>
+              </Pressable>
+              <Pressable
                 testID="library-stats-button"
                 onPress={() => router.push('/stats')}
                 style={({ pressed }) => [s.footerChip, { height: 36 * k, paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
