@@ -184,11 +184,61 @@ export async function searchCloudYouTubeSongs(
   }
 }
 
+export async function resolveDirectYouTubeStream(
+  videoId: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  const cleanId = videoId.replace(/^yt:/, '').trim();
+  if (!cleanId) return null;
+
+  const clients = [
+    { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
+    { clientName: 'IOS', clientVersion: '19.45.4' },
+  ];
+
+  for (const client of clients) {
+    try {
+      const res = await fetchImpl('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          videoId: cleanId,
+          context: { client },
+          contentCheckOk: true,
+          racyOk: true,
+        }),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        streamingData?: {
+          adaptiveFormats?: { url?: string; mimeType?: string; bitrate?: number }[];
+          formats?: { url?: string; mimeType?: string; bitrate?: number }[];
+        };
+      };
+      const all = [
+        ...(data.streamingData?.adaptiveFormats ?? []),
+        ...(data.streamingData?.formats ?? []),
+      ];
+      const audio = all
+        .filter((f) => typeof f.url === 'string' && f.url.length > 0 && (f.mimeType ?? '').includes('audio'))
+        .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+      if (audio[0]?.url) return audio[0].url;
+    } catch {
+      // try next client
+    }
+  }
+  return null;
+}
+
 export async function innerTubeFallbackStream(
-  song: { title: string; artist: string },
+  song: { id?: string; title: string; artist: string },
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
+  if (song.id?.startsWith('yt:')) {
+    const direct = await resolveDirectYouTubeStream(song.id, fetchImpl);
+    if (direct) return direct;
+  }
   const query = `${song.title} ${song.artist}`.trim();
   try {
     const hits = await searchInnerTubeSongs(query, baseUrl, { limit: 3, fetchImpl });
@@ -199,7 +249,11 @@ export async function innerTubeFallbackStream(
   if (fetchImpl === fetch) {
     try {
       const cloudHits = await searchCloudYouTubeSongs(query, 3);
-      return cloudHits[0]?.streamUrl ?? null;
+      if (cloudHits[0]?.streamUrl) return cloudHits[0].streamUrl;
+      if (cloudHits[0]?.id?.startsWith('yt:')) {
+        return await resolveDirectYouTubeStream(cloudHits[0].id, fetchImpl);
+      }
+      return null;
     } catch {
       return null;
     }
