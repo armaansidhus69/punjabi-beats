@@ -1382,16 +1382,19 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
 async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
   if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
   const uri = resolvePlayableUri(song);
-  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+  const needsResolve = !uri || uri.includes('/functions/v1/yt-music/stream');
+  if (!needsResolve && (Platform.OS !== 'web' || typeof document === 'undefined')) {
     load(song, uri);
     return;
   }
 
-  const probe = document.createElement('audio');
-  const mp4AacSupported = probe.canPlayType('audio/mp4; codecs="mp4a.40.2"');
-  if (mp4AacSupported) {
-    load(song, uri);
-    return;
+  if (!needsResolve && typeof document !== 'undefined') {
+    const probe = document.createElement('audio');
+    const mp4AacSupported = probe.canPlayType('audio/mp4; codecs="mp4a.40.2"');
+    if (mp4AacSupported) {
+      load(song, uri);
+      return;
+    }
   }
 
   try {
@@ -1399,12 +1402,14 @@ async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
     if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
     if (alt) {
       load(song, alt);
+    } else if (uri) {
+      load(song, uri);
     } else {
-      usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable in this browser.' });
+      usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable.' });
     }
   } catch {
     if (playbackEpoch === epoch) {
-      usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable in this browser.' });
+      usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable.' });
     }
   }
 }
