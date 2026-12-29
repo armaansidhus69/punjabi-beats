@@ -15,8 +15,8 @@ import { useListeningHistory } from '../src/store/listeningHistory';
 import { useDownloads } from '../src/store/downloads';
 import { clearLibrarySyncTimer } from '../src/store/librarySync';
 import { probeConnectivity, useNetwork } from '../src/store/network';
-import { clearAppCache, inspectStorageStats, type StorageStats } from '../src/store/storageManager';
-import { formatBytes } from '../src/store/storageManagerLogic';
+import { clearAppCache, clearImageCache, clearSongCache, inspectStorageStats, type StorageStats } from '../src/store/storageManager';
+import { CACHE_LIMIT_OPTIONS, formatBytes, isOverCacheLimit, type CacheLimitMb } from '../src/store/storageManagerLogic';
 import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type MusicLanguage, type ThemeMode } from '../src/store/ui';
 import { exportDiagnostics } from '../src/utils/logger';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
@@ -86,11 +86,14 @@ export default function Settings() {
   const [signingOut, setSigningOut] = useState(false);
   const [storageStats, setStorageStats] = useState<StorageStats>({
     cacheBytes: 0,
+    songCacheBytes: 0,
+    imageCacheBytes: 0,
     downloadsBytes: 0,
     downloadedCount,
     freeDiskBytes: null,
     isLowDisk: false,
   });
+  const [cacheLimitMb, setCacheLimitMb] = useState<CacheLimitMb>(1024);
   const [storageBusy, setStorageBusy] = useState(false);
   const [storageConfirm, setStorageConfirm] = useState<'cache' | 'downloads' | null>(null);
   const k = useScale();
@@ -707,8 +710,91 @@ export default function Settings() {
             ]}
             onPress={() => setStorageConfirm('cache')}
           >
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear cache</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FF453A' }}>Clear all</Text>
           </Pressable>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 12 * k, gap: 8 * k, flexWrap: 'wrap' }]}>
+          <Pressable
+            testID="settings-clear-song-cache"
+            disabled={storageBusy}
+            onPress={() => {
+              setStorageBusy(true);
+              void clearSongCache()
+                .then(() => {
+                  useUi.getState().showToast('Song cache cleared');
+                  return refreshStorageStats();
+                })
+                .finally(() => setStorageBusy(false));
+            }}
+            style={({ pressed }) => [
+              { paddingHorizontal: 12 * k, paddingVertical: 7 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>
+              {`Clear song cache (${formatBytes(storageStats.songCacheBytes)})`}
+            </Text>
+          </Pressable>
+          <Pressable
+            testID="settings-clear-image-cache"
+            disabled={storageBusy}
+            onPress={() => {
+              setStorageBusy(true);
+              void clearImageCache()
+                .then(() => {
+                  useUi.getState().showToast('Image cache cleared');
+                  return refreshStorageStats();
+                })
+                .finally(() => setStorageBusy(false));
+            }}
+            style={({ pressed }) => [
+              { paddingHorizontal: 12 * k, paddingVertical: 7 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>
+              {`Clear image cache (${formatBytes(storageStats.imageCacheBytes)})`}
+            </Text>
+          </Pressable>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Cache limit</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {isOverCacheLimit(storageStats.cacheBytes, cacheLimitMb)
+                ? 'Cache exceeds your selected limit'
+                : 'Set maximum cache threshold'}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 * k, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {CACHE_LIMIT_OPTIONS.map((opt) => {
+              const active = cacheLimitMb === opt.mb;
+              return (
+                <Pressable
+                  key={opt.mb}
+                  testID={`settings-cache-limit-${opt.mb}`}
+                  onPress={() => setCacheLimitMb(opt.mb)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 10 * k,
+                      paddingVertical: 6 * k,
+                      borderRadius: 999,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                      borderWidth: 1,
+                      borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: active ? '#111111' : '#FFFFFF' }}>
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>

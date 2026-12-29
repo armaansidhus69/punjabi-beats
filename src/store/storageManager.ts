@@ -8,6 +8,8 @@ import { logger } from '../utils/logger';
 
 export interface StorageStats {
   cacheBytes: number;
+  songCacheBytes: number;
+  imageCacheBytes: number;
   downloadsBytes: number;
   downloadedCount: number;
   freeDiskBytes: number | null;
@@ -91,8 +93,10 @@ export async function inspectStorageStats(): Promise<StorageStats> {
       }
     }
 
+    let dirCacheBytes = 0;
     if (FileSystem.cacheDirectory) {
-      cacheBytes += await getDirectoryBytes(FileSystem.cacheDirectory);
+      dirCacheBytes = await getDirectoryBytes(FileSystem.cacheDirectory);
+      cacheBytes += dirCacheBytes;
     }
 
     try {
@@ -100,15 +104,50 @@ export async function inspectStorageStats(): Promise<StorageStats> {
     } catch {
       freeDiskBytes = null;
     }
+
+    return {
+      cacheBytes,
+      songCacheBytes: Math.max(0, cacheBytes - dirCacheBytes),
+      imageCacheBytes: Math.max(0, Math.round(dirCacheBytes)),
+      downloadsBytes,
+      downloadedCount,
+      freeDiskBytes,
+      isLowDisk: isLowDiskSpace(freeDiskBytes),
+    };
   }
 
   return {
     cacheBytes,
+    songCacheBytes: cacheBytes,
+    imageCacheBytes: 0,
     downloadsBytes,
     downloadedCount,
     freeDiskBytes,
     isLowDisk: isLowDiskSpace(freeDiskBytes),
   };
+}
+
+export async function clearSongCache(): Promise<void> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const cacheKeys = keys.filter((k) => k.startsWith('lyrics:') || k.startsWith('pb-search'));
+    if (cacheKeys.length > 0) {
+      await Promise.all(cacheKeys.map((k) => AsyncStorage.removeItem(k)));
+    }
+    logger.info('storage', 'song_cache.cleared', { context: { removedKeys: cacheKeys.length } });
+  } catch (err) {
+    logger.warn('storage', 'song_cache.clear_failed', { error: err });
+  }
+}
+
+export async function clearImageCache(): Promise<void> {
+  try {
+    await Image.clearDiskCache?.();
+    await Image.clearMemoryCache?.();
+    logger.info('storage', 'image_cache.cleared');
+  } catch (err) {
+    logger.warn('storage', 'image_cache.clear_failed', { error: err });
+  }
 }
 
 export async function clearAppCache(): Promise<void> {
