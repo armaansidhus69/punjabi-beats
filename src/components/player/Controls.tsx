@@ -45,7 +45,7 @@ export function Controls({
 }) {
   const extras = Boolean(onShuffle || onRepeat || onSleep);
   const cols = extras
-    ? [0.135, 0.34, 0.525, 0.71, 0.89].map((f) => width * f)
+    ? [0.11, 0.31, 0.5, 0.69, 0.89].map((f) => width * f)
     : [0.262, 0.5, 0.738].map((f) => width * f);
   const prevX = extras ? cols[1] : cols[0];
   const playX = extras ? cols[2] : cols[1];
