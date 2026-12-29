@@ -83,6 +83,7 @@ export default function Settings() {
   const checkForUpdates = useAppUpdate((s) => s.checkForUpdates);
   const updatePhase = useAppUpdate((s) => s.phase);
   const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
+  const [settingsQuery, setSettingsQuery] = useState('');
   const [focusedRow, setFocusedRow] = useState<'jam' | 'update' | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountName, setAccountName] = useState<string | null>(null);
@@ -203,6 +204,147 @@ export default function Settings() {
             {signingOut ? 'Signing out…' : confirmSignOut ? 'Confirm?' : 'Sign out'}
           </Text>
         </Pressable>
+      </View>
+
+      {/* BitChord-style Search & Grouped Settings Hub */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          backgroundColor: 'rgba(255,255,255,0.08)',
+          borderRadius: 14 * k,
+          paddingHorizontal: 14 * k,
+          paddingVertical: 10 * k,
+          marginBottom: 16 * k,
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.10)',
+        }}
+      >
+        <Text style={{ fontSize: 15 * k, color: '#8E8E93', marginRight: 10 * k }}>🔍</Text>
+        <TextInput
+          testID="settings-search-input"
+          value={settingsQuery}
+          onChangeText={setSettingsQuery}
+          placeholder="Search settings"
+          placeholderTextColor="#8E8E93"
+          style={{ flex: 1, fontFamily: FONT_MED, fontSize: 15 * k, color: '#FFFFFF', padding: 0 }}
+        />
+      </View>
+
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 20 * k }]}>
+        <Pressable
+          onPress={() => useUi.getState().showToast(accountEmail ? `Signed in as ${accountEmail}` : 'Not signed in')}
+          style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Account & integrations</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              {accountEmail || 'Not signed in'}
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          onPress={() => router.push('/jam')}
+          style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Listen together</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Share a code and play the same music, in time
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          onPress={() => useUi.getState().showToast('Desktop & Web sync active')}
+          style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Connect to PC</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Play on Punjabi Beats desktop over Wi-Fi or web
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
+      </View>
+
+      <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+        AUDIO QUALITY
+      </Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 20 * k }]}>
+        <View style={[s.row, { padding: 16 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Sources</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              YouTube Music (InnerTubeX) · JioSaavn · Audius
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#8E8E93' }}>›</Text>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k }]}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', flex: 1 }}>Direct Source Stream</Text>
+          <Switch value={innerTubeEnabled} onValueChange={setInnerTubeEnabled} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1 }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>On Wi-Fi</Text>
+            <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 6 * k, paddingVertical: 2 * k, borderRadius: 4 * k }}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 9.5 * k, color: '#FFFFFF' }}>IN USE</Text>
+            </View>
+          </View>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
+            {`${QUALITY_LABELS[wifiAudioQuality].split(' ')[0]} ›`}
+          </Text>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k }]}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', flex: 1 }}>On mobile data</Text>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
+            {`${QUALITY_LABELS[mobileAudioQuality].split(' ')[0]} ›`}
+          </Text>
+        </View>
+      </View>
+
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
+        {[
+          'Downloads',
+          'Playback',
+          'Content Preferences',
+          'Appearance',
+          'Lock Screen',
+          'Performance',
+          'Local music',
+          'Storage',
+          'Network',
+          'Backup and Restore',
+          'Miscellaneous',
+          'Language',
+        ]
+          .filter((label) => !settingsQuery.trim() || label.toLowerCase().includes(settingsQuery.trim().toLowerCase()))
+          .map((label, idx) => (
+            <View key={label}>
+              {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+              <Pressable
+                onPress={() => {
+                  if (label === 'Downloads' || label === 'Local music') {
+                    router.push('/library');
+                  } else {
+                    useUi.getState().showToast(`${label} settings below`);
+                  }
+                }}
+                style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', flex: 1 }}>{label}</Text>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#8E8E93' }}>›</Text>
+              </Pressable>
+            </View>
+          ))}
       </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Appearance</Text>
