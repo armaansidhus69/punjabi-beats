@@ -45,17 +45,17 @@ export function Controls({
 }) {
   const extras = Boolean(onShuffle || onRepeat || onSleep);
   const cols = extras
-    ? [0.092, 0.308, 0.5, 0.692, 0.837, 0.939].map((f) => width * f)
+    ? [0.135, 0.34, 0.525, 0.71, 0.89].map((f) => width * f)
     : [0.262, 0.5, 0.738].map((f) => width * f);
   const prevX = extras ? cols[1] : cols[0];
   const playX = extras ? cols[2] : cols[1];
   const nextX = extras ? cols[3] : cols[2];
-  const shuffleX = cols[0];
-  const repeatX = cols[4];
-  const sleepX = cols[5];
+  const fusedX = cols[0];
+  const sleepX = cols[4];
 
   const transportW = 64 * scale;
   const utilW = 40 * scale;
+  const fusedW = 72 * scale;
   const g = (x: number, w: number) => ({
     position: 'absolute' as const,
     left: x - w / 2,
@@ -76,38 +76,90 @@ export function Controls({
 
   return (
     <View style={{ width, height: 52 * scale }}>
-      {extras && onShuffle ? (
-        <Pressable
-          testID="player-shuffle"
-          accessibilityRole="button"
-          accessibilityLabel={shuffle ? 'Shuffle on' : 'Shuffle'}
-          accessibilityState={{ selected: shuffle }}
-          hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
-          onPress={onShuffle}
-          style={g(shuffleX, utilW)}
+      {extras && (onShuffle || onRepeat) ? (
+        <View
+          testID="player-shuffle-repeat-fused"
+          style={[
+            g(fusedX, fusedW),
+            {
+              flexDirection: 'row',
+              height: 36 * scale,
+              top: 8 * scale,
+              bottom: undefined,
+              borderRadius: 999,
+              backgroundColor: 'rgba(255,255,255,0.08)',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.14)',
+              overflow: 'hidden',
+            },
+          ]}
         >
-          <View style={{ width: utilIcon, alignItems: 'center', justifyContent: 'center', marginBottom: 5 * scale }}>
-            <Svg width={utilIcon} height={utilIcon} viewBox="0 0 24 24">
-              <Path
-                d="M3 7h3.1c4.7 0 6.7 10 11.4 10H21M3 17h3.1c4.7 0 6.7-10 11.4-10H21"
-                fill="none"
-                stroke={shuffleColor}
-                strokeWidth={2.05}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <Path
-                d="M18 4l3 3-3 3M18 14l3 3-3 3"
-                fill="none"
-                stroke={shuffleColor}
-                strokeWidth={2.05}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </Svg>
-          </View>
-          {shuffle ? <View style={[dot, { backgroundColor: GREEN }]} /> : null}
-        </Pressable>
+          {onShuffle ? (
+            <Pressable
+              testID="player-shuffle"
+              accessibilityRole="button"
+              accessibilityLabel={shuffle ? 'Shuffle on' : 'Shuffle'}
+              accessibilityState={{ selected: shuffle }}
+              onPress={onShuffle}
+              style={{ flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Svg width={17 * scale} height={17 * scale} viewBox="0 0 24 24">
+                <Path
+                  d="M3 7h3.1c4.7 0 6.7 10 11.4 10H21M3 17h3.1c4.7 0 6.7-10 11.4-10H21"
+                  fill="none"
+                  stroke={shuffleColor}
+                  strokeWidth={2.05}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <Path
+                  d="M18 4l3 3-3 3M18 14l3 3-3 3"
+                  fill="none"
+                  stroke={shuffleColor}
+                  strokeWidth={2.05}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </Pressable>
+          ) : null}
+          {onShuffle && onRepeat ? (
+            <View style={{ width: 1, height: 18 * scale, backgroundColor: 'rgba(255,255,255,0.16)' }} />
+          ) : null}
+          {onRepeat ? (
+            <Pressable
+              testID="player-repeat"
+              accessibilityRole="button"
+              accessibilityLabel={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat off'}
+              accessibilityState={{ selected: repeat !== 'off' }}
+              onPress={onRepeat}
+              style={{ flex: 1, height: '100%', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Svg width={17 * scale} height={17 * scale} viewBox="0 0 24 24">
+                <Path
+                  d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"
+                  fill="none"
+                  stroke={repeatColor}
+                  strokeWidth={2.05}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+              {repeat === 'one' ? (
+                <Text
+                  style={{
+                    position: 'absolute',
+                    fontFamily: FONT_BOLD,
+                    fontSize: 7.5 * scale,
+                    color: repeatColor,
+                  }}
+                >
+                  1
+                </Text>
+              ) : null}
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
 
       <Pressable testID="player-prev" accessibilityRole="button" accessibilityLabel="Previous track" hitSlop={12} onPress={onPrev} style={g(prevX, transportW)}>
@@ -138,47 +190,6 @@ export function Controls({
           <Polygon points="4,4 23,14 4,24" fill="#fff" stroke="#fff" strokeWidth={R * 2} strokeLinejoin="round" />
         </Svg>
       </Pressable>
-
-      {extras && onRepeat ? (
-        <Pressable
-          testID="player-repeat"
-          accessibilityRole="button"
-          accessibilityLabel={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat off'}
-          accessibilityState={{ selected: repeat !== 'off' }}
-          hitSlop={{ top: 10, bottom: 10, left: 2, right: 2 }}
-          onPress={onRepeat}
-          style={g(repeatX, utilW)}
-        >
-          <View style={{ alignItems: 'center', justifyContent: 'center', marginBottom: 5 * scale }}>
-            <View style={{ width: utilIcon, height: utilIcon, alignItems: 'center', justifyContent: 'center' }}>
-              <Svg width={utilIcon} height={utilIcon} viewBox="0 0 24 24">
-                <Path
-                  d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"
-                  fill="none"
-                  stroke={repeatColor}
-                  strokeWidth={2.05}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </Svg>
-              {repeat === 'one' ? (
-                <Text
-                  style={{
-                    position: 'absolute',
-                    fontFamily: FONT_BOLD,
-                    fontSize: 7.8 * scale,
-                    color: repeatColor,
-                    marginTop: 0.6 * scale,
-                  }}
-                >
-                  1
-                </Text>
-              ) : null}
-            </View>
-          </View>
-          {repeat !== 'off' ? <View style={[dot, { backgroundColor: GREEN }]} /> : null}
-        </Pressable>
-      ) : null}
 
       {extras && onSleep ? (
         <Pressable
