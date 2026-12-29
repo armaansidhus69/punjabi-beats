@@ -354,6 +354,7 @@ export default function Settings() {
           'Backup and Restore',
           'Miscellaneous',
           'Language',
+          'About',
         ]
           .filter((label) => !settingsQuery.trim() || label.toLowerCase().includes(settingsQuery.trim().toLowerCase()))
           .map((label, idx) => (
@@ -1264,7 +1265,7 @@ export default function Settings() {
         </>
       )}
 
-      {showSec('Miscellaneous') && (
+      {showSec('Miscellaneous', 'About') && (
         <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Miscellaneous</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
