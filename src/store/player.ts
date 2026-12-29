@@ -8,6 +8,8 @@ import {
   type AudioPlaylistLoopMode,
 } from 'expo-audio';
 import { create } from 'zustand';
+import { pickBestPartStart } from './bestPartLogic';
+import { useLyricsEngine } from './lyricsEngine';
 import { clampEqDb, getPresetBands, type EqBands, type EqPresetId } from './equalizerLogic';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
@@ -2125,8 +2127,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   setSmartAudioAlignment: (v) => set({ smartAudioAlignment: v }),
   onPlayBestPart: () => {
     const { duration, seek, setPlaying } = get();
-    const target = duration > 20 ? Math.round(duration * 0.35) : 0;
-    seek(target);
+    const lines = useLyricsEngine.getState().lines;
+    const picked = pickBestPartStart(lines, Math.round(duration * 1000));
+    seek(Math.round(picked.startMs / 1000));
     setPlaying(true);
   },
   getPlayer: () => player,
