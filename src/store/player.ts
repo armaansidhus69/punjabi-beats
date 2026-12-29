@@ -1292,6 +1292,18 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
   }
 }
 
+function prefetchNextTrackMetadata() {
+  try {
+    const st = usePlayer.getState();
+    const nextSong = st.queue[st.index + 1];
+    if (!nextSong?.artwork) return;
+    const expoImage = require('expo-image') as { Image?: { prefetch?: (url: string) => Promise<boolean> } };
+    expoImage.Image?.prefetch?.(nextSong.artwork)?.catch(() => {});
+  } catch {
+    // ignore prefetch errors in non-UI/test environments
+  }
+}
+
 function load(song: Song, url: string) {
   lastSeekTarget = null;
   if (sleepFadeInterval) {
@@ -1311,6 +1323,7 @@ function load(song: Song, url: string) {
     syncQueueWindowToPlaylist(st.queue.length ? st.queue : [song], Math.max(0, st.index), url);
     updateLockScreen(song);
     p.play();
+    prefetchNextTrackMetadata();
   } catch {
     usePlayer.setState({ playing: false, buffering: false });
   }

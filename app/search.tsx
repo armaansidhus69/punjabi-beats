@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { type Song } from '../src/api/saavn';
@@ -146,12 +146,19 @@ export default function Search() {
   const visibleHistory = history.slice(0, MAX_SEARCH_HISTORY);
 
   return (
-    <ScrollView
-      style={s.scroll}
-      contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: bottomPad }}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-    >
+    <View style={s.scroll}>
+      <FlatList
+        data={hasQuery ? results : []}
+        keyExtractor={(item, idx) => `${item.id}-${idx}`}
+        initialNumToRender={12}
+        maxToRenderPerBatch={12}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS !== 'web'}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: bottomPad }}
+        ListHeaderComponent={
+          <>
       <Text style={{ fontFamily: FONT_SEMI, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 16 * k }}>Search</Text>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, height: 44 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 14 * k }}>
@@ -387,27 +394,24 @@ export default function Search() {
           No results for "{searched}". Try another search.
         </Text>
       )}
-
-      {hasQuery && results.length > 0 && (
-        <View style={{ marginTop: 20 * k }}>
-          {results.map((song) => (
-            <SongListRow
-              key={song.id}
-              song={song}
-              queue={results}
-              from="Search"
-              onPressTrack={recordActiveSearch}
-              onOptions={(songItem) => {
-                recordActiveSearch();
-                setSelected(songItem);
-              }}
-            />
-          ))}
-        </View>
-      )}
+          </>
+        }
+        renderItem={({ item: song }) => (
+          <SongListRow
+            song={song}
+            queue={results}
+            from="Search"
+            onPressTrack={recordActiveSearch}
+            onOptions={(songItem) => {
+              recordActiveSearch();
+              setSelected(songItem);
+            }}
+          />
+        )}
+      />
 
       <OptionsSheet song={selected} onClose={() => setSelected(null)} />
-    </ScrollView>
+    </View>
   );
 }
 
