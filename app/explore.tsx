@@ -4,6 +4,7 @@ import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDime
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path } from 'react-native-svg';
 import { MOODS, searchSongs, type Song } from '../src/api/saavn';
+import { episodeToSong, fetchPodcastShow, PODCAST_FEEDS, type PodcastFeedSeed, type PodcastShow } from '../src/api/podcasts';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { OptionsSheet } from '../src/components/OptionsSheet';
 import { SongListRow } from '../src/components/SongListRow';
@@ -16,6 +17,8 @@ export default function Explore() {
   const [art, setArt] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<string | null>(null);
   const [detailMood, setDetailMood] = useState<{ label: string; color: string; songs: Song[] } | null>(null);
+  const [detailPodcast, setDetailPodcast] = useState<PodcastShow | null>(null);
+  const [podcastError, setPodcastError] = useState<string | null>(null);
   const [selectedSong, setSelectedSong] = useState<Song | null>(null);
   const playSong = usePlayer((s) => s.playSong);
   const k = useScale();
@@ -53,6 +56,19 @@ export default function Explore() {
     }
   };
 
+  const openPodcast = async (seed: PodcastFeedSeed) => {
+    setLoading(seed.id);
+    setPodcastError(null);
+    try {
+      const show = await fetchPodcastShow(seed);
+      setDetailPodcast(show);
+    } catch {
+      setPodcastError(`Could not load ${seed.title}. Check your internet connection.`);
+    } finally {
+      setLoading(null);
+    }
+  };
+
   return (
     <ScrollView style={s.scroll} contentContainerStyle={{ padding: pad, paddingTop: 16 * k, paddingBottom: bottomPad }} showsVerticalScrollIndicator={false}>
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 18 * k }}>Explore</Text>
@@ -78,6 +94,39 @@ export default function Explore() {
             <Text style={{ fontFamily: FONT_BOLD, fontSize: 17 * k, color: '#FFFFFF' }}>{m.label}</Text>
             <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: 'rgba(255,255,255,0.85)' }}>
               {loading === m.label ? 'Loading…' : m.query.split(' ').slice(0, 3).join(' ')}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      <Text style={{ fontFamily: FONT_BOLD, fontSize: 22 * k, color: '#FFFFFF', marginTop: 28 * k, marginBottom: 14 * k }}>
+        Podcasts
+      </Text>
+      {podcastError && (
+        <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FF6961', marginBottom: 10 * k }}>
+          {podcastError}
+        </Text>
+      )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+        {PODCAST_FEEDS.map((pod) => (
+          <Pressable
+            key={pod.id}
+            testID={`explore-podcast-${pod.id}`}
+            onPress={() => openPodcast(pod)}
+            style={({ pressed }) => [
+              { width: tileSize, height: tileSize, borderRadius: 13 * k, overflow: 'hidden', backgroundColor: pod.color, padding: 12 * k, justifyContent: 'space-between' },
+              pressed && { opacity: 0.85 },
+            ]}
+          >
+            <Image source={{ uri: pod.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} />
+            <LinearGradient
+              colors={[`${pod.color}E6`, `${pod.color}99`, 'rgba(0,0,0,0.75)']}
+              locations={[0, 0.5, 1]}
+              style={StyleSheet.absoluteFill}
+            />
+            <Text numberOfLines={2} style={{ fontFamily: FONT_BOLD, fontSize: 16 * k, color: '#FFFFFF' }}>{pod.title}</Text>
+            <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: 'rgba(255,255,255,0.85)' }}>
+              {loading === pod.id ? 'Loading RSS…' : pod.author}
             </Text>
           </Pressable>
         ))}
@@ -166,6 +215,92 @@ export default function Explore() {
         )}
       </Modal>
       <OptionsSheet song={selectedSong} onClose={() => setSelectedSong(null)} />
+      <Modal
+        visible={Boolean(detailPodcast)}
+        animationType="slide"
+        onRequestClose={() => setDetailPodcast(null)}
+      >
+        {detailPodcast && (
+          <View style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
+            <FlatList
+              data={detailPodcast.episodes}
+              keyExtractor={(item) => item.id}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: pad, paddingTop: 18 * k, paddingBottom: bottomPad }}
+              ListHeaderComponent={
+                <View style={{ marginBottom: 18 * k }}>
+                  <Pressable
+                    onPress={() => setDetailPodcast(null)}
+                    style={({ pressed }) => [
+                      {
+                        width: 38 * k,
+                        height: 38 * k,
+                        borderRadius: 19 * k,
+                        backgroundColor: 'rgba(255,255,255,0.10)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 16 * k,
+                      },
+                      pressed && { opacity: 0.7 },
+                    ]}
+                  >
+                    <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                      <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    </Svg>
+                  </Pressable>
+                  <View style={{ alignItems: 'center', marginBottom: 14 * k }}>
+                    <View style={{ width: 156 * k, height: 156 * k, borderRadius: 18 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)', marginBottom: 12 * k }}>
+                      {detailPodcast.artwork ? (
+                        <Image source={{ uri: detailPodcast.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                      ) : null}
+                    </View>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 21 * k, color: '#FFFFFF', textAlign: 'center' }}>
+                      {detailPodcast.title}
+                    </Text>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', textAlign: 'center', marginTop: 4 * k }}>
+                      {`${detailPodcast.author} · ${detailPodcast.episodes.length} episodes`}
+                    </Text>
+                    {detailPodcast.description ? (
+                      <Text numberOfLines={3} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: 'rgba(255,255,255,0.72)', textAlign: 'center', marginTop: 8 * k }}>
+                        {detailPodcast.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              }
+              renderItem={({ item }) => {
+                const asSong = episodeToSong(item, detailPodcast);
+                const queue = detailPodcast.episodes.map((ep) => episodeToSong(ep, detailPodcast));
+                return (
+                  <Pressable
+                    onPress={() => playSong(asSong, queue, detailPodcast.title)}
+                    style={({ pressed }) => [
+                      {
+                        paddingVertical: 12 * k,
+                        borderBottomWidth: 1,
+                        borderBottomColor: 'rgba(255,255,255,0.07)',
+                      },
+                      pressed && { opacity: 0.75 },
+                    ]}
+                  >
+                    <Text numberOfLines={2} style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>
+                      {item.title}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 11.5 * k, color: '#8E8E93', marginTop: 3 * k }}>
+                      {`${item.pubDate ? item.pubDate.slice(0, 16) : 'Episode'}${item.durationSec ? ` · ${Math.round(item.durationSec / 60)} min` : ''}`}
+                    </Text>
+                    {item.description ? (
+                      <Text numberOfLines={2} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: 'rgba(255,255,255,0.65)', marginTop: 4 * k }}>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        )}
+      </Modal>
     </ScrollView>
   );
 }

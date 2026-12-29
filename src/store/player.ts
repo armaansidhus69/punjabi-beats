@@ -8,6 +8,7 @@ import {
   type AudioPlaylistLoopMode,
 } from 'expo-audio';
 import { create } from 'zustand';
+import { clampEqDb, getPresetBands, type EqBands, type EqPresetId } from './equalizerLogic';
 import { persist, type PersistStorage } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -127,6 +128,9 @@ interface PlayerState {
   audioQuality: AudioQuality; // stream quality preference (persisted)
   normalizeVolume: boolean; // per-track loudness normalization (persisted)
   resumeOnOpen: boolean; // auto-play the restored session on launch (persisted, default off)
+  eqEnabled: boolean;
+  eqPreset: EqPresetId;
+  eqBands: EqBands;
 }
 
 interface PlayerActions {
@@ -158,6 +162,9 @@ interface PlayerActions {
   setAudioQuality: (q: AudioQuality) => void;
   setNormalizeVolume: (v: boolean) => void;
   setResumeOnOpen: (v: boolean) => void;
+  setEqEnabled: (v: boolean) => void;
+  setEqPreset: (preset: EqPresetId) => void;
+  setEqBand: (band: keyof EqBands, db: number) => void;
 }
 
 const MAX_PLAYLIST_WINDOW = 60;
@@ -1641,6 +1648,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   audioQuality: 'auto',
   normalizeVolume: true,
   resumeOnOpen: false,
+  eqEnabled: false,
+  eqPreset: 'flat',
+  eqBands: { bass: 0, mid: 0, treble: 0 },
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -2059,6 +2069,20 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     set({ outputDeviceId: id, outputDeviceName: name || 'This device' });
     return true;
   },
+
+  setEqEnabled: (v) => set({ eqEnabled: v }),
+  setEqPreset: (preset) =>
+    set({
+      eqEnabled: true,
+      eqPreset: preset,
+      eqBands: getPresetBands(preset),
+    }),
+  setEqBand: (band, db) =>
+    set((st) => ({
+      eqEnabled: true,
+      eqPreset: 'custom',
+      eqBands: { ...st.eqBands, [band]: clampEqDb(db) },
+    })),
 }), {
   name: PLAYER_STORAGE_KEY,
   version: 2,
@@ -2074,6 +2098,9 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     audioQuality: s.audioQuality,
     normalizeVolume: s.normalizeVolume,
     resumeOnOpen: s.resumeOnOpen,
+    eqEnabled: s.eqEnabled,
+    eqPreset: s.eqPreset,
+    eqBands: s.eqBands,
   }),
   migrate: (persisted) => persisted as PersistedPlayerSettings,
   merge: (persisted, current) => mergeHydratedPlayerState(persisted, current),

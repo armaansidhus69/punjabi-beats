@@ -7,6 +7,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { checkInnerTubeHealth } from '../src/api/innertubex';
 import { supabase } from '../src/api/supabase';
 import { useAppUpdate } from '../src/store/appUpdate';
+import { EqualizerModal } from '../src/components/EqualizerModal';
 import { usePlayer } from '../src/store/player';
 import { QUALITY_LABELS, QUALITY_ORDER, CROSSFARE_PRESETS, type AudioQuality } from '../src/store/audioQualityLogic';
 import { useLibrary } from '../src/store/library';
@@ -40,6 +41,9 @@ export default function Settings() {
   const setResumeOnOpen = usePlayer((s) => s.setResumeOnOpen);
   const crossfadeSeconds = usePlayer((s) => s.crossfadeSeconds);
   const setCrossfadeSeconds = usePlayer((s) => s.setCrossfadeSeconds);
+  const eqEnabled = usePlayer((s) => s.eqEnabled);
+  const eqPreset = usePlayer((s) => s.eqPreset);
+  const [eqOpen, setEqOpen] = useState(false);
   const audioQuality = usePlayer((s) => s.audioQuality);
   const setAudioQuality = usePlayer((s) => s.setAudioQuality);
   const normalizeVolume = usePlayer((s) => s.normalizeVolume);
@@ -491,6 +495,20 @@ export default function Settings() {
           </View>
         </View>
         <View style={s.divider} />
+        <Pressable
+          testID="settings-equalizer-row"
+          onPress={() => setEqOpen(true)}
+          style={({ pressed }) => [s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Equalizer</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              {eqEnabled ? `Active · ${eqPreset.replace('_', ' ')}` : 'Off · Tap to adjust Bass, Mid & Treble'}
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>Open</Text>
+        </Pressable>
+        <View style={s.divider} />
         <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
           <View style={{ flex: 1, paddingRight: 16 * k }}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Audio quality</Text>
@@ -917,6 +935,7 @@ export default function Settings() {
           </View>
         </View>
       </Modal>
+      <EqualizerModal visible={eqOpen} onClose={() => setEqOpen(false)} />
     </ScrollView>
   );
 }
