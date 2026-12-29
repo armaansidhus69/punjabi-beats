@@ -348,6 +348,33 @@ export default function Settings() {
           ))}
       </View>
 
+      {(activeSection !== null || settingsQuery.trim().length > 0) && (
+        <>
+          <Pressable
+            onPress={() => {
+              setActiveSection(null);
+              setSettingsQuery('');
+            }}
+            style={({ pressed }) => [
+              {
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6 * k,
+                alignSelf: 'flex-start',
+                paddingHorizontal: 14 * k,
+                paddingVertical: 8 * k,
+                borderRadius: 999,
+                backgroundColor: 'rgba(255,255,255,0.10)',
+                marginBottom: 16 * k,
+              },
+              pressed && { opacity: 0.75 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>
+              {`‹ ${activeSection || 'All Settings'}`}
+            </Text>
+          </Pressable>
+
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Appearance</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={{ paddingHorizontal: 16 * k, paddingVertical: 14 * k }}>
@@ -1316,6 +1343,8 @@ export default function Settings() {
           </View>
         </View>
       </Modal>
+        </>
+      )}
       <EqualizerModal visible={eqOpen} onClose={() => setEqOpen(false)} />
     </ScrollView>
   );
