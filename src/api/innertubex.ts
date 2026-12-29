@@ -191,6 +191,22 @@ export async function resolveDirectYouTubeStream(
   const cleanId = videoId.replace(/^yt:/, '').trim();
   if (!cleanId) return null;
 
+  // Try native Android InnerTubeBridge (MethodChannel / NativeModule) first when available
+  if (fetchImpl === fetch) {
+    try {
+      const rn = require('react-native') as {
+        Platform?: { OS?: string };
+        NativeModules?: { InnerTubeBridge?: { resolveStream?: (id: string) => Promise<string | null> } };
+      };
+      if (rn.Platform?.OS === 'android' && rn.NativeModules?.InnerTubeBridge?.resolveStream) {
+        const nativeUrl = await rn.NativeModules.InnerTubeBridge.resolveStream(cleanId);
+        if (nativeUrl) return nativeUrl;
+      }
+    } catch {
+      // fall through to JS/fetch resolution
+    }
+  }
+
   // Browser CORS blocks direct POSTs to www.youtube.com/youtubei/v1/player
   const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined' && fetchImpl === fetch;
 
