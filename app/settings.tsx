@@ -84,6 +84,7 @@ export default function Settings() {
   const updatePhase = useAppUpdate((s) => s.phase);
   const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
   const [settingsQuery, setSettingsQuery] = useState('');
+  const [activeSection, setActiveSection] = useState<string | null>(null);
   const [focusedRow, setFocusedRow] = useState<'jam' | 'update' | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [accountName, setAccountName] = useState<string | null>(null);
@@ -335,7 +336,7 @@ export default function Settings() {
                   if (label === 'Downloads' || label === 'Local music') {
                     router.push('/library');
                   } else {
-                    useUi.getState().showToast(`${label} settings below`);
+                    setActiveSection(label);
                   }
                 }}
                 style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
