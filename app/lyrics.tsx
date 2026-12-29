@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Image } from 'expo-image';
@@ -8,7 +8,8 @@ import { fmtTime } from '../src/theme/tokens';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 import { useScale } from '../src/theme/layout';
 import { fetchLyricsCached, formatOffsetMs, useLyricsOffsets } from '../src/store/lyricsCache';
-import { activeLineIndex, parseLrc, seekTimeForLine, type Line } from '../src/api/lrc';
+import { parseLyrics, seekTimeForLine, type Line } from '../src/api/lrc';
+import { useActiveLineIndex, useLivePosition } from '../src/store/livePosition';
 import { usePlayer } from '../src/store/player';
 import { useUi } from '../src/store/ui';
 import { Background } from '../src/components/player/Background';
@@ -17,12 +18,8 @@ import { AnimatedHeart } from '../src/components/AnimatedHeart';
 
 export default function Lyrics() {
   const current = usePlayer((s) => s.current);
-  const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
-  const buffering = usePlayer((s) => s.buffering);
-  const toggle = usePlayer((s) => s.toggle);
   const seek = usePlayer((s) => s.seek);
-  const playing = usePlayer((s) => s.playing);
   const setExpanded = usePlayer((s) => s.setExpanded);
   const isLiked = usePlayer((s) => (s.current ? s.isLiked(s.current.id) : false));
   const toggleLike = usePlayer((s) => s.toggleLike);
@@ -33,7 +30,6 @@ export default function Lyrics() {
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const lineYRef = useRef<Record<number, number>>({});
   const viewHRef = useRef(0);
-  const lastActiveIdxRef = useRef(-1);
   const textSize = useUi((s) => s.lyricsTextSize);
   const lineSpacing = useUi((s) => s.lyricsLineSpacing);
   const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
@@ -48,12 +44,11 @@ export default function Lyrics() {
     setPlain(null);
     setNotFound(false);
     lineYRef.current = {};
-    lastActiveIdxRef.current = -1;
     fetchLyricsCached(current)
       .then(({ synced, plain: p }) => {
         if (!alive) return;
         if (synced) {
-          const parsed = parseLrc(synced);
+          const parsed = parseLyrics(synced);
           if (parsed.length > 0) setLines(parsed);
           else if (p) setPlain(p);
           else setNotFound(true);
@@ -70,16 +65,11 @@ export default function Lyrics() {
         if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, [current?.id]);
+  }, [current]);
 
-  const activeIdx = useMemo(() => {
-    const next = activeLineIndex(lines, position, offsetMs, {
-      prevIndex: lastActiveIdxRef.current,
-      buffering,
-    });
-    lastActiveIdxRef.current = next;
-    return next;
-  }, [lines, position, offsetMs, buffering]);
+  // Active line is evaluated against the live playback clock, so it switches
+  // exactly on each LRC/JSON timestamp and snaps instantly on seek/scrub.
+  const activeIdx = useActiveLineIndex(lines, offsetMs);
 
   useEffect(() => {
     if (activeIdx >= 0 && scrollRef.current && lines.length) {
@@ -210,11 +200,6 @@ export default function Lyrics() {
               const blurPx = dist === 0 ? 0 : Math.min(3.5, dist * 0.85);
               const lineOpacity = isActive ? 1 : dist === 1 ? 0.58 : dist === 2 ? 0.38 : 0.24;
               const nextT = lines[i + 1]?.t ?? (duration > 0 ? duration : l.t + 4);
-              const curT = position + offsetMs / 1000;
-              const lineSpan = Math.max(0.4, nextT - l.t);
-              const progress = isActive ? Math.max(0, Math.min(1, (curT - l.t) / lineSpan)) : 0;
-              const words = (l.text || '•••').split(' ');
-              const litWords = isActive ? Math.max(1, Math.ceil(progress * words.length)) : 0;
               const webStyle =
                 Platform.OS === 'web'
                   ? ({
@@ -240,27 +225,14 @@ export default function Lyrics() {
                   ]}
                 >
                   {isActive ? (
-                    <Text
-                      style={{
-                        fontFamily: FONT_BOLD,
-                        fontSize: Math.round(textSize * 1.32),
-                        lineHeight: Math.round(lineSpacing * 1.24),
-                        textShadowColor: 'rgba(255,255,255,0.35)',
-                        textShadowOffset: { width: 0, height: 0 },
-                        textShadowRadius: 12,
-                      }}
-                    >
-                      {words.map((w, wi) => (
-                        <Text
-                          key={wi}
-                          style={{
-                            color: wi < litWords ? '#FFFFFF' : 'rgba(255,255,255,0.42)',
-                          }}
-                        >
-                          {wi < words.length - 1 ? `${w} ` : w}
-                        </Text>
-                      ))}
-                    </Text>
+                    <ActiveLineText
+                      text={l.text}
+                      lineT={l.t}
+                      nextT={nextT}
+                      offsetMs={offsetMs}
+                      textSize={textSize}
+                      lineSpacing={lineSpacing}
+                    />
                   ) : (
                     <Text
                       style={{
@@ -290,34 +262,97 @@ export default function Lyrics() {
         )}
       </View>
 
-      <View style={[s.footer, { paddingHorizontal: 24 * k, paddingVertical: 14 * k }]}>
-        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: 'rgba(255,255,255,0.75)', width: 52 * k }}>
-          {fmtTime(position)}
-        </Text>
-        <Pressable
-          hitSlop={12}
-          onPress={toggle}
-          style={({ pressed }) => [
-            s.playCircle,
-            { width: 48 * k, height: 48 * k, borderRadius: 24 * k },
-            pressed && { opacity: 0.75 },
-          ]}
+      <LyricsFooter duration={duration} k={k} />
+    </View>
+  );
+}
+
+/**
+ * Active lyric line with karaoke-style word lighting. It is the only part of
+ * the list that subscribes to the live clock, so word highlights advance
+ * smoothly between player ticks without re-rendering the full lyric list.
+ */
+function ActiveLineText({
+  text,
+  lineT,
+  nextT,
+  offsetMs,
+  textSize,
+  lineSpacing,
+}: {
+  text: string;
+  lineT: number;
+  nextT: number;
+  offsetMs: number;
+  textSize: number;
+  lineSpacing: number;
+}) {
+  // 50 ms quantization ≈ 20 fps — smooth enough for word lighting, cheap enough for JS.
+  const position = useLivePosition(0.05);
+  const words = (text || '•••').split(' ');
+  const curT = position + offsetMs / 1000;
+  const span = Math.max(0.4, nextT - lineT);
+  const progress = Math.max(0, Math.min(1, (curT - lineT) / span));
+  const litWords = Math.max(1, Math.ceil(progress * words.length));
+  return (
+    <Text
+      style={{
+        fontFamily: FONT_BOLD,
+        fontSize: Math.round(textSize * 1.32),
+        lineHeight: Math.round(lineSpacing * 1.24),
+        textShadowColor: 'rgba(255,255,255,0.35)',
+        textShadowOffset: { width: 0, height: 0 },
+        textShadowRadius: 12,
+      }}
+    >
+      {words.map((w, wi) => (
+        <Text
+          key={wi}
+          style={{
+            color: wi < litWords ? '#FFFFFF' : 'rgba(255,255,255,0.42)',
+          }}
         >
-          {playing ? (
-            <Svg width={18 * k} height={20 * k} viewBox="0 0 24 24">
-              <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
-              <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
-            </Svg>
-          ) : (
-            <Svg width={18 * k} height={20 * k} viewBox="0 0 24 24">
-              <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
-            </Svg>
-          )}
-        </Pressable>
-        <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: 'rgba(255,255,255,0.55)', width: 52 * k, textAlign: 'right' }}>
-          {duration > 0 ? `-${fmtTime(Math.max(0, duration - position))}` : '00:00'}
+          {wi < words.length - 1 ? `${w} ` : w}
         </Text>
-      </View>
+      ))}
+    </Text>
+  );
+}
+
+/** Playback controls + live elapsed/remaining time in the lyrics footer. */
+function LyricsFooter({ duration, k }: { duration: number; k: number }) {
+  const playing = usePlayer((s) => s.playing);
+  const toggle = usePlayer((s) => s.toggle);
+  // 0.25 s step → four clock refreshes per second is plenty for mm:ss labels.
+  const position = useLivePosition(0.25);
+  return (
+    <View style={[s.footer, { paddingHorizontal: 24 * k, paddingVertical: 14 * k }]}>
+      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: 'rgba(255,255,255,0.75)', width: 52 * k }}>
+        {fmtTime(position)}
+      </Text>
+      <Pressable
+        hitSlop={12}
+        onPress={toggle}
+        style={({ pressed }) => [
+          s.playCircle,
+          { width: 48 * k, height: 48 * k, borderRadius: 24 * k },
+          pressed && { opacity: 0.75 },
+        ]}
+      >
+        {playing ? (
+          <Svg width={18 * k} height={20 * k} viewBox="0 0 24 24">
+            <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+            <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+          </Svg>
+        ) : (
+          <Svg width={18 * k} height={20 * k} viewBox="0 0 24 24">
+            <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
+          </Svg>
+        )}
+      </Pressable>
+      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: 'rgba(255,255,255,0.55)', width: 52 * k, textAlign: 'right' }}>
+        {duration > 0 ? `-${fmtTime(Math.max(0, duration - position))}` : '00:00'}
+      </Text>
     </View>
   );
 }

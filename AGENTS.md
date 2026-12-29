@@ -74,9 +74,10 @@ punjabi-beats-react/
   - `src/api/spotify.ts`, `src/api/csv.ts`, `src/api/spotifyMatcher.ts`, `src/api/resumableMatcher.ts`, `src/api/libraryDedupe.ts`.
   - Supports checkpointed/resumable matching and deduplication (`matched`, `needsReview`, `notFound`, `alreadyInLibrary`).
 
-### Lyrics (`src/api/lyrics.ts`, `src/api/lrc.ts`, `src/store/lyricsCache.ts`)
+### Lyrics (`src/api/lyrics.ts`, `src/api/lrc.ts`, `src/store/lyricsCache.ts`, `src/store/livePosition.ts`, `src/store/livePositionLogic.ts`)
 - Fetches synced LRC and plain lyrics from LRCLIB (`fetchLyricsFromLrclib`).
-- `src/api/lrc.ts` handles timestamp-based lyric synchronization with jitter/buffering tolerance so lyrics don't jump backward/forward erratically during seek or buffering.
+- `src/api/lrc.ts`: `parseLyrics` accepts LRC text (dot or legacy colon centiseconds, multi-timestamp lines, global `[offset:]`, enhanced `<mm:ss.xx>` word tags stripped) or JSON timed lyrics (`[{time,text}]`, `[{startTimeMs,words}]`, `{lines|lyrics|synced}`, timestamp strings); `activeLineIndex` resolves the exact line by binary search with no default backward lag (`prevIndex`/`buffering`/`toleranceSec` are opt-in), and `seekTimeForLine` aligns tap-to-seek with the per-song offset.
+- `src/store/livePosition.ts` + `livePositionLogic.ts`: a shared live playback clock anchored to every real player update and extrapolated between coarse 500ms/native status ticks while playing (`useLivePosition`, `useActiveLineIndex`, monotonic `seekEpoch` bumped on every seek/track restart). `GlassPlayer` and `app/lyrics.tsx` evaluate lyric lines against this clock, so lines switch exactly on their timestamps and snap immediately on scrubs; unit tests live in `src/store/__tests__/livePositionLogic.test.ts`.
 
 ### Jam Together (`src/api/jamClient.ts`, `src/store/jam.ts`, `app/jam.tsx`, `supabase/functions/jam/index.ts`)
 - Real-time shared listening room via Supabase Edge Function WebSocket (`wss://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam`), authenticated via Supabase session JWT (`withJamAuthToken`), with persistent `useJam` session state and Spotify-style drift/playback sync.

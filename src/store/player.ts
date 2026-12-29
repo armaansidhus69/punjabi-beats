@@ -108,6 +108,8 @@ interface PlayerState {
   index: number;
   playing: boolean;
   position: number; // seconds
+  /** Bumped on every explicit seek (even small scrub jumps) so live sync clocks snap exactly. */
+  seekEpoch: number;
   duration: number;
   buffering: boolean;
   error: string | null;
@@ -1648,6 +1650,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   index: -1,
   playing: false,
   position: 0,
+  seekEpoch: 0,
   duration: 0,
   buffering: false,
   error: null,
@@ -1684,7 +1687,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     pendingResume = null;
     beginNewListen();
-    set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
+    set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, seekEpoch: get().seekEpoch + 1, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);
     resetLoudnessForTrack();
     startPlaybackWithFallback(song);
@@ -1811,12 +1814,12 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       if (get().ytEmbedVideoId && ytBridge) {
         ytBridge.seekTo(0);
         ytBridge.play();
-        set({ position: 0, playing: true });
+        set({ position: 0, playing: true, seekEpoch: get().seekEpoch + 1 });
         return;
       }
       try { player?.seekTo(0); } catch {}
       player?.play();
-      set({ position: 0, playing: true });
+      set({ position: 0, playing: true, seekEpoch: get().seekEpoch + 1 });
       return;
     }
     // Advance whenever native playlist stopped playing, or at end of queue/window.
@@ -1874,7 +1877,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (!song) return;
     pendingResume = null;
     beginNewListen();
-    set({ current: song, index, playing: true, position: 0, duration: song.duration, error: null });
+    set({ current: song, index, playing: true, position: 0, seekEpoch: get().seekEpoch + 1, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
   },
@@ -1973,7 +1976,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     const song = queue[prevIndex];
     pendingResume = null;
     beginNewListen();
-    set({ current: song, index: prevIndex, playing: true, position: 0, duration: song.duration, error: null });
+    set({ current: song, index: prevIndex, playing: true, position: 0, seekEpoch: get().seekEpoch + 1, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
   },
@@ -1988,7 +1991,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
         pendingResume = target > 0 ? { songId: st.current.id, position: target } : null;
       }
       ytBridge.seekTo(target);
-      set({ position: target });
+      set({ position: target, seekEpoch: st.seekEpoch + 1 });
       jamSyncHook?.onAction('seek', target);
       return;
     }
@@ -1997,7 +2000,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       // play starts from the position the user chose.
       const mediaDuration = st.duration > 0 ? st.duration : (st.current?.duration ?? 0);
       const target = mediaDuration > 0 ? Math.max(0, Math.min(seconds, mediaDuration)) : Math.max(0, seconds);
-      set({ position: target });
+      set({ position: target, seekEpoch: st.seekEpoch + 1 });
       if (st.current) {
         pendingResume = target > 0 ? { songId: st.current.id, position: target } : null;
       }
@@ -2018,7 +2021,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     // Remote/progressive seeks can take well over a second to land; hide stale
     // native positions until the seek is confirmed or the window expires.
     lastSeekTarget = { position: target, untilMs: Date.now() + 3000 };
-    set({ position: target });
+    set({ position: target, seekEpoch: st.seekEpoch + 1 });
     jamSyncHook?.onAction('seek', target);
 
     const syncActualPosition = () => {

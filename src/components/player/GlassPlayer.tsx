@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -10,7 +10,8 @@ import { PillBox } from './Pill';
 import { usePlayer } from '../../store/player';
 import { useUi } from '../../store/ui';
 import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
-import { parseLrc, activeLineIndex, type Line } from '../../api/lrc';
+import { parseLyrics, type Line } from '../../api/lrc';
+import { useActiveLineIndex } from '../../store/livePosition';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Background } from './Background';
@@ -40,7 +41,6 @@ export function GlassPlayer() {
   const playing = usePlayer((s) => s.playing);
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
-  const buffering = usePlayer((s) => s.buffering);
   const from = usePlayer((s) => s.from);
   const volume = usePlayer((s) => s.volume);
   const setVolume = usePlayer((s) => s.setVolume);
@@ -71,8 +71,10 @@ export function GlassPlayer() {
   const bright = useCoverBrightness(current?.artwork);
   const tint = useCoverTint(current?.artwork);
   const [lines, setLines] = useState<Line[]>([]);
-  const lastLyricIdxRef = useRef(-1);
   const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
+  // Live-synced active line: re-evaluates against the extrapolated playback clock
+  // and only re-renders when the line itself changes (exact LRC/JSON timestamps).
+  const lyricIdx = useActiveLineIndex(lines, offsetMs);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [audioOpen, setAudioOpen] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
@@ -94,10 +96,17 @@ export function GlassPlayer() {
 
   useEffect(() => {
     if (!current) return;
-    lastLyricIdxRef.current = -1;
+    let alive = true;
     setLines([]);
-    fetchLyricsCached(current).then(({ synced }) => { if (synced) setLines(parseLrc(synced)); }).catch(() => {});
-  }, [current?.id]);
+    fetchLyricsCached(current)
+      .then(({ synced }) => {
+        if (alive && synced) setLines(parseLyrics(synced));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [current]);
 
   const panResponder = useMemo(
     () =>
@@ -115,11 +124,6 @@ export function GlassPlayer() {
 
   if (!current) return null;
 
-  const lyricIdx = activeLineIndex(lines, position, offsetMs, {
-    prevIndex: lastLyricIdxRef.current,
-    buffering,
-  });
-  lastLyricIdxRef.current = lyricIdx;
   const activeLyric = lyricIdx >= 0 ? (lines[lyricIdx]?.text ?? null) : null;
 
   /** anchor by centre: pct = fraction of player height (0–1), h = element height in base px */
