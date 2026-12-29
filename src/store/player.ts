@@ -1509,7 +1509,7 @@ function startPlaybackWithFallback(song: Song) {
           }
         });
     }
-  }, 4000);
+  }, 1800);
 }
 
 function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {

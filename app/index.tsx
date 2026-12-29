@@ -24,6 +24,15 @@ const RELAX_BY_LANG: Record<MusicLanguage, string[]> = {
   english: ['english chill pop', 'lofi beats', 'acoustic pop'],
 };
 
+const MOOD_FILTERS = [
+  { id: 'all', label: 'All', query: '' },
+  { id: 'relax', label: 'Relax', query: 'punjabi lofi chill' },
+  { id: 'workout', label: 'Workout', query: 'punjabi gym workout' },
+  { id: 'party', label: 'Party', query: 'punjabi party dance' },
+  { id: 'chill', label: 'Chill', query: 'soft punjabi acoustic' },
+  { id: 'focus', label: 'Focus', query: 'instrumental chill beats' },
+] as const;
+
 const NOSTALGIA = [
   { label: '00s Bollywood Romance', query: '2000s bollywood romance' },
   { label: '90s Bollywood Dance', query: '90s bollywood dance' },
@@ -187,6 +196,7 @@ export default function Home() {
   const historyEvents = useListeningHistory((s) => s.events);
   const musicLanguage = useUi((s) => s.musicLanguage);
   const [loadingMixId, setLoadingMixId] = useState<string | null>(null);
+  const [activeMoodPill, setActiveMoodPill] = useState<string>('all');
   const [detailCollection, setDetailCollection] = useState<{ title: string; subtitle: string; songs: Song[] } | null>(null);
   const dailyMixes = useMemo(
     () => buildDailyMixes(likes, historyEvents, recent, sections.flatMap((sec) => sec.songs)),
@@ -281,7 +291,54 @@ export default function Home() {
         </View>
       </View>
 
-      <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 14 * k }}>Home</Text>
+      <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 12 * k }}>Home</Text>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 8 * k, paddingHorizontal: 20 * k }}
+        style={{ marginBottom: 18 * k }}
+      >
+        {MOOD_FILTERS.map((pill) => {
+          const active = activeMoodPill === pill.id;
+          return (
+            <Pressable
+              key={pill.id}
+              testID={`home-mood-pill-${pill.id}`}
+              onPress={() => {
+                setActiveMoodPill(pill.id);
+                if (pill.id === 'all') return;
+                void searchSongs(pill.query, 20).then((songs) => {
+                  if (songs.length > 0) {
+                    setDetailCollection({
+                      title: pill.label,
+                      subtitle: `${pill.label} Mix`,
+                      songs,
+                    });
+                  } else {
+                    useUi.getState().showToast(`No ${pill.label} tracks found`);
+                  }
+                });
+              }}
+              style={({ pressed }) => [
+                {
+                  paddingHorizontal: 16 * k,
+                  paddingVertical: 8 * k,
+                  borderRadius: 999,
+                  backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.09)',
+                  borderWidth: 1,
+                  borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+                },
+                pressed && { opacity: 0.8 },
+              ]}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: active ? '#111111' : '#FFFFFF' }}>
+                {pill.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
         <MoodCard
