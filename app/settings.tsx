@@ -46,6 +46,10 @@ export default function Settings() {
   const [eqOpen, setEqOpen] = useState(false);
   const audioQuality = usePlayer((s) => s.audioQuality);
   const setAudioQuality = usePlayer((s) => s.setAudioQuality);
+  const wifiAudioQuality = usePlayer((s) => s.wifiAudioQuality);
+  const setWifiAudioQuality = usePlayer((s) => s.setWifiAudioQuality);
+  const mobileAudioQuality = usePlayer((s) => s.mobileAudioQuality);
+  const setMobileAudioQuality = usePlayer((s) => s.setMobileAudioQuality);
   const normalizeVolume = usePlayer((s) => s.normalizeVolume);
   const setNormalizeVolume = usePlayer((s) => s.setNormalizeVolume);
   const clearRecent = useLibrary((s) => s.clearRecent);
@@ -543,6 +547,78 @@ export default function Settings() {
             })}
           </View>
         </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Wi-Fi quality</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k }}>
+              Quality ceiling when connected to Wi-Fi
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 * k, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {QUALITY_ORDER.map((q) => {
+              const active = wifiAudioQuality === q;
+              return (
+                <Pressable
+                  key={`wifi-${q}`}
+                  testID={`settings-wifi-quality-${q}`}
+                  onPress={() => setWifiAudioQuality(q)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 10 * k,
+                      paddingVertical: 6 * k,
+                      borderRadius: 999,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                      borderWidth: 1,
+                      borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: active ? '#111111' : '#FFFFFF' }}>
+                    {QUALITY_LABELS[q].split(' ')[0]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
+          <View style={{ flex: 1, paddingRight: 16 * k }}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Mobile data quality</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k }}>
+              Quality ceiling on cellular data
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 * k, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {QUALITY_ORDER.map((q) => {
+              const active = mobileAudioQuality === q;
+              return (
+                <Pressable
+                  key={`mobile-${q}`}
+                  testID={`settings-mobile-quality-${q}`}
+                  onPress={() => setMobileAudioQuality(q)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 10 * k,
+                      paddingVertical: 6 * k,
+                      borderRadius: 999,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                      borderWidth: 1,
+                      borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: active ? '#111111' : '#FFFFFF' }}>
+                    {QUALITY_LABELS[q].split(' ')[0]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
         <View style={s.divider} />
         <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
           <View style={{ flex: 1, paddingRight: 16 * k }}>
@@ -961,7 +1037,6 @@ export default function Settings() {
           { key: 'playNextOnSwipe', label: 'Play next on swipe', val: useUi((st) => st.playNextOnSwipe) },
           { key: 'dontRepeatSessionSongs', label: "Don't repeat songs in session", val: useUi((st) => st.dontRepeatSessionSongs) },
           { key: 'stopMusicOnClose', label: 'Stop music on close', val: useUi((st) => st.stopMusicOnClose) },
-          { key: 'hideVolumeBar', label: 'Hide volume bar', val: useUi((st) => st.hideVolumeBar) },
           { key: 'hidePlayerHandle', label: 'Hide player handle', val: useUi((st) => st.hidePlayerHandle) },
           { key: 'showListenTogetherButton', label: 'Show Listen Together button', val: useUi((st) => st.showListenTogetherButton) },
           { key: 'keepScreenOn', label: 'Keep screen on', val: useUi((st) => st.keepScreenOn) },

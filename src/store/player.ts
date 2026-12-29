@@ -128,6 +128,8 @@ interface PlayerState {
   outputDeviceName: string; // displayed output label
   crossfadeSeconds: number; // 0 = off; fade length between tracks (persisted)
   audioQuality: AudioQuality; // stream quality preference (persisted)
+  wifiAudioQuality: AudioQuality; // stream quality ceiling on Wi-Fi (persisted)
+  mobileAudioQuality: AudioQuality; // stream quality ceiling on mobile data (persisted)
   normalizeVolume: boolean; // per-track loudness normalization (persisted)
   resumeOnOpen: boolean; // auto-play the restored session on launch (persisted, default off)
   eqEnabled: boolean;
@@ -163,6 +165,8 @@ interface PlayerActions {
   setOutputDevice: (id: string, name: string) => Promise<boolean>;
   setCrossfadeSeconds: (seconds: number) => void;
   setAudioQuality: (q: AudioQuality) => void;
+  setWifiAudioQuality: (q: AudioQuality) => void;
+  setMobileAudioQuality: (q: AudioQuality) => void;
   setNormalizeVolume: (v: boolean) => void;
   setResumeOnOpen: (v: boolean) => void;
   setEqEnabled: (v: boolean) => void;
@@ -1671,6 +1675,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   outputDeviceName: 'This device',
   crossfadeSeconds: 4,
   audioQuality: 'auto',
+  wifiAudioQuality: 'high',
+  mobileAudioQuality: 'low',
   normalizeVolume: true,
   resumeOnOpen: false,
   eqEnabled: false,
@@ -2102,6 +2108,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   },
 
   setEqEnabled: (v) => set({ eqEnabled: v }),
+  setWifiAudioQuality: (wifiAudioQuality) => set({ wifiAudioQuality }),
+  setMobileAudioQuality: (mobileAudioQuality) => set({ mobileAudioQuality }),
   setEqPreset: (preset) =>
     set({
       eqEnabled: true,
@@ -2135,6 +2143,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     volume: s.volume,
     crossfadeSeconds: s.crossfadeSeconds,
     audioQuality: s.audioQuality,
+    wifiAudioQuality: s.wifiAudioQuality,
+    mobileAudioQuality: s.mobileAudioQuality,
     normalizeVolume: s.normalizeVolume,
     resumeOnOpen: s.resumeOnOpen,
     eqEnabled: s.eqEnabled,

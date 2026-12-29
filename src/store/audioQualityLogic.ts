@@ -13,6 +13,14 @@ export const QUALITY_LABELS: Record<AudioQuality, string> = {
 
 export const QUALITY_ORDER: AudioQuality[] = ['auto', 'high', 'low'];
 
+export function resolveEffectiveAudioQuality(
+  isWifi: boolean,
+  wifiQuality: AudioQuality,
+  mobileQuality: AudioQuality,
+): AudioQuality {
+  return isWifi ? wifiQuality : mobileQuality;
+}
+
 /**
  * Picks the best URL for a quality preference from a JioSaavn-style list of
  * download URLs. Entries may carry a `quality` string (e.g. "320kbps") and a
