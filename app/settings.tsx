@@ -85,6 +85,8 @@ export default function Settings() {
   const [ytStatus, setYtStatus] = useState<'idle' | 'checking' | 'ok' | 'offline'>('idle');
   const [settingsQuery, setSettingsQuery] = useState('');
   const [activeSection, setActiveSection] = useState<string | null>(null);
+  const showSec = (...names: string[]) =>
+    Boolean(settingsQuery.trim()) || (activeSection !== null && names.includes(activeSection));
   const playNextOnSwipe = useUi((st) => st.playNextOnSwipe);
   const dontRepeatSessionSongs = useUi((st) => st.dontRepeatSessionSongs);
   const stopMusicOnClose = useUi((st) => st.stopMusicOnClose);
@@ -401,6 +403,8 @@ export default function Settings() {
             </Text>
           </Pressable>
 
+      {showSec('Appearance') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Appearance</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={{ paddingHorizontal: 16 * k, paddingVertical: 14 * k }}>
@@ -476,6 +480,11 @@ export default function Settings() {
         </View>
       </View>
 
+        </>
+      )}
+
+      {showSec('Language', 'Content Preferences') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Music Language</Text>
       <View style={[s.card, { borderRadius: 16 * k, padding: 14 * k, marginBottom: 22 * k }]}>
         <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginBottom: 10 * k }}>
@@ -577,6 +586,11 @@ export default function Settings() {
         </Pressable>
       </View>
 
+        </>
+      )}
+
+      {showSec('Playback') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Playback</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
@@ -835,6 +849,11 @@ export default function Settings() {
         </View>
       </View>
 
+        </>
+      )}
+
+      {showSec('Lock Screen', 'Appearance') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Lyrics</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
@@ -884,6 +903,11 @@ export default function Settings() {
         </View>
       </View>
 
+        </>
+      )}
+
+      {showSec('Network') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Primary Engine (InnerTubeX)</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
@@ -943,6 +967,11 @@ export default function Settings() {
         </View>
       </View>
 
+        </>
+      )}
+
+      {showSec('Storage', 'Backup and Restore') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Storage & Cache</Text>
       {storageStats.isLowDisk && (
         <View
@@ -1159,6 +1188,11 @@ export default function Settings() {
         </View>
       </View>
 
+        </>
+      )}
+
+      {showSec('Performance') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>System</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         {SYSTEM_INFO.map(([label, value], i) => (
@@ -1227,6 +1261,11 @@ export default function Settings() {
         </Pressable>
       </View>
 
+        </>
+      )}
+
+      {showSec('Miscellaneous') && (
+        <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Miscellaneous</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
         {([
@@ -1312,6 +1351,9 @@ export default function Settings() {
           {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.\nCatalogue: YouTube Music (InnerTubeX), JioSaavn & Audius · Synced lyrics: LRCLIB.`}
         </Text>
       </View>
+
+        </>
+      )}
 
       <Modal
         visible={storageConfirm !== null}
