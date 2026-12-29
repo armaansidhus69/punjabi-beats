@@ -131,6 +131,7 @@ interface PlayerState {
   eqEnabled: boolean;
   eqPreset: EqPresetId;
   eqBands: EqBands;
+  smartAudioAlignment: boolean;
 }
 
 interface PlayerActions {
@@ -165,6 +166,8 @@ interface PlayerActions {
   setEqEnabled: (v: boolean) => void;
   setEqPreset: (preset: EqPresetId) => void;
   setEqBand: (band: keyof EqBands, db: number) => void;
+  setSmartAudioAlignment: (v: boolean) => void;
+  onPlayBestPart: () => void;
 }
 
 const MAX_PLAYLIST_WINDOW = 60;
@@ -1651,6 +1654,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
   eqEnabled: false,
   eqPreset: 'flat',
   eqBands: { bass: 0, mid: 0, treble: 0 },
+  smartAudioAlignment: true,
 
   playSong: (song, queue, from) => {
     if (useUi.getState().haptics) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -2083,6 +2087,13 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       eqPreset: 'custom',
       eqBands: { ...st.eqBands, [band]: clampEqDb(db) },
     })),
+  setSmartAudioAlignment: (v) => set({ smartAudioAlignment: v }),
+  onPlayBestPart: () => {
+    const { duration, seek, setPlaying } = get();
+    const target = duration > 20 ? Math.round(duration * 0.35) : 0;
+    seek(target);
+    setPlaying(true);
+  },
 }), {
   name: PLAYER_STORAGE_KEY,
   version: 2,
@@ -2101,6 +2112,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     eqEnabled: s.eqEnabled,
     eqPreset: s.eqPreset,
     eqBands: s.eqBands,
+    smartAudioAlignment: s.smartAudioAlignment,
   }),
   migrate: (persisted) => persisted as PersistedPlayerSettings,
   merge: (persisted, current) => mergeHydratedPlayerState(persisted, current),

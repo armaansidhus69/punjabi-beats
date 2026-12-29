@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
@@ -17,7 +17,7 @@ import { clearLibrarySyncTimer } from '../src/store/librarySync';
 import { probeConnectivity, useNetwork } from '../src/store/network';
 import { clearAppCache, clearImageCache, clearSongCache, inspectStorageStats, type StorageStats } from '../src/store/storageManager';
 import { CACHE_LIMIT_OPTIONS, formatBytes, isOverCacheLimit, type CacheLimitMb } from '../src/store/storageManagerLogic';
-import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type MusicLanguage, type ThemeMode } from '../src/store/ui';
+import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type AppIconStyle, type MiscToggleKey, type MusicLanguage, type ThemeMode } from '../src/store/ui';
 import { exportDiagnostics } from '../src/utils/logger';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
@@ -953,6 +953,83 @@ export default function Settings() {
             <Path d="M9 6l6 6-6 6" stroke="#8E8E93" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
           </Svg>
         </Pressable>
+      </View>
+
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Miscellaneous</Text>
+      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
+        {([
+          { key: 'playNextOnSwipe', label: 'Play next on swipe', val: useUi((st) => st.playNextOnSwipe) },
+          { key: 'dontRepeatSessionSongs', label: "Don't repeat songs in session", val: useUi((st) => st.dontRepeatSessionSongs) },
+          { key: 'stopMusicOnClose', label: 'Stop music on close', val: useUi((st) => st.stopMusicOnClose) },
+          { key: 'hideVolumeBar', label: 'Hide volume bar', val: useUi((st) => st.hideVolumeBar) },
+          { key: 'hidePlayerHandle', label: 'Hide player handle', val: useUi((st) => st.hidePlayerHandle) },
+          { key: 'showListenTogetherButton', label: 'Show Listen Together button', val: useUi((st) => st.showListenTogetherButton) },
+          { key: 'keepScreenOn', label: 'Keep screen on', val: useUi((st) => st.keepScreenOn) },
+          { key: 'hideStatusBar', label: 'Hide status bar', val: useUi((st) => st.hideStatusBar) },
+          { key: 'showQueueHistory', label: 'Show queue history', val: useUi((st) => st.showQueueHistory) },
+          { key: 'hideSongStatus', label: 'Hide Song Status', val: useUi((st) => st.hideSongStatus) },
+        ] as { key: MiscToggleKey; label: string; val: boolean }[]).map((item, idx) => (
+          <View key={item.key}>
+            {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+            <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF', flex: 1 }}>{item.label}</Text>
+              <Switch value={item.val} onValueChange={(v) => useUi.getState().setMiscToggle(item.key, v)} />
+            </View>
+          </View>
+        ))}
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>Smart audio alignment</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Waveform-aware cueing & Best Part jump
+            </Text>
+          </View>
+          <Switch
+            value={usePlayer((st) => st.smartAudioAlignment)}
+            onValueChange={(v) => usePlayer.getState().setSmartAudioAlignment(v)}
+          />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>App icon</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Customize launcher icon style
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6 * k, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {([
+              { id: 'default', label: 'Default' },
+              { id: 'monochrome', label: 'Monochrome' },
+              { id: 'liquid_glass', label: 'Liquid Glass' },
+            ] as { id: AppIconStyle; label: string }[]).map((icon) => {
+              const active = useUi((st) => st.appIconStyle) === icon.id;
+              return (
+                <Pressable
+                  key={icon.id}
+                  testID={`settings-app-icon-${icon.id}`}
+                  onPress={() => useUi.getState().setAppIconStyle(icon.id)}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 10 * k,
+                      paddingVertical: 6 * k,
+                      borderRadius: 999,
+                      backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                      borderWidth: 1,
+                      borderColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.14)',
+                    },
+                    pressed && { opacity: 0.75 },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, color: active ? '#111111' : '#FFFFFF' }}>
+                    {icon.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       </View>
 
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>About</Text>

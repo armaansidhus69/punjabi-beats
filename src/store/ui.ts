@@ -16,6 +16,19 @@ export interface ToastMessage {
 
 export type { ThemeMode };
 export type MusicLanguage = 'global' | 'punjabi' | 'hindi' | 'english';
+export type AppIconStyle = 'default' | 'monochrome' | 'liquid_glass';
+
+export type MiscToggleKey =
+  | 'playNextOnSwipe'
+  | 'dontRepeatSessionSongs'
+  | 'stopMusicOnClose'
+  | 'hideVolumeBar'
+  | 'hidePlayerHandle'
+  | 'showListenTogetherButton'
+  | 'keepScreenOn'
+  | 'hideStatusBar'
+  | 'showQueueHistory'
+  | 'hideSongStatus';
 
 interface UiState {
   mode: 'glass';
@@ -30,6 +43,17 @@ interface UiState {
   offlineOnly: boolean;
   innerTubeEnabled: boolean;
   innerTubeUrl: string;
+  playNextOnSwipe: boolean;
+  dontRepeatSessionSongs: boolean;
+  stopMusicOnClose: boolean;
+  hideVolumeBar: boolean;
+  hidePlayerHandle: boolean;
+  showListenTogetherButton: boolean;
+  keepScreenOn: boolean;
+  hideStatusBar: boolean;
+  showQueueHistory: boolean;
+  hideSongStatus: boolean;
+  appIconStyle: AppIconStyle;
   toast: ToastMessage | null;
   setLyricsTextSize: (n: number) => void;
   setLyricsLineSpacing: (n: number) => void;
@@ -42,6 +66,8 @@ interface UiState {
   setMusicLanguage: (lang: MusicLanguage) => void;
   setInnerTubeEnabled: (v: boolean) => void;
   setInnerTubeUrl: (url: string) => void;
+  setMiscToggle: (key: MiscToggleKey, value: boolean) => void;
+  setAppIconStyle: (style: AppIconStyle) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
 }
@@ -64,6 +90,17 @@ export const useUi = create<UiState>()(
       offlineOnly: false,
       innerTubeEnabled: true,
       innerTubeUrl: DEFAULT_INNERTUBEX_URL,
+      playNextOnSwipe: true,
+      dontRepeatSessionSongs: false,
+      stopMusicOnClose: true,
+      hideVolumeBar: false,
+      hidePlayerHandle: false,
+      showListenTogetherButton: true,
+      keepScreenOn: false,
+      hideStatusBar: false,
+      showQueueHistory: true,
+      hideSongStatus: false,
+      appIconStyle: 'default',
       toast: null,
       setLyricsTextSize: (n) => set({ lyricsTextSize: Math.min(LYRICS_TEXT_SIZE.max, Math.max(LYRICS_TEXT_SIZE.min, n)) }),
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
@@ -76,6 +113,8 @@ export const useUi = create<UiState>()(
       setMusicLanguage: (musicLanguage) => set({ musicLanguage }),
       setInnerTubeEnabled: (v) => set({ innerTubeEnabled: v }),
       setInnerTubeUrl: (url) => set({ innerTubeUrl: url }),
+      setMiscToggle: (key, value) => set({ [key]: value } as Partial<UiState>),
+      setAppIconStyle: (appIconStyle) => set({ appIconStyle }),
       showToast: (message) => set({ toast: { id: Date.now() + Math.random(), message } }),
       clearToast: () => set({ toast: null }),
     }),
@@ -96,6 +135,17 @@ export const useUi = create<UiState>()(
         offlineOnly: state.offlineOnly,
         innerTubeEnabled: state.innerTubeEnabled,
         innerTubeUrl: state.innerTubeUrl,
+        playNextOnSwipe: state.playNextOnSwipe,
+        dontRepeatSessionSongs: state.dontRepeatSessionSongs,
+        stopMusicOnClose: state.stopMusicOnClose,
+        hideVolumeBar: state.hideVolumeBar,
+        hidePlayerHandle: state.hidePlayerHandle,
+        showListenTogetherButton: state.showListenTogetherButton,
+        keepScreenOn: state.keepScreenOn,
+        hideStatusBar: state.hideStatusBar,
+        showQueueHistory: state.showQueueHistory,
+        hideSongStatus: state.hideSongStatus,
+        appIconStyle: state.appIconStyle,
       }),
       migrate: (persisted: unknown, fromVersion: number) => {
         const prev = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<UiState>;
