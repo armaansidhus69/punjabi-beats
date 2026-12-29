@@ -277,7 +277,10 @@ export default function Settings() {
         AUDIO QUALITY
       </Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 20 * k }]}>
-        <View style={[s.row, { padding: 16 * k }]}>
+        <Pressable
+          onPress={() => setActiveSection('Network')}
+          style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+        >
           <View style={s.rowCopy}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Sources</Text>
             <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
@@ -285,14 +288,20 @@ export default function Settings() {
             </Text>
           </View>
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#8E8E93' }}>›</Text>
-        </View>
+        </Pressable>
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <View style={[s.row, { padding: 16 * k }]}>
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', flex: 1 }}>Direct Source Stream</Text>
           <Switch value={innerTubeEnabled} onValueChange={setInnerTubeEnabled} />
         </View>
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
-        <View style={[s.row, { padding: 16 * k }]}>
+        <Pressable
+          onPress={() => {
+            const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(wifiAudioQuality) + 1) % QUALITY_ORDER.length];
+            setWifiAudioQuality(next);
+          }}
+          style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+        >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1 }}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>On Wi-Fi</Text>
             <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 6 * k, paddingVertical: 2 * k, borderRadius: 4 * k }}>
@@ -302,14 +311,20 @@ export default function Settings() {
           <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
             {`${QUALITY_LABELS[wifiAudioQuality].split(' ')[0]} ›`}
           </Text>
-        </View>
+        </Pressable>
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
-        <View style={[s.row, { padding: 16 * k }]}>
+        <Pressable
+          onPress={() => {
+            const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(mobileAudioQuality) + 1) % QUALITY_ORDER.length];
+            setMobileAudioQuality(next);
+          }}
+          style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
+        >
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', flex: 1 }}>On mobile data</Text>
           <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
             {`${QUALITY_LABELS[mobileAudioQuality].split(' ')[0]} ›`}
           </Text>
-        </View>
+        </Pressable>
       </View>
 
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
