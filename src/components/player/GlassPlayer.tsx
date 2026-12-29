@@ -5,11 +5,9 @@ import { router } from 'expo-router';
 import { FONT, FONT_MED, FONT_SEMI, FONT_BOLD } from '../../theme/fonts';
 import { fmtTime } from '../../theme/tokens';
 import { AnimatedHeart } from '../AnimatedHeart';
-import { useDoubleTapGesture } from '../useDoubleTapGesture';
 import { NowPlayingBars } from '../NowPlayingBars';
 import { PillBox } from './Pill';
 import { usePlayer } from '../../store/player';
-import type { Song } from '../../api/saavn';
 import { useUi } from '../../store/ui';
 import { fetchLyricsCached, useLyricsOffsets } from '../../store/lyricsCache';
 import { parseLyrics, type Line } from '../../api/lrc';
@@ -23,6 +21,7 @@ import { useCoverTint } from './useCoverTint';
 import { TrackInfo } from './TrackInfo';
 import { ProgressBar, ProgressTimes } from './ProgressBar';
 import { Controls } from './Controls';
+import { VolumeBar } from './VolumeBar';
 import { UtilityBar } from './UtilityBar';
 import { QueueSheet } from './QueueSheet';
 import { PlayerMenuSheet } from './PlayerMenuSheet';
@@ -84,13 +83,6 @@ export function GlassPlayer() {
   const [sleepOpen, setSleepOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [desktopTab, setDesktopTab] = useState<'lyrics' | 'queue'>('queue');
-
-  // Heart: single tap toggles the like, double tap opens the Add to playlist menu.
-  const { handlePress: handleHeartPress } = useDoubleTapGesture<Song | null>({
-    onSingleTap: (song) => song && toggleLike(song),
-    onDoubleTap: () => setOptionsOpen(true),
-    getValue: () => current,
-  });
 
   // Desktop web (>= 780px): full-window 2-column Liquid Glass layout (no black bars).
   // Medium web (600–779px): full-bleed blurred background with centered 9:20 glass card.
@@ -257,7 +249,7 @@ export function GlassPlayer() {
                 </Pressable>
               </View>
               <PillBox radius={18} style={{ width: 36, height: 36 }} testID="player-heart">
-                <Pressable onPress={handleHeartPress} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]} testID="player-heart-button">
+                <Pressable onPress={() => toggleLike(current)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
                   <AnimatedHeart liked={isLiked} size={18} trackKey={current.id} unlikedColor="#FFFFFF" />
                 </Pressable>
               </PillBox>
@@ -287,6 +279,7 @@ export function GlassPlayer() {
             </View>
 
             <View style={{ width: '100%', alignItems: 'center', gap: 12 }}>
+              <VolumeBar volume={volume} onVolume={setVolume} scale={ds} />
               <UtilityBar
                 width={colW}
                 scale={ds}
@@ -294,7 +287,6 @@ export function GlassPlayer() {
                 onDevice={() => setAudioOpen(true)}
                 onShare={() => setShareOpen(true)}
                 onQueue={() => setDesktopTab('queue')}
-                onMenu={() => setMenuOpen(true)}
                 queueActive={desktopTab === 'queue'}
                 bright={bright}
               />
@@ -448,7 +440,7 @@ export function GlassPlayer() {
         />
         <SleepTimerSheet visible={sleepOpen} onClose={() => setSleepOpen(false)} />
         <ShareCardModal song={shareOpen ? current : null} visible={shareOpen} onClose={() => setShareOpen(false)} />
-        <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={winW} height={winH} tint={tint} initialSection="playlists" />
+        <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={winW} height={winH} tint={tint} />
         <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
         <ToastHost insidePlayer />
       </View>
@@ -584,6 +576,7 @@ export function GlassPlayer() {
           playing={playing}
           position={position}
           duration={duration}
+          volume={volume}
           activeLyric={activeLyric}
           onAutoplay={() => setAutoplay(!autoplay)}
           automix={crossfadeSeconds > 0}
@@ -601,6 +594,7 @@ export function GlassPlayer() {
           onPrev={prev}
           onNext={next}
           onSeek={seek}
+          onVolume={setVolume}
           onClose={() => setQueueOpen(false)}
         />
       ) : (
@@ -615,7 +609,6 @@ export function GlassPlayer() {
             titleTop={A(0.49, 26).top}
             artistTop={A(0.52, 26).top}
             heartTop={A(0.505, 36).top}
-            onDoubleTapLike={() => setOptionsOpen(true)}
           />
 
           {/* lyric line y=519 */}
@@ -657,6 +650,11 @@ export function GlassPlayer() {
             />
           </View>
 
+          {/* volume y=722 */}
+          <View style={[{ position: 'absolute', left: 0, right: 0 }, A(0.83, 26)]}>
+            <VolumeBar volume={volume} onVolume={setVolume} scale={S} />
+          </View>
+
           {/* bottom utility row — connected device on the left, share + queue on the right */}
           <View style={[{ position: 'absolute', left: pad, right: pad, height: 42 * S, justifyContent: 'center' }, A(0.9, 42)]}>
             <UtilityBar
@@ -666,7 +664,6 @@ export function GlassPlayer() {
               onDevice={() => setAudioOpen(true)}
               onShare={() => setShareOpen(true)}
               onQueue={() => setQueueSheetOpen(true)}
-              onMenu={() => setMenuOpen(true)}
               bright={bright}
             />
           </View>
@@ -698,7 +695,7 @@ export function GlassPlayer() {
       />
       <SleepTimerSheet visible={sleepOpen} onClose={() => setSleepOpen(false)} />
       <ShareCardModal song={shareOpen ? current : null} visible={shareOpen} onClose={() => setShareOpen(false)} />
-      <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={W} height={H} tint={tint} initialSection="playlists" />
+      <OptionsSheet song={optionsOpen ? current : null} onClose={() => setOptionsOpen(false)} width={W} height={H} tint={tint} />
       <AudioOutputSheet visible={audioOpen} onClose={() => setAudioOpen(false)} volume={volume} setVolume={setVolume} />
       <ToastHost insidePlayer />
     </View>

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path, Polygon } from 'react-native-svg';
+import Svg, { Path, Polygon } from 'react-native-svg';
 import { FONT_MED } from '../../theme/fonts';
 import { SleepTimerBadge } from '../SleepTimerBadge';
 
@@ -57,7 +57,6 @@ export function UtilityBar({
   onDevice,
   onShare,
   onQueue,
-  onMenu,
   queueActive = false,
   scale,
   width,
@@ -68,7 +67,6 @@ export function UtilityBar({
   onDevice: () => void;
   onShare: () => void;
   onQueue: () => void;
-  onMenu?: () => void;
   queueActive?: boolean;
   scale: number;
   width: number;
@@ -118,22 +116,6 @@ export function UtilityBar({
         >
           <QueueGlyph size={glyph} color={queueActive ? '#FFE08A' : '#FFFFFF'} />
         </Pressable>
-        {onMenu ? (
-          <Pressable
-            testID="player-menu"
-            accessibilityRole="button"
-            accessibilityLabel="More options"
-            hitSlop={8}
-            onPress={onMenu}
-            style={({ pressed }) => [circle(btn), pressed && { opacity: 0.7 }]}
-          >
-            <Svg width={glyph} height={glyph} viewBox="0 0 24 24">
-              <Circle cx={6} cy={12} r={1.8} fill="#FFFFFF" />
-              <Circle cx={12} cy={12} r={1.8} fill="#FFFFFF" />
-              <Circle cx={18} cy={12} r={1.8} fill="#FFFFFF" />
-            </Svg>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );
