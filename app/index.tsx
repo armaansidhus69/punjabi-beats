@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Image } from 'expo-image';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Path, Polygon } from 'react-native-svg';
 import { router } from 'expo-router';
 import { fetchHome, searchSongs, type SearchSection, type Song } from '../src/api/saavn';
 import { OptionsSheet } from '../src/components/OptionsSheet';
+import { SongListRow } from '../src/components/SongListRow';
 import { NowPlayingBars } from '../src/components/NowPlayingBars';
 import { usePlayer } from '../src/store/player';
 import { useLibrary } from '../src/store/library';
@@ -34,8 +35,7 @@ function prettyLabel(l: string): string {
   return l.replace(/[[\]]/g, '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).trim();
 }
 
-function MoodCard({ k, language }: { k: number; language: MusicLanguage }) {
-  const playSong = usePlayer((s) => s.playSong);
+function MoodCard({ k, language, onOpen }: { k: number; language: MusicLanguage; onOpen: (title: string, subtitle: string, songs: Song[]) => void }) {
   const [songs, setSongs] = useState<Song[]>([]);
   useEffect(() => {
     let alive = true;
@@ -51,7 +51,17 @@ function MoodCard({ k, language }: { k: number; language: MusicLanguage }) {
     })();
     return () => { alive = false; };
   }, [language]);
-  const start = () => { if (songs.length) playSong(songs[0], songs, 'Mood for You'); };
+  const start = () => {
+    if (songs.length) {
+      onOpen(
+        'Relax',
+        language === 'punjabi'
+          ? 'Easy, soothing Punjabi beats to slow things down.'
+          : 'Easy, soothing beats from around the world.',
+        songs,
+      );
+    }
+  };
   return (
     <Pressable
       onPress={start}
@@ -96,14 +106,13 @@ function MoodCard({ k, language }: { k: number; language: MusicLanguage }) {
   );
 }
 
-function Cover({ song, queue, from, k, onOptions }: { song: Song; queue: Song[]; from: string; k: number; onOptions: (s: Song) => void }) {
-  const playSong = usePlayer((s) => s.playSong);
+function Cover({ song, k, onOptions }: { song: Song; queue: Song[]; from: string; k: number; onOptions: (s: Song) => void }) {
   const current = usePlayer((s) => s.current);
   const playing = usePlayer((s) => s.playing);
   const isCurrent = current?.id === song.id;
   return (
     <Pressable
-      onPress={() => playSong(song, queue, from)}
+      onPress={() => router.push({ pathname: '/album', params: { name: song.album || song.title } })}
       onLongPress={() => onOptions(song)}
       delayLongPress={280}
       style={({ pressed }) => [{ width: 163 * k }, pressed && { opacity: 0.8 }]}
@@ -178,18 +187,19 @@ export default function Home() {
   const historyEvents = useListeningHistory((s) => s.events);
   const musicLanguage = useUi((s) => s.musicLanguage);
   const [loadingMixId, setLoadingMixId] = useState<string | null>(null);
+  const [detailCollection, setDetailCollection] = useState<{ title: string; subtitle: string; songs: Song[] } | null>(null);
   const dailyMixes = useMemo(
     () => buildDailyMixes(likes, historyEvents, recent, sections.flatMap((sec) => sec.songs)),
     [likes, historyEvents, recent, sections],
   );
 
-  const playDailyMix = (mix: DailyMixDefinition) => {
+  const openDailyMix = (mix: DailyMixDefinition) => {
     if (loadingMixId) return;
     setLoadingMixId(mix.id);
     void hydrateDailyMixSongs(mix)
       .then((songs) => {
         if (songs.length > 0) {
-          usePlayer.getState().playSong(songs[0], songs, mix.title);
+          setDetailCollection({ title: mix.title, subtitle: mix.subtitle, songs });
         } else {
           useUi.getState().showToast('No tracks found for this mix right now');
         }
@@ -274,7 +284,11 @@ export default function Home() {
       <Text style={{ fontFamily: FONT_BOLD, fontSize: 34 * k, color: '#FFFFFF', paddingHorizontal: 20 * k, marginTop: 10 * k, marginBottom: 14 * k }}>Home</Text>
 
       <View style={{ paddingHorizontal: 20 * k, marginBottom: 24 * k }}>
-        <MoodCard k={k} language={musicLanguage} />
+        <MoodCard
+          k={k}
+          language={musicLanguage}
+          onOpen={(title, subtitle, songs) => setDetailCollection({ title, subtitle, songs })}
+        />
       </View>
 
       <View style={{ marginBottom: 26 * k }}>
@@ -289,7 +303,7 @@ export default function Home() {
               <Pressable
                 key={mix.id}
                 testID={`home-${mix.id}`}
-                onPress={() => playDailyMix(mix)}
+                onPress={() => openDailyMix(mix)}
                 style={({ pressed }) => [
                   {
                     width: 224 * k,
@@ -349,6 +363,89 @@ export default function Home() {
       )}
 
       <OptionsSheet song={selected} onClose={() => setSelected(null)} />
+      <Modal
+        visible={Boolean(detailCollection)}
+        animationType="slide"
+        onRequestClose={() => setDetailCollection(null)}
+      >
+        {detailCollection && (
+          <View style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
+            <FlatList
+              data={detailCollection.songs}
+              keyExtractor={(item, idx) => `${item.id}-${idx}`}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ padding: 20 * k, paddingTop: 18 * k, paddingBottom: bottomPad }}
+              ListHeaderComponent={
+                <View style={{ marginBottom: 18 * k }}>
+                  <Pressable
+                    onPress={() => setDetailCollection(null)}
+                    style={({ pressed }) => [
+                      {
+                        width: 38 * k,
+                        height: 38 * k,
+                        borderRadius: 19 * k,
+                        backgroundColor: 'rgba(255,255,255,0.10)',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginBottom: 16 * k,
+                      },
+                      pressed && { opacity: 0.7 },
+                    ]}
+                  >
+                    <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+                      <Path d="M15 18l-6-6 6-6" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    </Svg>
+                  </Pressable>
+                  <View style={{ alignItems: 'center', marginBottom: 16 * k }}>
+                    <View style={{ width: 170 * k, height: 170 * k, borderRadius: 18 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)', marginBottom: 14 * k }}>
+                      {detailCollection.songs[0]?.artwork ? (
+                        <Image source={{ uri: detailCollection.songs[0].artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                      ) : null}
+                    </View>
+                    <Text style={{ fontFamily: FONT_BOLD, fontSize: 22 * k, color: '#FFFFFF', textAlign: 'center' }}>
+                      {detailCollection.title}
+                    </Text>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', textAlign: 'center', marginTop: 4 * k }}>
+                      {`${detailCollection.subtitle} · ${detailCollection.songs.length} tracks`}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 10 * k, justifyContent: 'center' }}>
+                    <Pressable
+                      onPress={() => usePlayer.getState().playSong(detailCollection.songs[0], detailCollection.songs, detailCollection.title)}
+                      style={({ pressed }) => [
+                        { paddingHorizontal: 22 * k, paddingVertical: 10 * k, borderRadius: 999, backgroundColor: '#FFFFFF' },
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#111111' }}>Play</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => {
+                        const list = [...detailCollection.songs].sort(() => Math.random() - 0.5);
+                        usePlayer.getState().playSong(list[0], list, detailCollection.title);
+                      }}
+                      style={({ pressed }) => [
+                        { paddingHorizontal: 22 * k, paddingVertical: 10 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
+                        pressed && { opacity: 0.85 },
+                      ]}
+                    >
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>Shuffle</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <SongListRow
+                  song={item}
+                  queue={detailCollection.songs}
+                  from={detailCollection.title}
+                  onOptions={setSelected}
+                />
+              )}
+            />
+          </View>
+        )}
+      </Modal>
     </ScrollView>
   );
 }
