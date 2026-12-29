@@ -182,6 +182,8 @@ interface JamStoreState {
   playTrackInRoom: (song: Song) => void;
   suggestTrackInRoom: (song: Song) => void;
   publishQueue: (tracks: JamTrack[]) => void;
+  /** Force a fresh authoritative room state fetch (used on connectivity return). */
+  resyncRoom: () => void;
 }
 
 export const useJam = create<JamStoreState>((set, get) => {
@@ -560,6 +562,25 @@ export const useJam = create<JamStoreState>((set, get) => {
         playback: prev.playback ? { ...prev.playback, queue: tracks } : prev.playback,
       }));
       send('queue_update', { tracks });
+    },
+
+    resyncRoom: () => {
+      // Only resync when we are actually in a room we still have a session for.
+      const session = savedSession;
+      if (get().phase !== 'room' || !session) return;
+      // Re-open through the same path the auto-reconnect uses, so the room
+      // re-fetches an authoritative state instead of trusting a pre-drop copy.
+      void openSocket({
+        mode: session.isHost ? 'create' : 'join',
+        name: session.name,
+        roomCode: session.roomCode,
+        roomMode: session.roomMode,
+        baseUrl: session.serverUrl,
+        isReconnect: true,
+      });
+      logger.info('jam', 'resync_room', {
+        context: { roomCode: session.roomCode, phase: get().phase },
+      });
     },
   };
 });

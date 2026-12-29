@@ -170,6 +170,8 @@ interface PlayerActions {
   setEqBand: (band: keyof EqBands, db: number) => void;
   setSmartAudioAlignment: (v: boolean) => void;
   onPlayBestPart: () => void;
+  /** Expose the underlying AudioPlaylist for the StreamRecoveryController. */
+  getPlayer: () => AudioPlaylist | null;
 }
 
 const MAX_PLAYLIST_WINDOW = 60;
@@ -2119,6 +2121,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     seek(target);
     setPlaying(true);
   },
+  getPlayer: () => player,
 }), {
   name: PLAYER_STORAGE_KEY,
   version: 2,
