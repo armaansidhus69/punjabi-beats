@@ -35,6 +35,7 @@ import { useJam } from '../store/jam';
 import { useSharedBlend } from '../store/sharedBlend';
 import { generateRadioMix } from '../store/radioMix';
 import { fmtTime } from '../theme/tokens';
+import { CHROME } from '../theme/chrome';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { getEntranceConfig } from '../theme/motionConfig';
 import { useReducedMotion } from '../theme/useReducedMotion';
@@ -513,7 +514,9 @@ export function OptionsSheet({
 
   // Reserve space for NavDock + MiniPlayer when rendered outside the full-screen player.
   const top = Math.max(24, (frameH < 680 ? 32 : 48) * k);
-  const bottom = (!width && hasCurrent ? 174 : 31) * k;
+  const bottom = (!width && hasCurrent
+    ? CHROME.navBottom + CHROME.navHeight + CHROME.miniGap + CHROME.miniHeight + 10
+    : 31) * k;
   const panelWidth = Math.min(284 * k, frameW - 32 * k);
   const maxHeight = Math.max(220, frameH - top - bottom);
 

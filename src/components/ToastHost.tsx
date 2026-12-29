@@ -4,6 +4,7 @@ import { BlurView } from 'expo-blur';
 import { useUi } from '../store/ui';
 import { usePlayer } from '../store/player';
 import { useScale } from '../theme/layout';
+import { CHROME } from '../theme/chrome';
 import { FONT_SEMI } from '../theme/fonts';
 import { UI } from '../theme/glass';
 
@@ -43,7 +44,11 @@ export function ToastHost({ insidePlayer = false }: { insidePlayer?: boolean }) 
 
   if (!toast) return null;
 
-  const bottom = insidePlayer ? 44 * k : (hasCurrent ? 174 : 104) * k;
+  const bottom = insidePlayer
+    ? 44 * k
+    : (hasCurrent
+        ? CHROME.navBottom + CHROME.navHeight + CHROME.miniGap + CHROME.miniHeight + 10
+        : CHROME.navBottom + CHROME.navHeight + 10) * k;
 
   return (
     <View style={[s.wrap, { bottom }]} pointerEvents="none" testID="toast-host">

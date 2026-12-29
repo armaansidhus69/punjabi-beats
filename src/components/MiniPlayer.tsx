@@ -1,23 +1,24 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Polygon, Rect } from 'react-native-svg';
-import { C, F, tv } from '../theme/tokens';
-import { G, UI } from '../theme/glass';
+import Svg, { Path, Polygon, Rect } from 'react-native-svg';
+import { tv } from '../theme/tokens';
+import { CHROME } from '../theme/chrome';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useScale } from '../theme/layout';
 import { getEntranceConfig } from '../theme/motionConfig';
 import { useReducedMotion } from '../theme/useReducedMotion';
-import { useSkin } from '../theme/useSkin';
 import { usePlayer } from '../store/player';
 import { useUi } from '../store/ui';
-import { SpecRim } from './GlassBackdrop';
 import { SleepTimerBadge } from './SleepTimerBadge';
-import { useCoverTint } from './player/useCoverTint';
 
-/** Floating mini player bar — aligned with NavDock, frosted glass capsule. */
+/**
+ * Floating mini player pill stacked ~10px above the NavDock: translucent dark
+ * glass (#1A1A1A at ~88%), artwork on the left, title/artist in the center,
+ * and play/pause + skip-next controls on the right.
+ */
 export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const current = usePlayer((s) => s.current);
   const playing = usePlayer((s) => s.playing);
@@ -42,12 +43,10 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
       }),
     [swipeToSkip, next, prev],
   );
-  const skin = useSkin();
-  const coverTint = useCoverTint(current?.artwork);
   const k = useScale();
   const reducedMotion = useReducedMotion();
-  const fade = useRef(new Animated.Value(0)).current;
-  const slideY = useRef(new Animated.Value(10)).current;
+  const [fade] = useState(() => new Animated.Value(0));
+  const [slideY] = useState(() => new Animated.Value(10));
   const hasCurrent = Boolean(current);
 
   useEffect(() => {
@@ -79,85 +78,131 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   if (!current) return null;
 
   const pct = duration > 0 ? Math.min(100, Math.max(0, (position / duration) * 100)) : 0;
-  const topTint = coverTint
-    ? (coverTint.startsWith('rgb(') ? coverTint.replace('rgb(', 'rgba(').replace(')', ',0.72)') : coverTint)
-    : 'rgba(28,30,38,0.78)';
+  const bottom =
+    (aboveDock ? CHROME.navBottom + CHROME.navHeight + CHROME.miniGap : CHROME.navBottom) * k;
+  const artSize = tv(42 * k);
 
   return (
     <Animated.View
       {...panResponder.panHandlers}
-      style={[s.wrap, { bottom: (aboveDock ? 25 + 67 + 10 : 25) * k, opacity: fade, transform: [{ translateY: slideY }] }]}
+      style={[
+        s.wrap,
+        {
+          bottom,
+          left: CHROME.side * k,
+          right: CHROME.side * k,
+          opacity: fade,
+          transform: [{ translateY: slideY }],
+        },
+      ]}
       pointerEvents="box-none"
       testID="mini-player"
     >
       <Pressable
         style={[
-          skin.isGlass ? g.bar : s.bar,
-          { width: '89.3%', maxWidth: 351 * k, height: 60 * k, borderRadius: skin.isGlass ? 18 * k : 10 },
+          s.bar,
+          {
+            maxWidth: 560 * k,
+            height: CHROME.miniHeight * k,
+            borderRadius: CHROME.miniRadius * k,
+            paddingLeft: 10 * k,
+            paddingRight: 6 * k,
+            gap: 10 * k,
+          },
         ]}
         onPress={() => setExpanded(true)}
         testID="mini-player-open"
       >
-        {skin.isGlass && (
-          <>
-            {current.artwork ? (
-              <Image source={{ uri: current.artwork }} style={g.coverBackdrop} contentFit="cover" transition={150} />
-            ) : null}
-            <BlurView intensity={44} tint="dark" style={StyleSheet.absoluteFill} />
-            <LinearGradient
-              colors={[topTint, 'rgba(12,13,18,0.86)']}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
-            <SpecRim radius={18 * k} />
-          </>
-        )}
+        <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} pointerEvents="none" />
+        <View style={[StyleSheet.absoluteFill, s.barTint]} pointerEvents="none" />
+        <LinearGradient
+          colors={['rgba(255,255,255,0.07)', 'rgba(255,255,255,0)']}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
         {current.artwork ? (
-          <Image source={{ uri: current.artwork }} style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k }]} contentFit="cover" />
+          <Image
+            source={{ uri: current.artwork }}
+            style={[s.art, { width: artSize, height: artSize, borderRadius: 10 * k }]}
+            contentFit="cover"
+            transition={150}
+          />
         ) : (
-          <View style={[s.art, { width: tv(42 * k), height: tv(42 * k), borderRadius: 8 * k, backgroundColor: 'rgba(255,255,255,0.06)' }]} />
+          <View style={[s.art, s.artFallback, { width: artSize, height: artSize, borderRadius: 10 * k }]}>
+            <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+              <Path
+                d="M9 18V5l12-2v13M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM21 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z"
+                stroke="#8E8E93"
+                strokeWidth={1.8}
+                fill="none"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </View>
         )}
-        <View style={s.meta}>
-          <Text numberOfLines={1} style={[skin.isGlass ? [g.title, { fontSize: 13.5 * k }] : s.title]}>
+
+        <View style={[s.meta, { gap: 2 * k }]}>
+          <Text numberOfLines={1} style={[s.title, { fontSize: 14.5 * k }]}>
             {current.title}
           </Text>
-          <Text numberOfLines={1} style={[skin.isGlass ? [g.sub, { fontSize: 11.5 * k }] : s.sub]}>
+          <Text numberOfLines={1} style={[s.sub, { fontSize: 12.5 * k }]}>
             {current.artist}
           </Text>
         </View>
+
         <SleepTimerBadge scale={k} />
+
         <Pressable
-          hitSlop={10}
-          onPress={(event) => { event.stopPropagation(); toggle(); }}
-          style={({ pressed }) => [s.btn, { width: 34 * k, height: 34 * k }, pressed && { opacity: 0.7 }]}
+          hitSlop={8}
+          accessibilityLabel={playing ? 'Pause' : 'Play'}
+          onPress={(event) => {
+            event.stopPropagation();
+            toggle();
+          }}
+          style={({ pressed }) => [
+            s.btn,
+            { width: 38 * k, height: 38 * k, borderRadius: 19 * k },
+            pressed && { opacity: 0.6 },
+          ]}
           testID="mini-player-toggle"
         >
           {playing ? (
-            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
-              <Rect x="5" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
-              <Rect x="14" y="4" width="5" height="16" rx="2" fill="#FFFFFF" />
+            <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+              <Rect x="5.5" y="4" width="4.6" height="16" rx="2" fill="#FFFFFF" />
+              <Rect x="13.9" y="4" width="4.6" height="16" rx="2" fill="#FFFFFF" />
             </Svg>
           ) : (
-            <Svg width={16 * k} height={16 * k} viewBox="0 0 24 24">
-              <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={2} strokeLinejoin="round" />
+            <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+              <Polygon points="6,4 20,12 6,20" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.6} strokeLinejoin="round" />
             </Svg>
           )}
         </Pressable>
         <Pressable
-          hitSlop={10}
-          onPress={(event) => { event.stopPropagation(); next(); }}
-          style={({ pressed }) => [s.btn, { width: 34 * k, height: 34 * k }, pressed && { opacity: 0.7 }]}
+          hitSlop={8}
+          accessibilityLabel="Next track"
+          onPress={(event) => {
+            event.stopPropagation();
+            next();
+          }}
+          style={({ pressed }) => [
+            s.btn,
+            { width: 38 * k, height: 38 * k, borderRadius: 19 * k },
+            pressed && { opacity: 0.6 },
+          ]}
           testID="mini-player-next"
         >
-          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
-            <Polygon points="3,6 12,12 3,18" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.5} strokeLinejoin="round" />
-            <Polygon points="12,6 21,12 12,18" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.5} strokeLinejoin="round" />
+          <Svg width={19 * k} height={19 * k} viewBox="0 0 24 24">
+            <Polygon points="5,5 15,12 5,19" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth={1.4} strokeLinejoin="round" />
+            <Rect x="16.4" y="5" width="2.8" height="14" rx="1.3" fill="#FFFFFF" />
           </Svg>
         </Pressable>
+
         <View style={s.progressTrack} testID="mini-player-progress">
           <View
             testID="mini-player-progress-fill"
-            style={[s.progressFill, { width: `${pct}%`, backgroundColor: skin.isGlass ? '#FFFFFF' : C.green }]}
+            style={[s.progressFill, { width: `${pct}%` }]}
           />
         </View>
       </Pressable>
@@ -166,50 +211,36 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  wrap: { position: 'absolute', alignItems: 'center' },
   bar: {
+    width: '100%',
+    maxWidth: 560,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#03140A',
-    borderWidth: 1.2,
-    borderColor: C.green,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    shadowColor: C.green,
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 8,
-    overflow: 'hidden',
-  },
-  art: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.18)' },
-  meta: { flex: 1, minWidth: 0, flexShrink: 1, gap: 2 },
-  title: { fontFamily: F.mono, fontSize: tv(12), fontWeight: '700', color: C.green },
-  sub: { fontFamily: F.mono, fontSize: tv(10), color: C.amber },
-  btn: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  progressTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2.5, backgroundColor: 'rgba(255,255,255,0.12)' },
-  progressFill: { height: 2.5 },
-});
-
-const g = StyleSheet.create({
-  coverBackdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, opacity: 0.42 },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: G.panelStrong,
+    backgroundColor: 'rgba(26,26,26,0.88)',
     borderWidth: 1,
-    borderColor: UI.border,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+    borderColor: 'rgba(255,255,255,0.08)',
     shadowColor: '#000',
-    shadowOpacity: 0.55,
+    shadowOpacity: 0.5,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 },
-    elevation: 10,
+    elevation: 14,
     overflow: 'hidden',
   },
+  barTint: { backgroundColor: 'rgba(26,26,26,0.86)' },
+  art: { backgroundColor: '#242426', flexShrink: 0 },
+  artFallback: { alignItems: 'center', justifyContent: 'center' },
+  meta: { flex: 1, minWidth: 0, flexShrink: 1 },
   title: { fontFamily: FONT_SEMI, color: '#FFFFFF' },
-  sub: { fontFamily: FONT_MED, color: 'rgba(255,255,255,0.68)' },
+  sub: { fontFamily: FONT_MED, color: '#9A9AA0' },
+  btn: { alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  progressTrack: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 2,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+  },
+  progressFill: { height: 2, backgroundColor: '#FFFFFF' },
 });

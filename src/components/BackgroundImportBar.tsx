@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { usePlayer } from '../store/player';
 import { useSpotifyImport } from '../store/spotifyImport';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
+import { CHROME } from '../theme/chrome';
 import { useScale } from '../theme/layout';
 import { SpecRim } from './GlassBackdrop';
 
@@ -31,7 +32,9 @@ export function BackgroundImportBar() {
   const totalCount = total || tracks.length;
   const doneCount = Math.min(nextIndex, totalCount);
   const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
-  const bottomOffset = (hasMiniPlayer ? 25 + 67 + 10 + 60 + 8 : 25 + 67 + 10) * k;
+  const bottomOffset = (hasMiniPlayer
+    ? CHROME.navBottom + CHROME.navHeight + CHROME.miniGap + CHROME.miniHeight + CHROME.bgBarGap
+    : CHROME.navBottom + CHROME.navHeight + CHROME.miniGap) * k;
 
   const title = fetchingLink
     ? 'Reading Spotify playlist...'
@@ -48,11 +51,15 @@ export function BackgroundImportBar() {
       : `${doneCount.toLocaleString()} / ${totalCount.toLocaleString()} (${pct}%) · ${buckets.matched.length} matched`;
 
   return (
-    <View style={[s.wrap, { bottom: bottomOffset }]} pointerEvents="box-none" testID="background-import-bar">
+    <View
+      style={[s.wrap, { bottom: bottomOffset, left: CHROME.side * k, right: CHROME.side * k }]}
+      pointerEvents="box-none"
+      testID="background-import-bar"
+    >
       <View
         style={[
           s.bar,
-          { width: '89.3%', maxWidth: 351 * k, height: 48 * k, borderRadius: 15 * k },
+          { width: '100%', maxWidth: 560 * k, height: CHROME.bgBarHeight * k, borderRadius: 18 * k },
         ]}
       >
         <BlurView intensity={44} tint="dark" style={StyleSheet.absoluteFill} />

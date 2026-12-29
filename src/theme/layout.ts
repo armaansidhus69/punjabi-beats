@@ -1,6 +1,7 @@
 import { useWindowDimensions } from 'react-native';
 import { usePlayer } from '../store/player';
 import { useSpotifyImport } from '../store/spotifyImport';
+import { CHROME } from './chrome';
 
 /** Sizes are designed for a 393px wide screen; scale with width, clamped for tablets/desktop. */
 export function useScale(): number {
@@ -15,5 +16,8 @@ export function useBottomInsetPadding(): number {
   const hasBgBar = useSpotifyImport(
     (st) => !st.modalOpen && (st.fetchingLink || (st.tracks.length > 0 && st.status !== 'idle' && !st.savedSummary)),
   );
-  return ((hasCurrent ? 196 : 116) + (hasBgBar ? 56 : 0)) * k;
+  const base = hasCurrent
+    ? CHROME.navBottom + CHROME.navHeight + CHROME.miniGap + CHROME.miniHeight + 6
+    : CHROME.navBottom + CHROME.navHeight + 16;
+  return (base + (hasBgBar ? 56 : 0)) * k;
 }

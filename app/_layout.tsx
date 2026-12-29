@@ -1,9 +1,11 @@
 import { Stack, router, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useScale } from '../src/theme/layout';
 import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 import { C } from '../src/theme/tokens';
 import { NavDock } from '../src/components/NavDock';
@@ -67,6 +69,20 @@ function OfflineBanner() {
   );
 }
 
+/** Pure black fade behind the floating mini-player and pill navigation bar. */
+function BottomChromeFade() {
+  const insets = useSafeAreaInsets();
+  const k = useScale();
+  return (
+    <LinearGradient
+      pointerEvents="none"
+      colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.72)', '#000000']}
+      locations={[0, 0.55, 1]}
+      style={[s.bottomFade, { bottom: -insets.bottom, height: (190 + insets.bottom) * k }]}
+    />
+  );
+}
+
 function Chrome({ children }: { children: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
@@ -76,6 +92,7 @@ function Chrome({ children }: { children: React.ReactNode }) {
       <OfflineBanner />
       <WebOnlyNotice />
       <View style={s.screen}>{children}</View>
+      {showChrome && <BottomChromeFade />}
       {showChrome && <BackgroundImportBar />}
       <MiniPlayer aboveDock={showChrome} />
       {showChrome && <NavDock />}
@@ -361,6 +378,7 @@ export default function Layout() {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   screen: { flex: 1 },
+  bottomFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   webNotice: {
     flexDirection: 'row',
     alignItems: 'center',

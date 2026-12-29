@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { usePathname, router } from 'expo-router';
 import { BlurView } from 'expo-blur';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import { CHROME } from '../theme/chrome';
 import { useScale } from '../theme/layout';
 import { FONT_MED, FONT_SEMI } from '../theme/fonts';
 
@@ -16,8 +17,18 @@ const TABS: { route: string; label: string; icon: IconName }[] = [
 ];
 
 /** SVG tab icons (outline style) — no text glyphs. */
-function TabIcon({ name, size, color }: { name: IconName; size: number; color: string }) {
-  const p = { stroke: color, strokeWidth: 1.8, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+function TabIcon({
+  name,
+  size,
+  color,
+  strokeWidth,
+}: {
+  name: IconName;
+  size: number;
+  color: string;
+  strokeWidth: number;
+}) {
+  const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {name === 'home' && <Path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" {...p} />}
@@ -50,27 +61,53 @@ function TabIcon({ name, size, color }: { name: IconName; size: number; color: s
   );
 }
 
-/** Floating tab bar: 351×67 pill, 25px from the bottom, blurred glass with a thin border. */
+/** Floating pill tab bar with a translucent dark glass surface and an active oval fill. */
 export function NavDock() {
   const pathname = usePathname();
   const k = useScale();
   return (
-    <View style={[s.wrap, { bottom: 25 * k }]} pointerEvents="box-none">
-      <View style={[s.dock, { height: 67 * k, maxWidth: 351 * k, borderRadius: 999 }]}>
-        <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(20,20,22,0.55)' }]} pointerEvents="none" />
-        <View style={[s.row, { padding: 8 * k }]}>
+    <View
+      style={[s.wrap, { bottom: CHROME.navBottom * k, left: CHROME.side * k, right: CHROME.side * k }]}
+      pointerEvents="box-none"
+    >
+      <View
+        testID="nav-dock"
+        style={[
+          s.dock,
+          { height: CHROME.navHeight * k, maxWidth: 560 * k, borderRadius: CHROME.navRadius * k },
+        ]}
+      >
+        <BlurView intensity={55} tint="dark" style={StyleSheet.absoluteFill} pointerEvents="none" />
+        <View style={[StyleSheet.absoluteFill, s.dockTint]} pointerEvents="none" />
+        <View style={[s.row, { padding: 6 * k }]}>
           {TABS.map((t) => {
             const active = pathname === t.route || (t.route === '/search' && pathname.startsWith('/search'));
             return (
               <Pressable
                 key={t.route}
-                hitSlop={6}
+                testID={`nav-tab-${t.label.toLowerCase()}`}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={t.label}
+                hitSlop={4}
                 onPress={() => router.push(t.route as never)}
-                style={[s.tab, { borderRadius: 999 }, active && { backgroundColor: 'rgba(255,255,255,0.16)' }]}
+                style={[s.tab, { borderRadius: 999 }, active && s.tabActive]}
               >
-                <TabIcon name={t.icon} size={22 * k} color={active ? '#FFFFFF' : '#8E8E93'} />
-                <Text style={{ fontFamily: active ? FONT_SEMI : FONT_MED, fontSize: 10 * k, color: active ? '#FFFFFF' : '#8E8E93', marginTop: 2 * k }}>
+                <TabIcon
+                  name={t.icon}
+                  size={21 * k}
+                  color={active ? '#FFFFFF' : '#8E8E93'}
+                  strokeWidth={active ? 2.1 : 1.7}
+                />
+                <Text
+                  style={{
+                    fontFamily: active ? FONT_SEMI : FONT_MED,
+                    fontSize: 10 * k,
+                    color: active ? '#FFFFFF' : '#8E8E93',
+                    marginTop: 2 * k,
+                    letterSpacing: 0.1,
+                  }}
+                >
                   {t.label}
                 </Text>
               </Pressable>
@@ -83,18 +120,21 @@ export function NavDock() {
 }
 
 const s = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
+  wrap: { position: 'absolute', alignItems: 'center' },
   dock: {
-    width: '89.3%',
+    width: '100%',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
+    borderColor: 'rgba(255,255,255,0.10)',
+    backgroundColor: 'rgba(20,20,22,0.86)',
     shadowColor: '#000',
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 10,
+    shadowOpacity: 0.45,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 12,
   },
+  dockTint: { backgroundColor: 'rgba(20,20,22,0.84)' },
   row: { flex: 1, flexDirection: 'row' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
 });
