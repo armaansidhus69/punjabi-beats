@@ -181,6 +181,17 @@ let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
 let lastSeekTarget: { position: number; untilMs: number } | null = null;
 let playTracker = INITIAL_PLAY_TRACKER;
+
+/**
+ * Starting (or re-starting) a track begins a fresh 30s listen. Without this,
+ * repeat-one loops, replaying the same song, or auto-advancing to a duplicate
+ * keep the old tracker committed and every later listen merges into the first
+ * play event (plays under-counted). Resetting here lets advancePlayTracker
+ * treat the restart as a brand-new listen that records its own play.
+ */
+function beginNewListen() {
+  playTracker = INITIAL_PLAY_TRACKER;
+}
 let prefetchingAutoDj = false;
 let audioModePromise: Promise<void> | null = null;
 let reconnectingAudio = false;
@@ -1182,6 +1193,7 @@ function ensurePlaylist(): AudioPlaylist {
           if (pendingResume && pendingResume.songId !== song.id) {
             pendingResume = null;
           }
+          beginNewListen();
           usePlayer.setState({
             current: song,
             index: queueIdx,
@@ -1548,6 +1560,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
     if (isOffline && !isNextDownloaded) {
       offlineSongsPlayed += 1;
     }
+    beginNewListen();
     usePlayer.setState({ current: song, index: nextIndex, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     resetLoudnessForTrack();
@@ -1575,6 +1588,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
     if (isOffline && !isNextDownloaded) {
       offlineSongsPlayed += 1;
     }
+    beginNewListen();
     usePlayer.setState({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     if (isAutoSkip || bypassDebounce) {
@@ -1601,6 +1615,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
       if (!fresh.length) {
         const fallbackSong = st.queue[0];
         if (!fallbackSong) { usePlayer.setState({ playing: false }); return; }
+        beginNewListen();
         usePlayer.setState({ current: fallbackSong, index: 0, playing: true, position: 0, duration: fallbackSong.duration, error: null });
         useLibrary.getState().pushRecent(fallbackSong);
         startPlaybackWithFallback(fallbackSong);
@@ -1608,6 +1623,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
       }
       const q2 = [...st.queue, ...fresh];
       const song = q2[st.index + 1];
+      beginNewListen();
       usePlayer.setState({ queue: q2, current: song, index: st.index + 1, playing: true, position: 0, duration: song.duration, error: null });
       useLibrary.getState().pushRecent(song);
       startPlaybackWithFallback(song);
@@ -1616,6 +1632,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
       const { queue: q } = usePlayer.getState();
       const song = q[0];
       if (!song) { usePlayer.setState({ playing: false }); return; }
+      beginNewListen();
       usePlayer.setState({ current: song, index: 0, playing: true, position: 0, duration: song.duration, error: null });
       useLibrary.getState().pushRecent(song);
       startPlaybackWithFallback(song);
@@ -1666,6 +1683,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       q = shuffleUpcoming(q, index);
     }
     pendingResume = null;
+    beginNewListen();
     set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);
     resetLoudnessForTrack();
@@ -1788,6 +1806,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     if (repeat === 'one') {
       userPaused = false;
       lastSeekTarget = null;
+      // Each loop of the track is its own listen and can record its own play.
+      beginNewListen();
       if (get().ytEmbedVideoId && ytBridge) {
         ytBridge.seekTo(0);
         ytBridge.play();
@@ -1853,6 +1873,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     const song = queue[index];
     if (!song) return;
     pendingResume = null;
+    beginNewListen();
     set({ current: song, index, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
@@ -1951,6 +1972,7 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     const prevIndex = (index - 1 + queue.length) % queue.length;
     const song = queue[prevIndex];
     pendingResume = null;
+    beginNewListen();
     set({ current: song, index: prevIndex, playing: true, position: 0, duration: song.duration, error: null });
     useLibrary.getState().pushRecent(song);
     startPlaybackWithFallback(song);
