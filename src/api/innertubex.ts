@@ -190,74 +190,97 @@ export async function resolveDirectYouTubeStream(
 ): Promise<string | null> {
   const cleanId = videoId.replace(/^yt:/, '').trim();
   if (!cleanId) return null;
+
   // Browser CORS blocks direct POSTs to www.youtube.com/youtubei/v1/player
-  if (typeof window !== 'undefined' && typeof document !== 'undefined' && fetchImpl === fetch) {
-    return null;
+  const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined' && fetchImpl === fetch;
+
+  if (!isBrowser) {
+    const clients: {
+      client: Record<string, unknown>;
+      headers: Record<string, string>;
+    }[] = [
+      {
+        client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 13; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
+          'X-YouTube-Client-Name': '28',
+          'X-YouTube-Client-Version': '1.60.19',
+        },
+      },
+      {
+        client: { clientName: 'IOS', clientVersion: '19.45.4' },
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
+          'X-YouTube-Client-Name': '5',
+          'X-YouTube-Client-Version': '19.45.4',
+        },
+      },
+      {
+        client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-YouTube-Client-Name': '85',
+          'X-YouTube-Client-Version': '2.0',
+        },
+      },
+    ];
+
+    for (const { client, headers } of clients) {
+      try {
+        const res = await fetchImpl('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            videoId: cleanId,
+            context: { client },
+            contentCheckOk: true,
+            racyOk: true,
+          }),
+        });
+        if (!res.ok) continue;
+        const data = (await res.json()) as {
+          playabilityStatus?: { status?: string };
+          streamingData?: {
+            adaptiveFormats?: { url?: string; mimeType?: string; bitrate?: number }[];
+            formats?: { url?: string; mimeType?: string; bitrate?: number }[];
+          };
+        };
+        if (data.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
+        const all = [
+          ...(data.streamingData?.adaptiveFormats ?? []),
+          ...(data.streamingData?.formats ?? []),
+        ];
+        const audio = all
+          .filter((f) => typeof f.url === 'string' && f.url.length > 0 && (f.mimeType ?? '').includes('audio'))
+          .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+        if (audio[0]?.url) return audio[0].url;
+      } catch {
+        // try next client
+      }
+    }
   }
 
-  const clients: {
-    client: Record<string, unknown>;
-    headers: Record<string, string>;
-  }[] = [
-    {
-      client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 13; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
-        'X-YouTube-Client-Name': '28',
-        'X-YouTube-Client-Version': '1.60.19',
-      },
-    },
-    {
-      client: { clientName: 'IOS', clientVersion: '19.45.4' },
-      headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
-        'X-YouTube-Client-Name': '5',
-        'X-YouTube-Client-Version': '19.45.4',
-      },
-    },
-    {
-      client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0' },
-      headers: {
-        'Content-Type': 'application/json',
-        'X-YouTube-Client-Name': '85',
-        'X-YouTube-Client-Version': '2.0',
-      },
-    },
+  // Piped API fallback (works on both Android and Web with CORS)
+  const pipedBases = [
+    'https://pipedapi.kavin.rocks',
+    'https://pipedapi.adminforge.de',
+    'https://api.piped.private.coffee',
   ];
-
-  for (const { client, headers } of clients) {
+  for (const base of pipedBases) {
     try {
-      const res = await fetchImpl('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          videoId: cleanId,
-          context: { client },
-          contentCheckOk: true,
-          racyOk: true,
-        }),
-      });
+      const res = await fetchImpl(`${base}/streams/${encodeURIComponent(cleanId)}`);
       if (!res.ok) continue;
       const data = (await res.json()) as {
-        playabilityStatus?: { status?: string };
-        streamingData?: {
-          adaptiveFormats?: { url?: string; mimeType?: string; bitrate?: number }[];
-          formats?: { url?: string; mimeType?: string; bitrate?: number }[];
-        };
+        audioStreams?: { url?: string; bitrate?: number; mimeType?: string }[];
       };
-      if (data.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
-      const all = [
-        ...(data.streamingData?.adaptiveFormats ?? []),
-        ...(data.streamingData?.formats ?? []),
-      ];
-      const audio = all
-        .filter((f) => typeof f.url === 'string' && f.url.length > 0 && (f.mimeType ?? '').includes('audio'))
+      const audio = (data.audioStreams ?? [])
+        .filter((s) => typeof s.url === 'string' && s.url.length > 0)
         .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
       if (audio[0]?.url) return audio[0].url;
     } catch {
-      // try next client
+      // try next Piped instance
     }
   }
   return null;
