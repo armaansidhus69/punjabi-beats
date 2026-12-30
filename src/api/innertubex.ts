@@ -342,7 +342,9 @@ export async function innerTubeFallbackStream(
   if (fetchImpl === fetch) {
     try {
       const cloudHits = await searchCloudYouTubeSongs(query, 3);
-      if (cloudHits[0]?.streamUrl) return cloudHits[0].streamUrl;
+      if (cloudHits[0]?.streamUrl && !cloudHits[0].streamUrl.includes('/functions/v1/yt-music/stream')) {
+        return cloudHits[0].streamUrl;
+      }
       if (cloudHits[0]?.id?.startsWith('yt:')) {
         return await resolveDirectYouTubeStream(cloudHits[0].id, fetchImpl);
       }
