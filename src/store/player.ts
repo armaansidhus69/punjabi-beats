@@ -1404,29 +1404,18 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
     const saavnPromise = withResolveTimeout(
       (async () => {
         const { searchSongs } = await import('../api/saavn');
-        const cleanTitle = song.title
-          .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
-          .replace(/\s*\|.*$/, '')
-          .replace(/\s*[-–—]\s*.*$/, '')
-          .replace(/\s+/g, ' ')
-          .trim();
-        const pickFullSaavn = (hits: Song[]) =>
-          hits.find(
-            (s) =>
-              Boolean(s.streamUrl) &&
-              !/preview|sample|trial/i.test(s.streamUrl) &&
-              (!s.duration || s.duration >= 90),
-          ) ?? hits.find((s) => Boolean(s.streamUrl));
+        const { cleanTrackTitle, pickStrictSongMatch } = await import('../api/strictTrackMatch');
+        const cleanTitle = cleanTrackTitle(song.title);
         const query = `${cleanTitle} ${song.artist}`.trim();
         if (query) {
-          const saavnHits = await searchSongs(query, 5);
-          const playable = pickFullSaavn(saavnHits);
-          if (playable?.streamUrl) return playable.streamUrl;
+          const saavnHits = await searchSongs(query, 8);
+          const strict = pickStrictSongMatch(song, saavnHits);
+          if (strict?.streamUrl) return strict.streamUrl;
         }
         if (cleanTitle && cleanTitle !== query) {
-          const titleHits = await searchSongs(cleanTitle, 5);
-          const playable = pickFullSaavn(titleHits);
-          if (playable?.streamUrl) return playable.streamUrl;
+          const titleHits = await searchSongs(cleanTitle, 8);
+          const strict = pickStrictSongMatch(song, titleHits);
+          if (strict?.streamUrl) return strict.streamUrl;
         }
         return null;
       })(),

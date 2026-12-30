@@ -391,20 +391,25 @@ export async function innerTubeFallbackStream(
   }
 
   // Search fallback: InnerTubeX primary, then cloud YouTube (fetch-only).
+  // Use strict title+artist+duration matching so we never play a different song.
   try {
-    const hits = await searchInnerTubeSongs(query, baseUrl, { limit: 3, fetchImpl });
-    if (hits[0]?.streamUrl) return hits[0].streamUrl;
+    const hits = await searchInnerTubeSongs(query, baseUrl, { limit: 6, fetchImpl });
+    const { pickStrictSongMatch } = await import('./strictTrackMatch');
+    const matched = pickStrictSongMatch(song, hits);
+    if (matched?.streamUrl) return matched.streamUrl;
   } catch {
     // fall through to cloud YouTube fallback
   }
   if (fetchImpl === fetch) {
     try {
-      const cloudHits = await searchCloudYouTubeSongs(query, 3);
-      if (cloudHits[0]?.streamUrl && !cloudHits[0].streamUrl.includes('/functions/v1/yt-music/stream')) {
-        return cloudHits[0].streamUrl;
+      const cloudHits = await searchCloudYouTubeSongs(query, 6);
+      const { pickStrictSongMatch } = await import('./strictTrackMatch');
+      const matched = pickStrictSongMatch(song, cloudHits);
+      if (matched?.streamUrl && !matched.streamUrl.includes('/functions/v1/yt-music/stream')) {
+        return matched.streamUrl;
       }
-      if (cloudHits[0]?.id?.startsWith('yt:')) {
-        return await resolveDirectYouTubeStream(cloudHits[0].id, fetchImpl);
+      if (matched?.id?.startsWith('yt:')) {
+        return await resolveDirectYouTubeStream(matched.id, fetchImpl);
       }
       return null;
     } catch {
