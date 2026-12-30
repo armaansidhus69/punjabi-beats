@@ -15,8 +15,7 @@ import { persist, type PersistStorage } from 'zustand/middleware';
 import * as Haptics from 'expo-haptics';
 import * as FileSystem from 'expo-file-system/legacy';
 import { AppState, Platform } from 'react-native';
-import { audiusFallback, setAudioQualityPreference, type Song } from '../api/saavn';
-import { searchSongsWithFallback } from '../api/engineFallback';
+import { setAudioQualityPreference, type Song } from '../api/saavn';
 import { innerTubeFallbackStream } from '../api/innertubex';
 import { useLibrary } from './library';
 import { useListeningHistory } from './listeningHistory';
@@ -1363,8 +1362,24 @@ function load(song: Song, url: string) {
 
 async function resolveFallbackStream(song: Song): Promise<string | null> {
   try {
-    const { innerTubeUrl } = useUi.getState();
-    return await innerTubeFallbackStream(song, innerTubeUrl || '');
+    const { innerTubeUrl, innerTubeEnabled } = useUi.getState();
+    if (innerTubeEnabled) {
+      const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl || '');
+      if (ytAlt) return ytAlt;
+    }
+    const { searchSongs } = await import('../api/saavn');
+    const cleanTitle = song.title
+      .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+      .replace(/\s*\|.*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const query = `${cleanTitle} ${song.artist}`.trim();
+    if (query) {
+      const saavnHits = await searchSongs(query, 5);
+      const playable = saavnHits.find((s) => Boolean(s.streamUrl));
+      if (playable?.streamUrl) return playable.streamUrl;
+    }
+    return await audiusFallback(song);
   } catch {
     return null;
   }
