@@ -1434,6 +1434,7 @@ async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
   }
 
   try {
+    try { ensurePlaylist().pause(); } catch {}
     const alt = await resolveFallbackStream(song);
     if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
     if (alt) {
