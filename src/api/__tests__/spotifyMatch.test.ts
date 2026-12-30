@@ -36,8 +36,10 @@ test('ranks Topic / Official Audio with matching duration above remix/live/short
     { videoId: 'mix1', title: 'Bandook Full Mix Playlist', channel: 'Punjabi Mix', durationSec: 1200 },
   ];
   const ranked = rankYtCandidates(spotify, candidates);
-  assert.equal(ranked.length, 1);
+  assert.equal(ranked.length, 2);
   assert.equal(ranked[0].candidate.videoId, 'topic1');
+  assert.equal(ranked[1].candidate.videoId, 'remix1');
+  assert.ok(ranked[0].score > ranked[1].score);
 });
 
 test('rejects low-confidence matches by returning null', async () => {
