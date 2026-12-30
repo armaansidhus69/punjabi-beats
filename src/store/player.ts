@@ -1341,6 +1341,10 @@ function load(song: Song, url: string) {
     clearInterval(sleepFadeInterval);
     sleepFadeInterval = null;
   }
+  // Android 9+ blocks cleartext http:// CDN streams; upgrade Saavn CDN URLs to https://
+  if (/^http:\/\/[^/]*saavncdn\.com\//i.test(url)) {
+    url = url.replace(/^http:\/\//i, 'https://');
+  }
   // Persist a refreshed/fallback stream URL so the next reopen/replay does not
   // start from a stale (expired) link again.
   if (/^https?:\/\//i.test(url) && url !== song.streamUrl) {
