@@ -1,4 +1,5 @@
 import { searchSongs, type Song } from './saavn.ts';
+import { pickStrictSongMatch } from './strictTrackMatch.ts';
 import { createRequestId, logger } from '../utils/logger.ts';
 
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
@@ -394,7 +395,6 @@ export async function innerTubeFallbackStream(
   // Use strict title+artist+duration matching so we never play a different song.
   try {
     const hits = await searchInnerTubeSongs(query, baseUrl, { limit: 6, fetchImpl });
-    const { pickStrictSongMatch } = await import('./strictTrackMatch');
     const matched = pickStrictSongMatch(song, hits);
     if (matched?.streamUrl) return matched.streamUrl;
   } catch {
@@ -403,7 +403,6 @@ export async function innerTubeFallbackStream(
   if (fetchImpl === fetch) {
     try {
       const cloudHits = await searchCloudYouTubeSongs(query, 6);
-      const { pickStrictSongMatch } = await import('./strictTrackMatch');
       const matched = pickStrictSongMatch(song, cloudHits);
       if (matched?.streamUrl && !matched.streamUrl.includes('/functions/v1/yt-music/stream')) {
         return matched.streamUrl;
