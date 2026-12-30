@@ -1364,21 +1364,7 @@ function load(song: Song, url: string) {
 async function resolveFallbackStream(song: Song): Promise<string | null> {
   try {
     const { innerTubeUrl } = useUi.getState();
-    const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl || '');
-    if (ytAlt) return ytAlt;
-    const { searchSongs } = await import('../api/saavn');
-    const cleanTitle = song.title
-      .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
-      .replace(/\s*\|.*$/, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const query = `${cleanTitle} ${song.artist}`.trim();
-    if (query) {
-      const saavnHits = await searchSongs(query, 5);
-      const playable = saavnHits.find((s) => Boolean(s.streamUrl));
-      if (playable?.streamUrl) return playable.streamUrl;
-    }
-    return await audiusFallback(song);
+    return await innerTubeFallbackStream(song, innerTubeUrl || '');
   } catch {
     return null;
   }
