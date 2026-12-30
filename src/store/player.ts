@@ -17,6 +17,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { AppState, Platform } from 'react-native';
 import { setAudioQualityPreference, type Song } from '../api/saavn';
 import { innerTubeFallbackStream } from '../api/innertubex';
+import { cancelAllPlaybackBridgeRequests } from '../api/playbackBridge';
 import { useLibrary } from './library';
 import { useListeningHistory } from './listeningHistory';
 import { advancePlayTracker, INITIAL_PLAY_TRACKER } from './listeningHistoryLogic';
@@ -1449,13 +1450,42 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
       return winner.url;
     }
 
-    const audiusUrl = await withResolveTimeout(audiusFallback(song), 4000);
+    const audiusUrl = await withResolveTimeout(resolveAudiusStream(song), 4000);
     if (audiusUrl) {
       setCachedStream(song.id, audiusUrl);
       if (tryYoutube) rememberSource(song.artist, 'audius');
       return audiusUrl;
     }
     return null;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveAudiusStream(song: Song): Promise<string | null> {
+  try {
+    const { cleanTrackTitle, pickStrictSongMatch } = await import('../api/strictTrackMatch');
+    const cleanTitle = cleanTrackTitle(song.title);
+    const query = `${cleanTitle} ${song.artist}`.trim();
+    if (!query) return null;
+    const res = await fetch(
+      `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&limit=5&app_name=punjabibeats`,
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      data?: Array<{ id?: string; title?: string; duration?: number; user?: { name?: string } }>;
+    };
+    const candidates = (json.data ?? [])
+      .filter((t) => Boolean(t?.id && t?.title))
+      .map((t) => ({
+        id: String(t.id),
+        title: String(t.title),
+        artist: String(t.user?.name || ''),
+        duration: typeof t.duration === 'number' ? t.duration : 0,
+        streamUrl: `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(String(t.id))}/stream?app_name=punjabibeats`,
+      }));
+    const matched = pickStrictSongMatch(song, candidates);
+    return matched?.streamUrl ?? null;
   } catch {
     return null;
   }
@@ -1668,6 +1698,7 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
 
   const { queue, index, autoplay, repeat } = usePlayer.getState();
   if (queue.length === 0) return;
+  cancelAllPlaybackBridgeRequests();
   if (usePlayer.getState().ytEmbedVideoId) {
     try { ytBridge?.pause(); } catch {}
     usePlayer.setState({ ytEmbedVideoId: null });

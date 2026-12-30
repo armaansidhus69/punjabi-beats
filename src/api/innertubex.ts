@@ -1,5 +1,6 @@
 import { searchSongs, type Song } from './saavn.ts';
 import { pickStrictSongMatch } from './strictTrackMatch.ts';
+import { resolveStreamViaPlaybackBridge } from './playbackBridge.ts';
 import { createRequestId, logger } from '../utils/logger.ts';
 
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
@@ -212,32 +213,13 @@ export async function resolveDirectYouTubeStream(
   const cleanId = videoId.replace(/^yt:/, '').trim();
   if (!cleanId) return null;
 
-  // Try native Android InnerTubeBridge (MethodChannel / NativeModule) first when available
+  // Try shared cross-platform bridge first (Expo Modules Kotlin bridge on Android, Electron IPC on Windows)
   if (fetchImpl === fetch) {
     try {
-      const rn = require('react-native') as {
-        Platform?: { OS?: string };
-        NativeModules?: { InnerTubeBridge?: { resolveStream?: (id: string) => Promise<string | null> } };
-      };
-      if (rn.Platform?.OS === 'android' && rn.NativeModules?.InnerTubeBridge?.resolveStream) {
-        const nativeUrl = await rn.NativeModules.InnerTubeBridge.resolveStream(cleanId);
-        if (nativeUrl) return nativeUrl;
-      }
+      const bridged = await resolveStreamViaPlaybackBridge(cleanId);
+      if (bridged?.url) return bridged.url;
     } catch {
       // fall through to JS/fetch resolution
-    }
-  }
-
-  // Try Electron main-process IPC bridge when running on Desktop
-  if (fetchImpl === fetch) {
-    try {
-      const electronAPI = (globalThis as { electronAPI?: { resolveYouTubeStream?: (id: string) => Promise<string | null> } }).electronAPI;
-      if (electronAPI?.resolveYouTubeStream) {
-        const electronUrl = await electronAPI.resolveYouTubeStream(cleanId);
-        if (electronUrl) return electronUrl;
-      }
-    } catch {
-      // fall through
     }
   }
 

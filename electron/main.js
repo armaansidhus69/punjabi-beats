@@ -315,6 +315,74 @@ const YT_CLIENTS = [
   },
 ];
 
+ipcMain.handle('innertube:status', async () => ({
+  available: true,
+  platform: 'windows',
+  bridge: 'electron-ipc',
+  activeRequests: 0,
+  clients: YT_CLIENTS.map((c) => c.client.clientName),
+}));
+
+ipcMain.handle('innertube:search', async (_event, query, limit = 10) => {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
+      },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB', clientVersion: '2.20241126.01.00', hl: 'en', gl: 'IN' } },
+        query: q,
+      }),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const out = [];
+    const seen = new Set();
+    const walk = (node) => {
+      if (!node || typeof node !== 'object' || out.length >= limit) return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      const vr = node.videoRenderer;
+      if (vr && typeof vr.videoId === 'string' && !seen.has(vr.videoId)) {
+        const title = (vr.title?.simpleText || (vr.title?.runs || []).map((r) => r.text || '').join('')).trim();
+        const byline = (
+          vr.ownerText?.simpleText ||
+          (vr.ownerText?.runs || []).map((r) => r.text || '').join('') ||
+          vr.shortBylineText?.simpleText ||
+          (vr.shortBylineText?.runs || []).map((r) => r.text || '').join('') ||
+          'YouTube'
+        ).replace(/\s*-\s*Topic$/i, '').trim();
+        const lenStr = vr.lengthText?.simpleText || (vr.lengthText?.runs || []).map((r) => r.text || '').join('');
+        const parts = String(lenStr).trim().split(':').map((n) => parseInt(n, 10));
+        const dur = parts.length === 2 && parts.every((n) => !Number.isNaN(n))
+          ? parts[0] * 60 + parts[1]
+          : parts.length === 3 && parts.every((n) => !Number.isNaN(n))
+            ? parts[0] * 3600 + parts[1] * 60 + parts[2]
+            : 0;
+        const thumbs = vr.thumbnail?.thumbnails || [];
+        const artwork = thumbs.length ? thumbs[thumbs.length - 1].url || '' : `https://i.ytimg.com/vi/${vr.videoId}/hqdefault.jpg`;
+        if (title && dur > 0) {
+          seen.add(vr.videoId);
+          out.push({ id: `yt:${vr.videoId}`, title, artist: byline, album: '', duration: dur, artwork });
+        }
+      }
+      for (const val of Object.values(node)) {
+        if (val && typeof val === 'object') walk(val);
+      }
+    };
+    walk(data);
+    return out;
+  } catch {
+    return [];
+  }
+});
+
 ipcMain.handle('innertube:resolve', async (_event, videoId) => {
   const cleanId = String(videoId || '').replace(/^yt:/, '').trim();
   if (!cleanId) return null;
