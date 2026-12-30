@@ -207,6 +207,19 @@ export async function resolveDirectYouTubeStream(
     }
   }
 
+  // Try Electron main-process IPC bridge when running on Desktop
+  if (fetchImpl === fetch) {
+    try {
+      const electronAPI = (globalThis as { electronAPI?: { resolveYouTubeStream?: (id: string) => Promise<string | null> } }).electronAPI;
+      if (electronAPI?.resolveYouTubeStream) {
+        const electronUrl = await electronAPI.resolveYouTubeStream(cleanId);
+        if (electronUrl) return electronUrl;
+      }
+    } catch {
+      // fall through
+    }
+  }
+
   // Browser CORS blocks direct POSTs to www.youtube.com/youtubei/v1/player
   const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined' && fetchImpl === fetch;
 

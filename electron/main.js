@@ -4,7 +4,7 @@
  * Serves the exported Expo web bundle from dist/ on a loopback port and
  * opens a frameless-ish window. No external server needed.
  */
-const { app, BrowserWindow, globalShortcut, nativeTheme, shell } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, nativeTheme, shell } = require('electron');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -282,6 +282,72 @@ function startServer() {
   });
 }
 
+const YT_CLIENTS = [
+  {
+    client: { clientName: 'VISIONOS', clientVersion: '0.1', osName: 'visionOS', osVersion: '1.0' },
+    headers: { 'Content-Type': 'application/json' },
+  },
+  {
+    client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 13; en_US; Quest 3; Build/SQ3A.220605.009.A1) gzip',
+      'X-YouTube-Client-Name': '28',
+      'X-YouTube-Client-Version': '1.60.19',
+    },
+  },
+  {
+    client: { clientName: 'IOS', clientVersion: '19.45.4' },
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)',
+      'X-YouTube-Client-Name': '5',
+      'X-YouTube-Client-Version': '19.45.4',
+    },
+  },
+  {
+    client: { clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER', clientVersion: '2.0' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-YouTube-Client-Name': '85',
+      'X-YouTube-Client-Version': '2.0',
+    },
+  },
+];
+
+ipcMain.handle('innertube:resolve', async (_event, videoId) => {
+  const cleanId = String(videoId || '').replace(/^yt:/, '').trim();
+  if (!cleanId) return null;
+  for (const { client, headers } of YT_CLIENTS) {
+    try {
+      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          videoId: cleanId,
+          context: { client },
+          contentCheckOk: true,
+          racyOk: true,
+        }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data?.playabilityStatus?.status && data.playabilityStatus.status !== 'OK') continue;
+      const all = [
+        ...(data?.streamingData?.adaptiveFormats ?? []),
+        ...(data?.streamingData?.formats ?? []),
+      ];
+      const audio = all
+        .filter((f) => typeof f.url === 'string' && f.url.length > 0 && (f.mimeType ?? '').includes('audio'))
+        .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+      if (audio[0]?.url) return audio[0].url;
+    } catch {
+      // try next client
+    }
+  }
+  return null;
+});
+
 let win;
 
 async function createWindow() {
@@ -295,7 +361,11 @@ async function createWindow() {
     backgroundColor: '#050805',
     title: 'Punjabi Beats',
     autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   });
   win.once('ready-to-show', () => win.show());
   win.loadURL(`http://127.0.0.1:${activePort}`);
