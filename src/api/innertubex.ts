@@ -282,7 +282,6 @@ export async function resolveDirectYouTubeStream(
   const pipedBases = [
     'https://pipedapi.kavin.rocks',
     'https://pipedapi.adminforge.de',
-    'https://api.piped.private.coffee',
   ];
   for (const base of pipedBases) {
     try {
@@ -328,11 +327,26 @@ export async function innerTubeFallbackStream(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
+  // Clean the YouTube title for the search fallback: strip bracketed qualifiers
+  // ("(Official Video)", "[Audio]") and pipe-suffixes so the query matches.
+  const cleanTitle = song.title
+    .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+    .replace(/\s*\|.*$/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const query = `${cleanTitle} ${song.artist}`.trim();
+
+  // YouTube-track song: resolve the stream directly from its video id first.
   if (song.id?.startsWith('yt:')) {
-    const direct = await resolveDirectYouTubeStream(song.id, fetchImpl);
-    if (direct) return direct;
+    try {
+      const direct = await resolveDirectYouTubeStream(song.id, fetchImpl);
+      if (direct) return direct;
+    } catch {
+      // fall through to search fallback below
+    }
   }
-  const query = `${song.title} ${song.artist}`.trim();
+
+  // Search fallback: InnerTubeX primary, then cloud YouTube (fetch-only).
   try {
     const hits = await searchInnerTubeSongs(query, baseUrl, { limit: 3, fetchImpl });
     if (hits[0]?.streamUrl) return hits[0].streamUrl;
