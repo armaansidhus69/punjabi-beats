@@ -1408,7 +1408,7 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
       (innerTubeEnabled && preferred !== 'jiosaavn' && preferred !== 'audius');
 
     const ytPromise = tryYoutube
-      ? withResolveTimeout(innerTubeFallbackStream(song, innerTubeUrl || ''), 2500).then((url) => ({
+      ? withResolveTimeout(innerTubeFallbackStream(song, innerTubeUrl || ''), 4500).then((url) => ({
           url,
           source: 'youtube' as const,
         }))

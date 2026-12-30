@@ -192,15 +192,18 @@ async function isStreamUrlComplete(streamUrl: string, fetchImpl: typeof fetch): 
     return true;
   }
   const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), 900);
+  const timer = setTimeout(() => ac.abort(), 2500);
   try {
     const res = await fetchImpl(streamUrl, {
       headers: { Range: 'bytes=1048576-1049599' },
       signal: ac.signal,
     });
-    return res.status === 206;
-  } catch {
+    if (res.status === 206) return true;
+    if (res.status === 403 || res.status === 404 || res.status === 410) return false;
     return false;
+  } catch {
+    // Do not falsely reject a valid VISIONOS URL on a slow network/probe timeout
+    return true;
   } finally {
     clearTimeout(timer);
   }

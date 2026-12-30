@@ -383,14 +383,16 @@ class InnerTubeXBridgeModule : Module() {
     return try {
       conn = (URL(url).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
-        connectTimeout = 1000
-        readTimeout = 1000
+        connectTimeout = 2500
+        readTimeout = 2500
         setRequestProperty("Range", "bytes=1048576-1049599")
       }
       req.connection = conn
-      conn.responseCode == 206
+      val code = conn.responseCode
+      code == 206
     } catch (_: Exception) {
-      false
+      // Do not falsely reject a valid VISIONOS URL on a slow network/probe timeout
+      !req.cancelled.get()
     } finally {
       try {
         conn?.disconnect()
