@@ -1400,15 +1400,22 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
           .replace(/\s*[-–—]\s*.*$/, '')
           .replace(/\s+/g, ' ')
           .trim();
+        const pickFullSaavn = (hits: Song[]) =>
+          hits.find(
+            (s) =>
+              Boolean(s.streamUrl) &&
+              !/preview|sample|trial/i.test(s.streamUrl) &&
+              (!s.duration || s.duration >= 90),
+          ) ?? hits.find((s) => Boolean(s.streamUrl));
         const query = `${cleanTitle} ${song.artist}`.trim();
         if (query) {
           const saavnHits = await searchSongs(query, 5);
-          const playable = saavnHits.find((s) => Boolean(s.streamUrl));
+          const playable = pickFullSaavn(saavnHits);
           if (playable?.streamUrl) return playable.streamUrl;
         }
         if (cleanTitle && cleanTitle !== query) {
           const titleHits = await searchSongs(cleanTitle, 5);
-          const playable = titleHits.find((s) => Boolean(s.streamUrl));
+          const playable = pickFullSaavn(titleHits);
           if (playable?.streamUrl) return playable.streamUrl;
         }
         return null;
