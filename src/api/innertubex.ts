@@ -184,6 +184,17 @@ export async function searchCloudYouTubeSongs(
   }
 }
 
+async function isStreamUrlComplete(streamUrl: string, fetchImpl: typeof fetch): Promise<boolean> {
+  try {
+    const res = await fetchImpl(streamUrl, {
+      headers: { Range: 'bytes=1048576-1049599' },
+    });
+    return res.status === 206;
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveDirectYouTubeStream(
   videoId: string,
   fetchImpl: typeof fetch = fetch,
@@ -290,7 +301,12 @@ export async function resolveDirectYouTubeStream(
         const audio = all
           .filter((f) => typeof f.url === 'string' && f.url.length > 0 && (f.mimeType ?? '').includes('audio'))
           .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
-        if (audio[0]?.url) return audio[0].url;
+        if (audio[0]?.url) {
+          if (fetchImpl === fetch && !(await isStreamUrlComplete(audio[0].url, fetchImpl))) {
+            continue;
+          }
+          return audio[0].url;
+        }
       } catch {
         // try next client
       }
