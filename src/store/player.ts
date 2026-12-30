@@ -1355,6 +1355,7 @@ function load(song: Song, url: string) {
     updateLockScreen(song);
     p.play();
     prefetchNextTrackMetadata();
+    prefetchNextTrackStream();
   } catch {
     usePlayer.setState({ playing: false, buffering: false });
   }
@@ -1369,49 +1370,97 @@ function withResolveTimeout<T>(promise: Promise<T>, ms: number): Promise<T | nul
 
 async function resolveFallbackStream(song: Song): Promise<string | null> {
   try {
+    const {
+      getCachedStream,
+      setCachedStream,
+      getPreferredSource,
+      rememberSource,
+    } = await import('../api/sourceMemory');
+
+    const cached = getCachedStream(song.id);
+    if (cached) return cached;
+
     const { innerTubeUrl, innerTubeEnabled } = useUi.getState();
+    const preferred = getPreferredSource(song.artist);
+    const tryYoutube = innerTubeEnabled && preferred !== 'jiosaavn' && preferred !== 'audius';
 
-    const ytPromise = innerTubeEnabled
-      ? withResolveTimeout(innerTubeFallbackStream(song, innerTubeUrl || ''), 2500)
-      : Promise.resolve(null);
+    const ytPromise = tryYoutube
+      ? withResolveTimeout(innerTubeFallbackStream(song, innerTubeUrl || ''), 2500).then((url) => ({
+          url,
+          source: 'youtube' as const,
+        }))
+      : Promise.resolve({ url: null as string | null, source: 'youtube' as const });
 
-    const saavnPromise = withResolveTimeout((async () => {
-      const { searchSongs } = await import('../api/saavn');
-      const cleanTitle = song.title
-        .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
-        .replace(/\s*\|.*$/, '')
-        .replace(/\s*[-–—]\s*.*$/, '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      const query = `${cleanTitle} ${song.artist}`.trim();
-      if (query) {
-        const saavnHits = await searchSongs(query, 5);
-        const playable = saavnHits.find((s) => Boolean(s.streamUrl));
-        if (playable?.streamUrl) return playable.streamUrl;
-      }
-      if (cleanTitle && cleanTitle !== query) {
-        const titleHits = await searchSongs(cleanTitle, 5);
-        const playable = titleHits.find((s) => Boolean(s.streamUrl));
-        if (playable?.streamUrl) return playable.streamUrl;
-      }
-      return null;
-    })(), 6000);
+    const saavnPromise = withResolveTimeout(
+      (async () => {
+        const { searchSongs } = await import('../api/saavn');
+        const cleanTitle = song.title
+          .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+          .replace(/\s*\|.*$/, '')
+          .replace(/\s*[-–—]\s*.*$/, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const query = `${cleanTitle} ${song.artist}`.trim();
+        if (query) {
+          const saavnHits = await searchSongs(query, 5);
+          const playable = saavnHits.find((s) => Boolean(s.streamUrl));
+          if (playable?.streamUrl) return playable.streamUrl;
+        }
+        if (cleanTitle && cleanTitle !== query) {
+          const titleHits = await searchSongs(cleanTitle, 5);
+          const playable = titleHits.find((s) => Boolean(s.streamUrl));
+          if (playable?.streamUrl) return playable.streamUrl;
+        }
+        return null;
+      })(),
+      6000,
+    ).then((url) => ({ url, source: 'jiosaavn' as const }));
 
-    const raceWinner = await Promise.any([
-      ytPromise.then((u) => {
-        if (!u) throw new Error('yt_empty');
-        return u;
+    const winner = await Promise.any([
+      ytPromise.then((r) => {
+        if (!r.url) throw new Error('yt_empty');
+        return r;
       }),
-      saavnPromise.then((u) => {
-        if (!u) throw new Error('saavn_empty');
-        return u;
+      saavnPromise.then((r) => {
+        if (!r.url) throw new Error('saavn_empty');
+        return r;
       }),
     ]).catch(() => null);
 
-    if (raceWinner) return raceWinner;
-    return await withResolveTimeout(audiusFallback(song), 4000);
+    if (winner?.url) {
+      setCachedStream(song.id, winner.url);
+      if (winner.source !== 'youtube' && tryYoutube) {
+        rememberSource(song.artist, winner.source);
+      }
+      return winner.url;
+    }
+
+    const audiusUrl = await withResolveTimeout(audiusFallback(song), 4000);
+    if (audiusUrl) {
+      setCachedStream(song.id, audiusUrl);
+      if (tryYoutube) rememberSource(song.artist, 'audius');
+      return audiusUrl;
+    }
+    return null;
   } catch {
     return null;
+  }
+}
+
+function prefetchNextTrackStream() {
+  try {
+    const st = usePlayer.getState();
+    const nextSong = st.queue[st.index + 1];
+    if (!nextSong) return;
+    if (nextSong.streamUrl && !nextSong.streamUrl.includes('/functions/v1/yt-music/stream')) return;
+    const epochAtStart = playbackEpoch;
+    void resolveFallbackStream(nextSong).then((url) => {
+      if (url && playbackEpoch === epochAtStart) {
+        updateResolvedStreamUrl(nextSong.id, url);
+      }
+    });
+  } catch {
+    // ignore prefetch errors
   }
 }
 
