@@ -6,6 +6,7 @@ interface YTPlayerInstance {
   loadVideoById: (videoId: string) => void;
   playVideo: () => void;
   pauseVideo: () => void;
+  stopVideo?: () => void;
   seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
   setVolume: (volume: number) => void;
   getCurrentTime: () => number;
@@ -142,6 +143,7 @@ export function WebYouTubeBridge() {
     if (!ytEmbedVideoId) {
       pendingIdRef.current = null;
       try { playerRef.current?.pauseVideo(); } catch {}
+      try { playerRef.current?.stopVideo?.(); } catch {}
       return;
     }
 
@@ -150,14 +152,16 @@ export function WebYouTubeBridge() {
 
     void loadYouTubeIframeApi().then(() => {
       if (cancelled || !hostRef.current || !window.YT?.Player) return;
+      const st = usePlayer.getState();
       const targetId = pendingIdRef.current;
-      if (!targetId) return;
+      if (!targetId || st.ytEmbedVideoId !== targetId) return;
 
       if (playerRef.current) {
         try {
-          playerRef.current.setVolume(Math.round(usePlayer.getState().volume * 100));
+          playerRef.current.setVolume(Math.round(st.volume * 100));
           playerRef.current.loadVideoById(targetId);
-          playerRef.current.playVideo();
+          if (st.playing) playerRef.current.playVideo();
+          else playerRef.current.pauseVideo();
         } catch {}
         return;
       }
@@ -180,8 +184,13 @@ export function WebYouTubeBridge() {
         events: {
           onReady: (ev) => {
             if (cancelled) return;
+            const st = usePlayer.getState();
+            if (!st.ytEmbedVideoId || !st.playing) {
+              try { ev.target.pauseVideo(); } catch {}
+              return;
+            }
             try {
-              ev.target.setVolume(Math.round(usePlayer.getState().volume * 100));
+              ev.target.setVolume(Math.round(st.volume * 100));
               ev.target.playVideo();
             } catch {}
           },

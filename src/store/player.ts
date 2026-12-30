@@ -1354,7 +1354,15 @@ function load(song: Song, url: string) {
     const st = usePlayer.getState();
     try {
       const host = /^https?:\/\//i.test(url) ? new URL(url).host : 'local';
-      console.log('[play] host=', host, 'dur=', song.duration, 'id=', song.id);
+      console.log(
+        '[play]',
+        `platform=${Platform.OS}`,
+        `id=${song.id}`,
+        `title="${song.title}"`,
+        `artist="${song.artist}"`,
+        `host=${host}`,
+        `dur=${song.duration}`,
+      );
     } catch {
       // ignore URL parse errors
     }
@@ -1660,6 +1668,10 @@ function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
 
   const { queue, index, autoplay, repeat } = usePlayer.getState();
   if (queue.length === 0) return;
+  if (usePlayer.getState().ytEmbedVideoId) {
+    try { ytBridge?.pause(); } catch {}
+    usePlayer.setState({ ytEmbedVideoId: null });
+  }
   pendingResume = null;
   const isOffline = useNetwork.getState().isOffline;
 
@@ -1814,15 +1826,15 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
 
   toggle: () => {
     const { playing, current, ytEmbedVideoId, error } = get();
-    if (ytEmbedVideoId && ytBridge) {
+    if (ytEmbedVideoId) {
       if (playing) {
         userPaused = true;
-        ytBridge.pause();
+        try { ytBridge?.pause(); } catch {}
         set({ playing: false });
         jamSyncHook?.onAction('pause', get().position);
       } else {
         userPaused = false;
-        ytBridge.play();
+        try { ytBridge?.play(); } catch {}
         set({ playing: true, error: null });
         jamSyncHook?.onAction('play', get().position);
       }
