@@ -216,6 +216,12 @@ export async function resolveDirectYouTubeStream(
       headers: Record<string, string>;
     }[] = [
       {
+        client: { clientName: 'VISIONOS', clientVersion: '0.1', osName: 'visionOS', osVersion: '1.0' },
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      },
+      {
         client: { clientName: 'ANDROID_VR', clientVersion: '1.60.19', androidSdkVersion: 33 },
         headers: {
           'Content-Type': 'application/json',
