@@ -214,21 +214,61 @@ function pickBestAudioUrl(data) {
   return fallback?.url ?? null;
 }
 
+let cachedVisitorData = null;
+let visitorDataExpiresAt = 0;
+
+async function getOrMintVisitorData(reqSignal) {
+  const now = Date.now();
+  if (cachedVisitorData && now < visitorDataExpiresAt) return cachedVisitorData;
+  try {
+    const res = await timedFetch(
+      'https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false',
+      {
+        method: 'POST',
+        signal: reqSignal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241201.01.00', hl: 'en', gl: 'IN' } },
+        }),
+      },
+      3000,
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const visitor = data?.responseContext?.visitorData;
+    if (typeof visitor === 'string' && visitor.length > 0) {
+      cachedVisitorData = visitor;
+      visitorDataExpiresAt = now + 3_600_000;
+      return visitor;
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 async function resolveViaInnerTubePlayer(videoId, reqSignal) {
+  const visitorData = await getOrMintVisitorData(reqSignal);
   for (const { clientName, clientVersion, androidSdkVersion, headers } of PLAYER_CLIENTS) {
     try {
+      const reqHeaders = {
+        ...headers,
+        ...(visitorData ? { 'X-Goog-Visitor-Id': visitorData } : {}),
+        ...(YT_COOKIE ? { Cookie: YT_COOKIE } : {}),
+      };
       const res = await timedFetch(
         'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
         {
           method: 'POST',
           signal: reqSignal,
-          headers: YT_COOKIE ? { ...headers, Cookie: YT_COOKIE } : headers,
+          headers: reqHeaders,
           body: JSON.stringify({
             context: {
               client: {
                 clientName,
                 clientVersion,
                 ...(androidSdkVersion ? { androidSdkVersion } : {}),
+                ...(visitorData ? { visitorData } : {}),
               },
               thirdParty: { embedUrl: 'https://www.youtube.com/' },
             },
