@@ -185,13 +185,22 @@ export async function searchCloudYouTubeSongs(
 }
 
 async function isStreamUrlComplete(streamUrl: string, fetchImpl: typeof fetch): Promise<boolean> {
+  if (/\.m3u8($|\?)|manifest|\.mpd($|\?)/i.test(streamUrl)) return true;
+  if (typeof window !== 'undefined' && typeof document !== 'undefined' && fetchImpl === fetch) {
+    return true;
+  }
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 900);
   try {
     const res = await fetchImpl(streamUrl, {
       headers: { Range: 'bytes=1048576-1049599' },
+      signal: ac.signal,
     });
     return res.status === 206;
   } catch {
     return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
