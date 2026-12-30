@@ -111,6 +111,7 @@ export default function Layout() {
   const [booted, setBooted] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [guestMode, setGuestMode] = useState(false);
   const themeMode = useUi((s) => s.themeMode);
   const systemScheme = useColorScheme();
   const isLight = themeMode === 'light' || (themeMode === 'system' && systemScheme === 'light');
@@ -336,11 +337,11 @@ export default function Layout() {
   }, []);
 
   if (!fontsLoaded || !authChecked) return null;
-  if (!user) {
+  if (!user && !guestMode) {
     return (
       <SafeAreaProvider>
         <StatusBar style={isLight ? 'dark' : 'light'} />
-        <LoginScreen />
+        <LoginScreen onContinueGuest={() => setGuestMode(true)} />
       </SafeAreaProvider>
     );
   }

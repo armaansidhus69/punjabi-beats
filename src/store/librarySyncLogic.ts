@@ -7,6 +7,7 @@ export interface LibraryPlaylist {
   id: string;
   name: string;
   songs: PlaylistSong[];
+  source?: 'user' | 'spotify' | 'device';
   sortMode?: PlaylistSortMode;
   pinned?: boolean;
   customCoverUri?: string;

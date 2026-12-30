@@ -187,6 +187,7 @@ let lockScreenActivated = false;
 let windowOffset = 0;
 let windowSongIndices: number[] = [];
 let syncingPlaylist = false;
+let awaitingPlaylistSync = false;
 let progressTimer: ReturnType<typeof setInterval> | null = null;
 let playbackEpoch = 0;
 let lastSeekTarget: { position: number; untilMs: number } | null = null;
@@ -1063,7 +1064,7 @@ function ensurePlaylist(): AudioPlaylist {
     player.addListener('playlistStatusUpdate', (s) => {
       try {
         const st = usePlayer.getState();
-        if (st.current === null) return;
+        if (st.current === null || awaitingPlaylistSync || syncingPlaylist) return;
         const statusDuration = Number(s.duration);
         const duration = statusDuration > 0
           ? statusDuration
@@ -1187,7 +1188,8 @@ function ensurePlaylist(): AudioPlaylist {
 
     player.addListener('trackChanged', ({ currentIndex }) => {
       try {
-        if (syncingPlaylist || typeof currentIndex !== 'number' || currentIndex < 0) return;
+        if (syncingPlaylist || awaitingPlaylistSync || typeof currentIndex !== 'number' || currentIndex < 0) return;
+        if (windowSongIndices.length === 0) return;
         const st = usePlayer.getState();
         if (st.sleepTimerEndOfTrack) {
           setTimeout(() => {
@@ -1196,7 +1198,8 @@ function ensurePlaylist(): AudioPlaylist {
           }, 0);
           return;
         }
-        const queueIdx = windowSongIndices[currentIndex] ?? (windowOffset + currentIndex);
+        const queueIdx = windowSongIndices[currentIndex];
+        if (queueIdx === undefined) return;
         const song = st.queue[queueIdx];
         if (!song) return;
         if (queueIdx !== st.index || st.current?.id !== song.id) {
@@ -1308,7 +1311,7 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
     for (let i = start; i < end; i++) {
       const s = queue[i];
       const uri = i === activeIndex && overrideUri ? overrideUri : resolvePlayableUri(s);
-      if (!uri) continue;
+      if (!uri || (i !== activeIndex && uri.includes('/functions/v1/yt-music/stream'))) continue;
       if (i === activeIndex) mappedActive = added;
       p.add({ uri, name: s.title });
       windowSongIndices.push(i);
@@ -1321,6 +1324,7 @@ function syncQueueWindowToPlaylist(queue: Song[], activeIndex: number, overrideU
     // ignore native playlist sync errors during rapid track switches
   } finally {
     syncingPlaylist = false;
+    awaitingPlaylistSync = false;
   }
 }
 
@@ -1566,6 +1570,8 @@ function schedulePlaybackLoad(song: Song, delayMs = 120) {
 
 function startPlaybackWithFallback(song: Song) {
   userPaused = false;
+  awaitingPlaylistSync = true;
+  windowSongIndices = [];
   if (pendingResume && pendingResume.songId !== song.id) {
     pendingResume = null;
   }
@@ -1689,7 +1695,7 @@ function startPlaybackWithFallback(song: Song) {
           }
         });
     }
-  }, 1800);
+  }, 6500);
 }
 
 function advanceNext(bypassDebounce: boolean, isAutoSkip = false) {
@@ -1849,6 +1855,8 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       q = shuffleUpcoming(q, index);
     }
     pendingResume = null;
+    awaitingPlaylistSync = true;
+    windowSongIndices = [];
     beginNewListen();
     set({ current: song, queue: q, index, preShuffle, playing: true, position: 0, seekEpoch: get().seekEpoch + 1, duration: song.duration, error: null, from: from || 'Punjabi Beats' });
     useLibrary.getState().pushRecent(song);

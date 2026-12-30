@@ -34,6 +34,7 @@ export interface ReplayHubStats {
   period: ReplayPeriod;
   periodLabel: string;
   totalPlays: number;
+  uniqueTracks: number;
   totalMinutes: number;
   totalListeningSec: number;
   peakHourLabel: string;
@@ -41,6 +42,7 @@ export interface ReplayHubStats {
   topSongs: TopSongStat[];
   topArtists: RangeArtistStat[];
   topAlbums: TopAlbumStat[];
+  recentPlays: PlayEvent[];
 }
 
 export interface RangeListeningStats {
@@ -276,24 +278,69 @@ function formatHourLabel(hour24: number): string {
   return `${h} ${suffix}`;
 }
 
+export function formatReplayDuration(totalSec: number): string {
+  const mins = Math.max(0, Math.round(totalSec / 60));
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
+  }
+  return `${mins} min`;
+}
+
+export function formatRelativePlayTime(playedAtMs: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(playedAtMs) || playedAtMs <= 0) return '';
+  const diffSec = Math.max(0, Math.floor((nowMs - playedAtMs) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} min ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} hr ago`;
+  const diffDays = Math.floor(dayStartMs(nowMs) - dayStartMs(playedAtMs)) / 86_400_000;
+  if (Math.round(diffDays) === 1) return 'Yesterday';
+  if (diffDays < 7) return `${Math.round(diffDays)} days ago`;
+  const d = new Date(playedAtMs);
+  return `${d.getDate()} ${FULL_MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+
+export function getReplayHeadlineParts(period: ReplayPeriod): { prefix: string; boldWord: string; suffix: string } {
+  switch (period) {
+    case 'weekly':
+      return { prefix: 'Your ', boldWord: 'week', suffix: ' in music.' };
+    case 'monthly':
+      return { prefix: 'Your ', boldWord: 'month', suffix: ' in music.' };
+    case 'yearly':
+      return { prefix: 'Your ', boldWord: 'year', suffix: ' in music.' };
+    case 'lifetime':
+      return { prefix: 'Your ', boldWord: 'all time', suffix: ' in music.' };
+  }
+}
+
 export function computeReplayHubStats(
   events: PlayEvent[],
   period: ReplayPeriod,
   nowMs = Date.now(),
+  topSongsLimit = 100,
 ): ReplayHubStats {
   const nowDate = new Date(nowMs);
+  const mondayOffset = (nowDate.getDay() + 6) % 7;
+  const startOfWeek = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - mondayOffset).getTime();
+  const startOfMonth = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1).getTime();
+  const startOfYear = new Date(nowDate.getFullYear(), 0, 1).getTime();
+
   const cutoffMs =
     period === 'weekly'
-      ? nowMs - 7 * 86_400_000
+      ? startOfWeek
       : period === 'monthly'
-        ? nowMs - 30 * 86_400_000
+        ? startOfMonth
         : period === 'yearly'
-          ? new Date(nowDate.getFullYear(), 0, 1).getTime()
+          ? startOfYear
           : 0;
 
   const filtered = cutoffMs > 0 ? events.filter((e) => e.playedAt >= cutoffMs) : events;
   const rangeStats = computeRangeListeningStats(filtered, 'all', nowMs);
 
+  const songMap = new Map<string, TopSongStat>();
   const albumMap = new Map<string, TopAlbumStat>();
   const hourCounts = new Array<number>(24).fill(0);
   let earliestMs = Infinity;
@@ -307,6 +354,21 @@ export function computeReplayHubStats(
   for (const e of filtered) {
     if (Number.isFinite(e.playedAt) && e.playedAt > 0) {
       hourCounts[new Date(e.playedAt).getHours()] += 1;
+    }
+    const existingSong = songMap.get(e.songId);
+    if (existingSong) {
+      existingSong.plays += 1;
+      existingSong.totalSec += e.playedSec || 0;
+      if (!existingSong.artwork && e.artwork) existingSong.artwork = e.artwork;
+    } else {
+      songMap.set(e.songId, {
+        songId: e.songId,
+        title: e.title,
+        artist: e.artist,
+        artwork: e.artwork,
+        plays: 1,
+        totalSec: e.playedSec || 0,
+      });
     }
     const albumName = (e.album || '').trim();
     if (albumName) {
@@ -340,20 +402,30 @@ export function computeReplayHubStats(
   const sinceDate = Number.isFinite(earliestMs) ? new Date(earliestMs) : nowDate;
   const memberSinceLabel = `${sinceDate.getMonth() + 1}/${String(sinceDate.getFullYear()).slice(-2)}`;
 
+  const topSongs = [...songMap.values()]
+    .sort((a, b) => b.plays - a.plays || b.totalSec - a.totalSec)
+    .slice(0, Math.max(1, topSongsLimit));
+
   const topAlbums = [...albumMap.values()]
     .sort((a, b) => b.plays - a.plays || b.totalSec - a.totalSec)
     .slice(0, 5);
+
+  const recentPlays = [...filtered]
+    .sort((a, b) => b.playedAt - a.playedAt)
+    .slice(0, 20);
 
   return {
     period,
     periodLabel: PERIOD_LABELS[period],
     totalPlays: rangeStats.totalPlays,
+    uniqueTracks: songMap.size,
     totalMinutes: Math.round(rangeStats.totalListeningSec / 60),
     totalListeningSec: rangeStats.totalListeningSec,
     peakHourLabel: peakHour >= 0 ? formatHourLabel(peakHour) : '—',
     memberSinceLabel,
-    topSongs: rangeStats.topSongs,
+    topSongs,
     topArtists: rangeStats.topArtists,
     topAlbums,
+    recentPlays,
   };
 }

@@ -159,7 +159,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
     if (!skipLibraryDups) {
       const toSave = getSongsToSave();
       if (!toSave.length) return;
-      createPlaylist(finalName, toSave);
+      createPlaylist(finalName, toSave, 'spotify');
       onSaved?.(finalName, toSave.length);
       clearSession();
       dismissModal();
@@ -172,7 +172,7 @@ export function SpotifyImportModal({ visible, onClose, onSaved }: Props) {
     const { toSave, skippedCount } = applyLibraryDedupeOnSave(librarySet);
 
     if (toSave.length > 0) {
-      createPlaylist(finalName, toSave);
+      createPlaylist(finalName, toSave, 'spotify');
       onSaved?.(finalName, toSave.length);
     }
 

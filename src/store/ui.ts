@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { DEFAULT_INNERTUBEX_URL } from '../api/innertubex';
+import type { ReplayPeriod } from './listeningStatsLogic';
 import { normalizeThemeMode, type ThemeMode } from './uiLogic';
 
 export interface ToastMessage {
@@ -22,7 +23,6 @@ export type MiscToggleKey =
   | 'playNextOnSwipe'
   | 'dontRepeatSessionSongs'
   | 'stopMusicOnClose'
-  | 'hideVolumeBar'
   | 'hidePlayerHandle'
   | 'showListenTogetherButton'
   | 'keepScreenOn'
@@ -46,7 +46,6 @@ interface UiState {
   playNextOnSwipe: boolean;
   dontRepeatSessionSongs: boolean;
   stopMusicOnClose: boolean;
-  hideVolumeBar: boolean;
   hidePlayerHandle: boolean;
   showListenTogetherButton: boolean;
   keepScreenOn: boolean;
@@ -54,6 +53,12 @@ interface UiState {
   showQueueHistory: boolean;
   hideSongStatus: boolean;
   appIconStyle: AppIconStyle;
+  localMusicFolder: string | null;
+  filterNonMusicAudio: boolean;
+  smartTrackBuffering: boolean;
+  settingsQuery: string;
+  replayPeriod: ReplayPeriod;
+  replayScrollOffsets: Partial<Record<ReplayPeriod, number>>;
   toast: ToastMessage | null;
   setLyricsTextSize: (n: number) => void;
   setLyricsLineSpacing: (n: number) => void;
@@ -68,6 +73,12 @@ interface UiState {
   setInnerTubeUrl: (url: string) => void;
   setMiscToggle: (key: MiscToggleKey, value: boolean) => void;
   setAppIconStyle: (style: AppIconStyle) => void;
+  setLocalMusicFolder: (uri: string | null) => void;
+  setFilterNonMusicAudio: (enabled: boolean) => void;
+  setSmartTrackBuffering: (enabled: boolean) => void;
+  setSettingsQuery: (query: string) => void;
+  setReplayPeriod: (period: ReplayPeriod) => void;
+  setReplayScrollOffset: (period: ReplayPeriod, offset: number) => void;
   showToast: (message: string) => void;
   clearToast: () => void;
 }
@@ -93,7 +104,6 @@ export const useUi = create<UiState>()(
       playNextOnSwipe: true,
       dontRepeatSessionSongs: false,
       stopMusicOnClose: true,
-      hideVolumeBar: false,
       hidePlayerHandle: false,
       showListenTogetherButton: true,
       keepScreenOn: false,
@@ -101,6 +111,12 @@ export const useUi = create<UiState>()(
       showQueueHistory: true,
       hideSongStatus: false,
       appIconStyle: 'default',
+      localMusicFolder: null,
+      filterNonMusicAudio: true,
+      smartTrackBuffering: false,
+      settingsQuery: '',
+      replayPeriod: 'weekly',
+      replayScrollOffsets: {},
       toast: null,
       setLyricsTextSize: (n) => set({ lyricsTextSize: Math.min(LYRICS_TEXT_SIZE.max, Math.max(LYRICS_TEXT_SIZE.min, n)) }),
       setLyricsLineSpacing: (n) => set({ lyricsLineSpacing: Math.min(LYRICS_LINE_SPACING.max, Math.max(LYRICS_LINE_SPACING.min, n)) }),
@@ -115,6 +131,15 @@ export const useUi = create<UiState>()(
       setInnerTubeUrl: (url) => set({ innerTubeUrl: url }),
       setMiscToggle: (key, value) => set({ [key]: value } as Partial<UiState>),
       setAppIconStyle: (appIconStyle) => set({ appIconStyle }),
+      setLocalMusicFolder: (localMusicFolder) => set({ localMusicFolder }),
+      setFilterNonMusicAudio: (filterNonMusicAudio) => set({ filterNonMusicAudio }),
+      setSmartTrackBuffering: (smartTrackBuffering) => set({ smartTrackBuffering }),
+      setSettingsQuery: (settingsQuery) => set({ settingsQuery }),
+      setReplayPeriod: (replayPeriod) => set({ replayPeriod }),
+      setReplayScrollOffset: (period, offset) =>
+        set((state) => ({
+          replayScrollOffsets: { ...state.replayScrollOffsets, [period]: Math.max(0, offset) },
+        })),
       showToast: (message) => set({ toast: { id: Date.now() + Math.random(), message } }),
       clearToast: () => set({ toast: null }),
     }),
@@ -138,7 +163,6 @@ export const useUi = create<UiState>()(
         playNextOnSwipe: state.playNextOnSwipe,
         dontRepeatSessionSongs: state.dontRepeatSessionSongs,
         stopMusicOnClose: state.stopMusicOnClose,
-        hideVolumeBar: state.hideVolumeBar,
         hidePlayerHandle: state.hidePlayerHandle,
         showListenTogetherButton: state.showListenTogetherButton,
         keepScreenOn: state.keepScreenOn,
@@ -146,6 +170,9 @@ export const useUi = create<UiState>()(
         showQueueHistory: state.showQueueHistory,
         hideSongStatus: state.hideSongStatus,
         appIconStyle: state.appIconStyle,
+        localMusicFolder: state.localMusicFolder,
+        filterNonMusicAudio: state.filterNonMusicAudio,
+        smartTrackBuffering: state.smartTrackBuffering,
       }),
       migrate: (persisted: unknown, fromVersion: number) => {
         const prev = (persisted && typeof persisted === 'object' ? persisted : {}) as Partial<UiState>;
@@ -162,6 +189,7 @@ export const useUi = create<UiState>()(
           offlineOnly: prev.offlineOnly ?? false,
           innerTubeEnabled: fromVersion < 3 ? true : (prev.innerTubeEnabled ?? true),
           innerTubeUrl: prev.innerTubeUrl || DEFAULT_INNERTUBEX_URL,
+          smartTrackBuffering: prev.smartTrackBuffering ?? false,
         };
       },
       onRehydrateStorage: () => (state) => {

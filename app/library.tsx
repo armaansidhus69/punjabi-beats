@@ -192,8 +192,12 @@ export default function Library() {
     [playlists],
   );
   const onDevicePlaylists = useMemo(
-    () => orderedPlaylists.filter((p) => p.songs.some((song) => Boolean(downloadedMap[song.id]))),
-    [orderedPlaylists, downloadedMap],
+    () => orderedPlaylists.filter((p) => p.source === 'device'),
+    [orderedPlaylists],
+  );
+  const userPlaylists = useMemo(
+    () => orderedPlaylists.filter((p) => p.source !== 'device'),
+    [orderedPlaylists],
   );
   useEffect(() => {
     if (subView === 'main' || detailPlaylist) return;
@@ -2090,22 +2094,18 @@ export default function Library() {
         }}
         ListHeaderComponent={
           <>
-            {/* Top section & quick access: Local music row + grouped History / Profile pill */}
-            <View style={[s.quickRow, { marginBottom: 20 * k }]}>
-              <Pressable
-                testID="library-local-music-row"
-                onPress={() => setSubView('local')}
-                style={({ pressed }) => [s.quickLeft, { gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            {/* Header: Large Library title at top-left + grouped History / Profile pill at top-right */}
+            <View style={[s.quickRow, { marginBottom: 18 * k }]}>
+              <Text
+                style={{
+                  fontFamily: FONT_BOLD,
+                  fontSize: 34 * k,
+                  letterSpacing: -0.6,
+                  color: '#FFFFFF',
+                }}
               >
-                <View style={[s.quickIconBox, { width: 40 * k, height: 40 * k, borderRadius: 13 * k }]}>
-                  <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
-                    <Path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="#FFFFFF" />
-                  </Svg>
-                </View>
-                <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 17 * k, color: '#FFFFFF' }}>
-                  Local music
-                </Text>
-              </Pressable>
+                Library
+              </Text>
               <View style={[s.quickPill, { padding: 4 * k }]}>
                 <Pressable
                   testID="library-history-button"
@@ -2142,60 +2142,63 @@ export default function Library() {
               </View>
             </View>
 
-            {/* On Device */}
-            <Section title="On Device" k={k}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tileGap }}>
-                {(downloadedSongs.length > 0 || onDevicePlaylists.length === 0) && (
-                  <Pressable
-                    testID="library-on-device-card"
-                    onPress={() => setSubView(downloadedSongs.length > 0 ? 'downloads' : 'local')}
-                    style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.85 }]}
-                  >
-                    <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 18 * k }]}>
-                      {downloadedSongs[0]?.artwork ? (
-                        <Image source={{ uri: downloadedSongs[0].artwork }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                      ) : (
-                        <Svg width={42 * k} height={42 * k} viewBox="0 0 24 24">
-                          <Path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="#8E8E93" />
-                        </Svg>
-                      )}
-                    </View>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginTop: 8 * k }}>
-                      {downloadedSongs.length > 0 ? 'Downloaded' : 'On device'}
-                    </Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
-                      {`${downloadedSongs.length} ${downloadedSongs.length === 1 ? 'song' : 'songs'} • On this device`}
-                    </Text>
-                  </Pressable>
-                )}
-                {onDevicePlaylists.map((p) => {
-                  const cover = p.customCoverUri || p.songs.find((song) => song.artwork)?.artwork;
-                  return (
-                    <Pressable
-                      key={`ondev-${p.id}`}
-                      onPress={() => setDetailPlaylistId(p.id)}
-                      style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.85 }]}
-                    >
-                      <View style={[s.tileSquare, { width: tileWidth, height: tileWidth, borderRadius: 18 * k }]}>
-                        {cover ? (
-                          <Image source={{ uri: cover }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-                        ) : (
-                          <Svg width={36 * k} height={36 * k} viewBox="0 0 24 24">
-                            <Path d="M9 18V5l12-2v13M9 18a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0zM21 16a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" stroke="#8E8E93" strokeWidth={1.8} fill="none" />
-                          </Svg>
-                        )}
-                      </View>
-                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginTop: 8 * k }}>
-                        {p.name}
-                      </Text>
-                      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
-                        {`${p.songs.length} ${p.songs.length === 1 ? 'song' : 'songs'} • On this device`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </Section>
+            {/* Quick navigation rows: Downloads -> Local music (flat rows directly on background) */}
+            <View style={{ marginBottom: 24 * k }}>
+              <Pressable
+                testID="library-downloads-row"
+                onPress={() => setSubView('downloads')}
+                style={({ pressed }) => [
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 14 * k,
+                    gap: 14 * k,
+                  },
+                  pressed && { opacity: 0.72 },
+                ]}
+              >
+                <Svg width={22 * k} height={22 * k} viewBox="0 0 24 24">
+                  <Path
+                    d="M12 4v11m0 0l-4-4m4 4l4-4M5 19h14"
+                    stroke="#FFFFFF"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </Svg>
+                <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_SEMI, fontSize: 16.5 * k, color: '#FFFFFF' }}>
+                  Downloads
+                </Text>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>
+                  {downloadedSongs.length > 0 ? `${downloadedSongs.length} ›` : '›'}
+                </Text>
+              </Pressable>
+
+              <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.10)', marginLeft: 36 * k }} />
+
+              <Pressable
+                testID="library-local-music-row"
+                onPress={() => setSubView('local')}
+                style={({ pressed }) => [
+                  {
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    paddingVertical: 14 * k,
+                    gap: 14 * k,
+                  },
+                  pressed && { opacity: 0.72 },
+                ]}
+              >
+                <Svg width={22 * k} height={22 * k} viewBox="0 0 24 24">
+                  <Path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="#FFFFFF" />
+                </Svg>
+                <Text numberOfLines={1} style={{ flex: 1, fontFamily: FONT_SEMI, fontSize: 16.5 * k, color: '#FFFFFF' }}>
+                  Local music
+                </Text>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>›</Text>
+              </Pressable>
+            </View>
 
             {csvRows.length > 0 && csvStatus !== 'idle' && (
               <Pressable
@@ -2215,53 +2218,10 @@ export default function Library() {
               </View>
             )}
 
-            {/* Playlists — 2-column grid: New playlist, Import Spotify, then user playlists */}
+            {/* Playlists — 2-column grid: user/imported playlists first, New playlist & Import Spotify at the end */}
             <Section title="Playlists" k={k}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tileGap }}>
-                <Pressable
-                  testID="library-new-playlist-card"
-                  onPress={() => { setNewPlaylistName(''); setCreateOpen(true); }}
-                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.82 }]}
-                >
-                  <View style={[s.surfaceCard, { width: tileWidth, height: tileWidth, borderRadius: 18 * k, paddingHorizontal: 12 * k }]}>
-                    <Svg width={34 * k} height={34 * k} viewBox="0 0 24 24">
-                      <Path d="M12 5v14M5 12h14" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" />
-                    </Svg>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginTop: 12 * k }}>
-                      New playlist
-                    </Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k }}>
-                      Create from scratch
-                    </Text>
-                  </View>
-                </Pressable>
-
-                <Pressable
-                  testID="library-import-spotify-card"
-                  onPress={openSpotifyModal}
-                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.82 }]}
-                >
-                  <View style={[s.surfaceCard, { width: tileWidth, height: tileWidth, borderRadius: 18 * k, paddingHorizontal: 12 * k }]}>
-                    <Svg width={42 * k} height={42 * k} viewBox="0 0 24 24">
-                      <Circle cx={12} cy={12} r={10} fill="#FFFFFF" />
-                      <Path
-                        d="M7.6 9.9c3-.8 6.4-.6 9.1.7M8.2 12.7c2.4-.6 5.1-.5 7.4.6M8.8 15.3c1.9-.4 4-.3 5.8.5"
-                        stroke="#161618"
-                        strokeWidth={1.7}
-                        strokeLinecap="round"
-                        fill="none"
-                      />
-                    </Svg>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginTop: 10 * k }}>
-                      Import Spotify
-                    </Text>
-                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k }}>
-                      From a playlist link
-                    </Text>
-                  </View>
-                </Pressable>
-
-                {orderedPlaylists.map((p) => {
+                {userPlaylists.map((p) => {
                   const cover = p.customCoverUri || p.songs.find((song) => song.artwork)?.artwork;
                   return (
                     <View key={p.id} style={{ width: tileWidth }}>
@@ -2416,49 +2376,52 @@ export default function Library() {
                     </View>
                   );
                 })()}
+
+                <Pressable
+                  testID="library-new-playlist-card"
+                  onPress={() => { setNewPlaylistName(''); setCreateOpen(true); }}
+                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.82 }]}
+                >
+                  <View style={[s.surfaceCard, { width: tileWidth, height: tileWidth, borderRadius: 18 * k }]}>
+                    <Svg width={40 * k} height={40 * k} viewBox="0 0 24 24">
+                      <Path d="M12 5v14M5 12h14" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round" />
+                    </Svg>
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                    New playlist
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                    Create from scratch
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  testID="library-import-spotify-card"
+                  onPress={openSpotifyModal}
+                  style={({ pressed }) => [{ width: tileWidth }, pressed && { opacity: 0.82 }]}
+                >
+                  <View style={[s.surfaceCard, { width: tileWidth, height: tileWidth, borderRadius: 18 * k }]}>
+                    <Svg width={52 * k} height={52 * k} viewBox="0 0 24 24">
+                      <Circle cx={12} cy={12} r={10} fill="#FFFFFF" />
+                      <Path
+                        d="M7.6 9.9c3-.8 6.4-.6 9.1.7M8.2 12.7c2.4-.6 5.1-.5 7.4.6M8.8 15.3c1.9-.4 4-.3 5.8.5"
+                        stroke="#161618"
+                        strokeWidth={1.7}
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                    </Svg>
+                  </View>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                    Import Spotify
+                  </Text>
+                  <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                    From a playlist link
+                  </Text>
+                </Pressable>
               </View>
             </Section>
 
-            {/* Secondary tools kept one tap away below the main grid */}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k, marginTop: -8 * k, marginBottom: 6 * k }}>
-              <Pressable
-                testID="library-replay-button"
-                onPress={() => router.push('/replay')}
-                style={({ pressed }) => [s.footerChip, { height: 36 * k, paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>Replay</Text>
-              </Pressable>
-              <Pressable
-                testID="library-stats-button"
-                onPress={() => router.push('/stats')}
-                style={({ pressed }) => [s.footerChip, { height: 36 * k, paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>Listening stats</Text>
-              </Pressable>
-              {wrappedEnabled && (
-                <Pressable
-                  testID="library-wrapped-button"
-                  onPress={() => setWrappedOpen(true)}
-                  style={({ pressed }) => [s.footerChip, { height: 36 * k, paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
-                >
-                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>Wrapped</Text>
-                </Pressable>
-              )}
-              <Pressable
-                testID="library-blend-button"
-                onPress={() => {
-                  const firstPl = playlists[0]?.id ?? '__likes__';
-                  const secondPl = playlists[1]?.id ?? (firstPl === '__likes__' ? '__recent__' : '__likes__');
-                  setBlendIdA(firstPl);
-                  setBlendIdB(secondPl);
-                  setBlendName('Punjabi Beats Blend');
-                  setBlendOpen(true);
-                }}
-                style={({ pressed }) => [s.footerChip, { height: 36 * k, paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
-              >
-                <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFE08A' }}>✦ Blend</Text>
-              </Pressable>
-            </View>
           </>
         }
         renderItem={({ item }) => (

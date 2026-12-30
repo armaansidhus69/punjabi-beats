@@ -22,7 +22,7 @@ interface LibraryState {
   togglePin: (playlistId: string) => void;
   pushRecent: (song: Song) => void;
   setRecentSort: (sort: 'last_played' | 'first_played') => void;
-  createPlaylist: (name: string, songs?: PlaylistSong[]) => void;
+  createPlaylist: (name: string, songs?: PlaylistSong[], source?: 'user' | 'spotify' | 'device') => void;
   addToPlaylist: (playlistId: string, song: PlaylistSong) => void;
   removeFromPlaylist: (playlistId: string, songId: string) => void;
   renamePlaylist: (playlistId: string, name: string) => void;
@@ -58,11 +58,11 @@ export const useLibrary = create<LibraryState>()(
 
       setRecentSort: (recentSort) => set({ recentSort }),
 
-      createPlaylist: (name, songs = []) => {
+      createPlaylist: (name, songs = [], source = 'user') => {
         set({
           playlists: [
             ...get().playlists,
-            { id: `pl_${Date.now()}`, name: name || 'UNTITLED', songs: [...songs] },
+            { id: `pl_${Date.now()}`, name: name || 'UNTITLED', songs: [...songs], source },
           ],
         });
       },

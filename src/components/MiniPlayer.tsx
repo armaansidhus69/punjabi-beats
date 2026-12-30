@@ -123,10 +123,12 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
 
         {current.artwork ? (
           <Image
+            key={current.id}
+            recyclingKey={current.id}
             source={{ uri: current.artwork }}
             style={[s.art, { width: artSize, height: artSize, borderRadius: 10 * k }]}
             contentFit="cover"
-            transition={150}
+            transition={0}
           />
         ) : (
           <View style={[s.art, s.artFallback, { width: artSize, height: artSize, borderRadius: 10 * k }]}>
