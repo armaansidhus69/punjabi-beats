@@ -1360,32 +1360,56 @@ function load(song: Song, url: string) {
   }
 }
 
+function withResolveTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 async function resolveFallbackStream(song: Song): Promise<string | null> {
   try {
     const { innerTubeUrl, innerTubeEnabled } = useUi.getState();
-    if (innerTubeEnabled) {
-      const ytAlt = await innerTubeFallbackStream(song, innerTubeUrl || '');
-      if (ytAlt) return ytAlt;
-    }
-    const { searchSongs } = await import('../api/saavn');
-    const cleanTitle = song.title
-      .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
-      .replace(/\s*\|.*$/, '')
-      .replace(/\s*[-–—]\s*.*$/, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const query = `${cleanTitle} ${song.artist}`.trim();
-    if (query) {
-      const saavnHits = await searchSongs(query, 5);
-      const playable = saavnHits.find((s) => Boolean(s.streamUrl));
-      if (playable?.streamUrl) return playable.streamUrl;
-    }
-    if (cleanTitle && cleanTitle !== query) {
-      const titleHits = await searchSongs(cleanTitle, 5);
-      const playable = titleHits.find((s) => Boolean(s.streamUrl));
-      if (playable?.streamUrl) return playable.streamUrl;
-    }
-    return await audiusFallback(song);
+
+    const ytPromise = innerTubeEnabled
+      ? withResolveTimeout(innerTubeFallbackStream(song, innerTubeUrl || ''), 2500)
+      : Promise.resolve(null);
+
+    const saavnPromise = withResolveTimeout((async () => {
+      const { searchSongs } = await import('../api/saavn');
+      const cleanTitle = song.title
+        .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
+        .replace(/\s*\|.*$/, '')
+        .replace(/\s*[-–—]\s*.*$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const query = `${cleanTitle} ${song.artist}`.trim();
+      if (query) {
+        const saavnHits = await searchSongs(query, 5);
+        const playable = saavnHits.find((s) => Boolean(s.streamUrl));
+        if (playable?.streamUrl) return playable.streamUrl;
+      }
+      if (cleanTitle && cleanTitle !== query) {
+        const titleHits = await searchSongs(cleanTitle, 5);
+        const playable = titleHits.find((s) => Boolean(s.streamUrl));
+        if (playable?.streamUrl) return playable.streamUrl;
+      }
+      return null;
+    })(), 6000);
+
+    const raceWinner = await Promise.any([
+      ytPromise.then((u) => {
+        if (!u) throw new Error('yt_empty');
+        return u;
+      }),
+      saavnPromise.then((u) => {
+        if (!u) throw new Error('saavn_empty');
+        return u;
+      }),
+    ]).catch(() => null);
+
+    if (raceWinner) return raceWinner;
+    return await withResolveTimeout(audiusFallback(song), 4000);
   } catch {
     return null;
   }
