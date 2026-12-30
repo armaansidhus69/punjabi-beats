@@ -1371,12 +1371,18 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
     const cleanTitle = song.title
       .replace(/\s*[\(\[].*?[\)\]]\s*/g, ' ')
       .replace(/\s*\|.*$/, '')
+      .replace(/\s*[-–—]\s*.*$/, '')
       .replace(/\s+/g, ' ')
       .trim();
     const query = `${cleanTitle} ${song.artist}`.trim();
     if (query) {
       const saavnHits = await searchSongs(query, 5);
       const playable = saavnHits.find((s) => Boolean(s.streamUrl));
+      if (playable?.streamUrl) return playable.streamUrl;
+    }
+    if (cleanTitle && cleanTitle !== query) {
+      const titleHits = await searchSongs(cleanTitle, 5);
+      const playable = titleHits.find((s) => Boolean(s.streamUrl));
       if (playable?.streamUrl) return playable.streamUrl;
     }
     return await audiusFallback(song);
