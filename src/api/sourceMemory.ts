@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type SourceName = 'youtube' | 'jiosaavn' | 'audius';
 
-const SOURCE_PREF_KEY = 'pb:sourcePref:v1';
+const SOURCE_PREF_KEY = 'pb:sourcePref:v2';
 const STREAM_TTL_MS = 30 * 60 * 1000;
 
 const streamCache = new Map<string, { url: string; expiresAt: number }>();

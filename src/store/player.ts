@@ -1401,7 +1401,11 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
 
     const { innerTubeUrl, innerTubeEnabled } = useUi.getState();
     const preferred = getPreferredSource(song.artist);
-    const tryYoutube = innerTubeEnabled && preferred !== 'jiosaavn' && preferred !== 'audius';
+    // Always try YouTube for yt: tracks (visitorData now resolves them directly);
+    // only skip YouTube for non-yt: tracks when an artist is explicitly preferred on another source.
+    const tryYoutube =
+      song.id.startsWith('yt:') ||
+      (innerTubeEnabled && preferred !== 'jiosaavn' && preferred !== 'audius');
 
     const ytPromise = tryYoutube
       ? withResolveTimeout(innerTubeFallbackStream(song, innerTubeUrl || ''), 2500).then((url) => ({
@@ -1444,7 +1448,7 @@ async function resolveFallbackStream(song: Song): Promise<string | null> {
 
     if (winner?.url) {
       setCachedStream(song.id, winner.url);
-      if (winner.source !== 'youtube' && tryYoutube) {
+      if (winner.source !== 'youtube' && tryYoutube && !song.id.startsWith('yt:')) {
         rememberSource(song.artist, winner.source);
       }
       return winner.url;
