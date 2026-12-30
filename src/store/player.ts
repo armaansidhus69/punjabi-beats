@@ -1348,6 +1348,12 @@ function load(song: Song, url: string) {
   }
   try {
     const st = usePlayer.getState();
+    try {
+      const host = /^https?:\/\//i.test(url) ? new URL(url).host : 'local';
+      console.log('[play] host=', host, 'dur=', song.duration, 'id=', song.id);
+    } catch {
+      // ignore URL parse errors
+    }
     const p = ensurePlaylist();
     p.volume = st.volume;
     p.loop = toPlaylistLoop(st.repeat);
