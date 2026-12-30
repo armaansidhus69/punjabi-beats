@@ -1414,10 +1414,14 @@ async function loadForCurrentBrowser(song: Song, epoch: number): Promise<void> {
     if (playbackEpoch !== epoch || usePlayer.getState().current?.id !== song.id) return;
     if (alt) {
       load(song, alt);
-    } else if (uri) {
+    } else if (uri && !uri.includes('/functions/v1/yt-music/stream')) {
       load(song, uri);
     } else {
       usePlayer.setState({ playing: false, buffering: false, error: 'Stream unavailable.' });
+      const st = usePlayer.getState();
+      if (st.queue.length > 1) {
+        void st.next();
+      }
     }
   } catch {
     if (playbackEpoch === epoch) {
