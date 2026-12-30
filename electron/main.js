@@ -383,17 +383,48 @@ ipcMain.handle('innertube:search', async (_event, query, limit = 10) => {
   }
 });
 
+let cachedVisitorData = null;
+let visitorDataExpiresAt = 0;
+
+async function getOrMintVisitorData() {
+  const now = Date.now();
+  if (cachedVisitorData && now < visitorDataExpiresAt) return cachedVisitorData;
+  try {
+    const res = await fetch('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241201.01.00', hl: 'en', gl: 'IN' } },
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const visitor = data?.responseContext?.visitorData;
+    if (typeof visitor === 'string' && visitor.length > 0) {
+      cachedVisitorData = visitor;
+      visitorDataExpiresAt = now + 3_600_000;
+      return visitor;
+    }
+  } catch {
+    // ignore visitor_id mint errors
+  }
+  return null;
+}
+
 ipcMain.handle('innertube:resolve', async (_event, videoId) => {
   const cleanId = String(videoId || '').replace(/^yt:/, '').trim();
   if (!cleanId) return null;
+  const visitorData = await getOrMintVisitorData();
   for (const { client, headers } of YT_CLIENTS) {
     try {
+      const reqHeaders = visitorData ? { ...headers, 'X-Goog-Visitor-Id': visitorData } : headers;
+      const clientPayload = visitorData ? { ...client, visitorData } : client;
       const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
         method: 'POST',
-        headers,
+        headers: reqHeaders,
         body: JSON.stringify({
           videoId: cleanId,
-          context: { client },
+          context: { client: clientPayload },
           contentCheckOk: true,
           racyOk: true,
         }),

@@ -206,6 +206,34 @@ async function isStreamUrlComplete(streamUrl: string, fetchImpl: typeof fetch): 
   }
 }
 
+let cachedVisitorData: string | null = null;
+let visitorDataExpiresAt = 0;
+
+async function getOrMintVisitorData(fetchImpl: typeof fetch): Promise<string | null> {
+  const now = Date.now();
+  if (cachedVisitorData && now < visitorDataExpiresAt) return cachedVisitorData;
+  try {
+    const res = await fetchImpl('https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241201.01.00', hl: 'en', gl: 'IN' } },
+      }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { responseContext?: { visitorData?: string } };
+    const visitor = data.responseContext?.visitorData;
+    if (visitor) {
+      cachedVisitorData = visitor;
+      visitorDataExpiresAt = now + 3_600_000;
+      return visitor;
+    }
+  } catch {
+    // ignore visitor_id mint errors
+  }
+  return null;
+}
+
 export async function resolveDirectYouTubeStream(
   videoId: string,
   fetchImpl: typeof fetch = fetch,
@@ -265,14 +293,17 @@ export async function resolveDirectYouTubeStream(
       },
     ];
 
+    const visitorData = fetchImpl === fetch ? await getOrMintVisitorData(fetchImpl) : null;
     for (const { client, headers } of clients) {
       try {
+        const reqHeaders = visitorData ? { ...headers, 'X-Goog-Visitor-Id': visitorData } : headers;
+        const clientPayload = visitorData ? { ...client, visitorData } : client;
         const res = await fetchImpl('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
           method: 'POST',
-          headers,
+          headers: reqHeaders,
           body: JSON.stringify({
             videoId: cleanId,
-            context: { client },
+            context: { client: clientPayload },
             contentCheckOk: true,
             racyOk: true,
           }),

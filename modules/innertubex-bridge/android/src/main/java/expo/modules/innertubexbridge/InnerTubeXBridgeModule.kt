@@ -36,6 +36,54 @@ class InnerTubeXBridgeModule : Module() {
   }
 
   private val activeRequests = ConcurrentHashMap<String, ActiveRequest>()
+  @Volatile private var cachedVisitorData: String? = null
+  @Volatile private var visitorDataExpiresAt: Long = 0L
+
+  private fun getOrMintVisitorData(req: ActiveRequest): String? {
+    val now = System.currentTimeMillis()
+    val existing = cachedVisitorData
+    if (!existing.isNullOrEmpty() && now < visitorDataExpiresAt) return existing
+    if (req.cancelled.get()) return null
+    var conn: HttpURLConnection? = null
+    return try {
+      conn = (URL("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+        .openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        connectTimeout = 2500
+        readTimeout = 2500
+        doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+      }
+      req.connection = conn
+      val payload = JSONObject().put(
+        "context",
+        JSONObject().put(
+          "client",
+          JSONObject().apply {
+            put("clientName", "WEB_REMIX")
+            put("clientVersion", "1.20241201.01.00")
+            put("hl", "en")
+            put("gl", "IN")
+          },
+        ),
+      )
+      OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write(payload.toString()) }
+      if (conn.responseCode !in 200..299) return null
+      val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+      val visitor = JSONObject(body).optJSONObject("responseContext")?.optString("visitorData")
+      if (!visitor.isNullOrEmpty()) {
+        cachedVisitorData = visitor
+        visitorDataExpiresAt = now + 3_600_000L
+        visitor
+      } else {
+        null
+      }
+    } catch (_: Exception) {
+      null
+    } finally {
+      try { conn?.disconnect() } catch (_: Exception) {}
+    }
+  }
 
   private val clients = listOf(
     ClientSpec(
@@ -264,6 +312,7 @@ class InnerTubeXBridgeModule : Module() {
   }
 
   private fun resolveFromYouTube(videoId: String, req: ActiveRequest): Map<String, Any>? {
+    val visitorData = getOrMintVisitorData(req)
     for (spec in clients) {
       if (req.cancelled.get()) return null
       var conn: HttpURLConnection? = null
@@ -277,15 +326,22 @@ class InnerTubeXBridgeModule : Module() {
           setRequestProperty("Content-Type", "application/json")
           setRequestProperty("X-YouTube-Client-Name", spec.clientNameId)
           setRequestProperty("X-YouTube-Client-Version", spec.clientVersion)
+          if (!visitorData.isNullOrEmpty()) {
+            setRequestProperty("X-Goog-Visitor-Id", visitorData)
+          }
           if (spec.userAgent != null) {
             setRequestProperty("User-Agent", spec.userAgent)
           }
         }
         req.connection = conn
 
+        val clientPayload = JSONObject(spec.clientJson.toString())
+        if (!visitorData.isNullOrEmpty()) {
+          clientPayload.put("visitorData", visitorData)
+        }
         val payload = JSONObject().apply {
           put("videoId", videoId)
-          put("context", JSONObject().put("client", spec.clientJson))
+          put("context", JSONObject().put("client", clientPayload))
           put("contentCheckOk", true)
           put("racyOk", true)
         }
