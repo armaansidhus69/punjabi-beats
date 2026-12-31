@@ -2911,15 +2911,6 @@ export default function Settings() {
 
       {showSec('About') && (
         <>
-      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>About</Text>
-      <View style={[s.card, { borderRadius: 16 * k, padding: 16 * k, marginBottom: 10 * k }]}>
-        <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF', marginBottom: 4 * k }}>
-          Created by Arman Sidhu
-        </Text>
-        <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', lineHeight: 20 * k }}>
-          {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.`}
-        </Text>
-      </View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Check for updates"
@@ -2930,6 +2921,7 @@ export default function Settings() {
             borderRadius: 16 * k,
             paddingHorizontal: 16 * k,
             paddingVertical: 14 * k,
+            marginBottom: 14 * k,
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -2945,6 +2937,15 @@ export default function Settings() {
         </View>
         <Text style={{ color: '#8E8E93', fontSize: 20 * k }}>›</Text>
       </Pressable>
+      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>About</Text>
+      <View style={[s.card, { borderRadius: 16 * k, padding: 16 * k }]}>
+        <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF', marginBottom: 4 * k }}>
+          Created by Arman Sidhu
+        </Text>
+        <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', lineHeight: 20 * k }}>
+          {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.`}
+        </Text>
+      </View>
 
         </>
       )}
