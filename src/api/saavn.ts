@@ -56,9 +56,10 @@ async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
     signal?.addEventListener('abort', onCallerAbort, { once: true });
     const start = Date.now();
     try {
+      // Keep GET as a simple CORS request (custom headers like X-Request-ID trigger
+      // an OPTIONS preflight that jiosavan-api-with-playlist.vercel.app answers with 404).
       const res = await fetch(base + path, {
         signal: ac.signal,
-        headers: { 'X-Request-ID': requestId },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as T;
