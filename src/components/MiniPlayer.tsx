@@ -47,21 +47,15 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const handleHeartPress = (event: { stopPropagation: () => void }) => {
     event.stopPropagation();
     if (!current) return;
-    const now = Date.now();
-    if (now - lastHeartTapRef.current < 320) {
-      if (singleTapTimerRef.current) {
-        clearTimeout(singleTapTimerRef.current);
-        singleTapTimerRef.current = null;
-      }
-      lastHeartTapRef.current = 0;
-      setPlaylistSong(current);
-      return;
-    }
-    lastHeartTapRef.current = now;
-    singleTapTimerRef.current = setTimeout(() => {
+    if (singleTapTimerRef.current) {
+      clearTimeout(singleTapTimerRef.current);
       singleTapTimerRef.current = null;
+    }
+    if (!isLiked) {
       toggleLike(current);
-    }, 240);
+    } else {
+      setPlaylistSong(current);
+    }
   };
 
   const panResponder = useMemo(

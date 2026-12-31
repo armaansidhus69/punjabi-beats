@@ -41,7 +41,7 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = '1.4.${{ github.run_number }}';
+            cfg.expo.version = '1.5.${{ github.run_number }}';
             cfg.expo.android = { ...(cfg.expo.android || {}), versionCode: ${{ github.run_number }} };
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2));
           "
@@ -109,10 +109,10 @@ jobs:
           node -e "
             const fs = require('fs');
             const cfg = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            cfg.expo.version = '1.4.${{ github.run_number }}';
+            cfg.expo.version = '1.5.${{ github.run_number }}';
             fs.writeFileSync('app.json', JSON.stringify(cfg, null, 2));
             const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-            pkg.version = '1.4.${{ github.run_number }}';
+            pkg.version = '1.5.${{ github.run_number }}';
             fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
           "
 
@@ -126,7 +126,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-exe
-          path: release/PunjabiBeats-Setup-1.4.${{ github.run_number }}.exe
+          path: release/PunjabiBeats-Setup-1.5.${{ github.run_number }}.exe
 
   create-release:
     needs: [build-apk, build-windows]
@@ -158,8 +158,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.${{ github.run_number }}
-          name: Punjabi Beats v1.4.${{ github.run_number }}
+          tag_name: v1.5.${{ github.run_number }}
+          name: Punjabi Beats v1.5.${{ github.run_number }}
           body_path: RELEASE_NOTES.md
           files: |
             release-assets/android-apk/PunjabiBeats.apk

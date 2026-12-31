@@ -30,6 +30,8 @@ interface AlbumSummary {
   artwork: string;
 }
 
+const artistSongsCache = new Map<string, Song[]>();
+
 /** Artist screen — Apple Music style hero, Recent Album card, paged Top Songs, and Albums row. */
 export default function Artist() {
   const params = useLocalSearchParams<{ name?: string }>();
@@ -57,9 +59,16 @@ export default function Artist() {
       return;
     }
     const ac = new AbortController();
-    setLoading(true);
+    const cacheKey = queryName.toLowerCase();
+    const cached = artistSongsCache.get(cacheKey);
+    if (cached && cached.length > 0) {
+      setSongs(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
-    searchSongsWithFallback(queryName, 40, ac.signal)
+    searchSongsWithFallback(queryName, 20, ac.signal)
       .then((res) => {
         if (ac.signal.aborted) return;
         const target = queryName.toLowerCase();
@@ -100,6 +109,9 @@ export default function Artist() {
           if (!key || seen.has(key)) continue;
           seen.add(key);
           cleaned.push(c);
+        }
+        if (cleaned.length > 0) {
+          artistSongsCache.set(cacheKey, cleaned);
         }
         setSongs(cleaned);
       })

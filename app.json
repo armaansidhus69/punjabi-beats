@@ -2,7 +2,7 @@
   "expo": {
     "name": "Punjabi Beats",
     "slug": "punjabi-beats-react",
-    "version": "1.0.0",
+    "version": "1.5.01",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
