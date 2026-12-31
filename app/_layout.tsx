@@ -28,6 +28,7 @@ import { usePlayer } from '../src/store/player';
 import { startNetworkMonitor, useNetwork } from '../src/store/network';
 import { clearCachesOnVersionChange } from '../src/store/storageManager';
 import { useUi } from '../src/store/ui';
+import Constants from 'expo-constants';
 import pkg from '../package.json';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { parseDeepLink } from '../src/api/deepLinks';
@@ -121,7 +122,8 @@ export default function Layout() {
 
   useEffect(() => {
     installGlobalErrorHandlers();
-    void clearCachesOnVersionChange(pkg.version || '1.0.0');
+    const appVersionKey = `${Constants.expoConfig?.version ?? pkg.version ?? '1.0.0'}+${Constants.nativeBuildVersion ?? '0'}`;
+    const cacheClearPromise = clearCachesOnVersionChange(appVersionKey);
     const stopNetMonitor = startNetworkMonitor();
     const unsubNet = useNetwork.subscribe((st, prev) => {
       if (prev.isOffline && !st.isOffline) {
@@ -204,6 +206,7 @@ export default function Layout() {
       }
     };
     const initAuth = async () => {
+      await cacheClearPromise;
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         if (window.location.hash.includes('access_token=')) {
           await applyTokensFromUrl(window.location.href);
