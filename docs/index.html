@@ -250,11 +250,18 @@
           <rect x="20.6" y="10" width="2.4" height="4" rx="1.2" fill="#FFFFFF" opacity="0.7" />
         </svg>
       </div>
-      <div class="badge">Android • Windows • Web</div>
-      <h1>Punjabi Beats</h1>
-      <p class="subtitle">
+      <div class="badge" id="heroBadge">Android • Windows • Web</div>
+      <h1 id="heroTitle">Punjabi Beats</h1>
+      <p class="subtitle" id="heroSubtitle">
         Your Music • Your Universe. Stream, jam live with friends, import Spotify playlists, and sing along with Apple-style synced lyrics.
       </p>
+
+      <div id="sharedSnapBanner" style="display:none;max-width:460px;margin:0 auto 18px;padding:14px 16px;border-radius:18px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);text-align:left;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#a1a1aa;margin-bottom:4px;">Shared Song</div>
+        <div id="snapSongTitle" style="font-size:16px;font-weight:800;color:#fff;"></div>
+        <div id="snapSongArtist" style="font-size:13px;color:#a1a1aa;margin-bottom:10px;"></div>
+        <a id="snapOpenBtn" class="pill-btn" href="#" style="display:inline-block;background:#fff;color:#111;border:none;">Open in Punjabi Beats</a>
+      </div>
 
       <div class="actions">
         <a
@@ -340,6 +347,30 @@
   </div>
 
   <script>
+    (function () {
+      const qp = new URLSearchParams(window.location.search || '');
+      const title = qp.get('title') || '';
+      const artist = qp.get('artist') || '';
+      const songId = qp.get('songId') || qp.get('id') || '';
+      if (title || songId) {
+        const banner = document.getElementById('sharedSnapBanner');
+        const titleEl = document.getElementById('snapSongTitle');
+        const artistEl = document.getElementById('snapSongArtist');
+        const openBtn = document.getElementById('snapOpenBtn');
+        const badge = document.getElementById('heroBadge');
+        if (banner && titleEl && artistEl && openBtn) {
+          banner.style.display = 'block';
+          titleEl.textContent = title || 'Shared Song';
+          artistEl.textContent = artist || 'Install Punjabi Beats to play this song instantly';
+          const schemeParams = new URLSearchParams();
+          if (songId) schemeParams.set('id', songId);
+          if (title) schemeParams.set('title', title);
+          if (artist) schemeParams.set('artist', artist);
+          openBtn.href = `punjabibeats://song?${schemeParams.toString()}`;
+          if (badge) badge.textContent = 'Song Snap • Download to Play';
+        }
+      }
+    })();
     (async function () {
       const btn = document.getElementById('downloadBtn');
       const winBtn = document.getElementById('windowsBtn');

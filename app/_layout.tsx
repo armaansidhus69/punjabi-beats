@@ -26,7 +26,9 @@ import { isFeatureEnabled, useFeatureFlags } from '../src/store/featureFlags';
 import { G } from '../src/theme/glass';
 import { usePlayer } from '../src/store/player';
 import { startNetworkMonitor, useNetwork } from '../src/store/network';
+import { clearCachesOnVersionChange } from '../src/store/storageManager';
 import { useUi } from '../src/store/ui';
+import pkg from '../package.json';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { parseDeepLink } from '../src/api/deepLinks';
 import { installGlobalErrorHandlers, logger } from '../src/utils/logger';
@@ -119,6 +121,7 @@ export default function Layout() {
 
   useEffect(() => {
     installGlobalErrorHandlers();
+    void clearCachesOnVersionChange(pkg.version || '1.0.0');
     const stopNetMonitor = startNetworkMonitor();
     const unsubNet = useNetwork.subscribe((st, prev) => {
       if (prev.isOffline && !st.isOffline) {

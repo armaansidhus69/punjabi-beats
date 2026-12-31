@@ -8,6 +8,11 @@ const STREAM_TTL_MS = 30 * 60 * 1000;
 const streamCache = new Map<string, { url: string; expiresAt: number }>();
 const artistPref = new Map<string, SourceName>();
 
+export function clearStreamCache(): void {
+  streamCache.clear();
+  artistPref.clear();
+}
+
 export function getCachedStream(trackId: string): string | null {
   const entry = streamCache.get(trackId);
   if (!entry) return null;

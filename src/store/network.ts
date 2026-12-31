@@ -29,8 +29,24 @@ export const useNetwork = create<NetworkState>((set, get) => ({
 }));
 
 const PROBE_URL = 'https://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/jam/health';
+const FALLBACK_PROBE_URL = 'https://clients3.google.com/generate_204';
 let monitorStarted = false;
 let probePromise: Promise<boolean> | null = null;
+
+async function fetchWithTimeout(url: string, timeoutMs: number, noCors: boolean): Promise<Response> {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: ac.signal,
+      ...(noCors ? { mode: 'no-cors' as RequestMode } : {}),
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function probeConnectivity(): Promise<boolean> {
   if (useUi.getState().offlineOnly) {
@@ -43,18 +59,27 @@ export function probeConnectivity(): Promise<boolean> {
   }
   if (probePromise) return probePromise;
   probePromise = (async () => {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 3000);
+    const isWeb = Platform.OS === 'web';
     try {
-      const res = await fetch(PROBE_URL, { method: 'GET', signal: ac.signal });
-      const ok = res.ok || res.status < 500;
+      const res = await fetchWithTimeout(PROBE_URL, 6000, isWeb);
+      const ok = isWeb || res.ok || res.status < 500;
       useNetwork.getState().setOffline(!ok);
       return ok;
     } catch {
-      useNetwork.getState().setOffline(true);
-      return false;
+      try {
+        await fetchWithTimeout(FALLBACK_PROBE_URL, 5000, isWeb);
+        useNetwork.getState().setOffline(false);
+        return true;
+      } catch {
+        // Avoid false "You're offline" on web/Electron if the browser reports online
+        if (isWeb && typeof navigator !== 'undefined' && navigator.onLine === true) {
+          useNetwork.getState().setOffline(false);
+          return true;
+        }
+        useNetwork.getState().setOffline(true);
+        return false;
+      }
     } finally {
-      clearTimeout(timer);
       probePromise = null;
     }
   })();

@@ -4,7 +4,15 @@ import { Image } from 'expo-image';
 import { Platform } from 'react-native';
 import { useDownloads } from './downloads';
 import { isLowDiskSpace } from './storageManagerLogic';
+import { clearStreamCache } from '../api/sourceMemory';
 import { logger } from '../utils/logger';
+
+const LAST_APP_VERSION_KEY = 'pb:lastAppVersion';
+const CACHE_KEY_PREFIXES = ['lyrics:', 'pb-lyrics:', 'pb-search', 'pb:sourcePref:'];
+
+function isVolatileCacheKey(key: string): boolean {
+  return CACHE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
+}
 
 export interface StorageStats {
   cacheBytes: number;
@@ -129,8 +137,9 @@ export async function inspectStorageStats(): Promise<StorageStats> {
 
 export async function clearSongCache(): Promise<void> {
   try {
+    clearStreamCache();
     const keys = await AsyncStorage.getAllKeys();
-    const cacheKeys = keys.filter((k) => k.startsWith('lyrics:') || k.startsWith('pb-search'));
+    const cacheKeys = keys.filter(isVolatileCacheKey);
     if (cacheKeys.length > 0) {
       await Promise.all(cacheKeys.map((k) => AsyncStorage.removeItem(k)));
     }
@@ -152,8 +161,9 @@ export async function clearImageCache(): Promise<void> {
 
 export async function clearAppCache(): Promise<void> {
   try {
+    clearStreamCache();
     const keys = await AsyncStorage.getAllKeys();
-    const cacheKeys = keys.filter((k) => k.startsWith('lyrics:'));
+    const cacheKeys = keys.filter(isVolatileCacheKey);
     if (cacheKeys.length > 0) {
       await Promise.all(cacheKeys.map((k) => AsyncStorage.removeItem(k)));
     }
@@ -183,4 +193,27 @@ export async function clearAppCache(): Promise<void> {
   }
 
   logger.info('storage', 'cache.cleared');
+}
+
+/**
+ * Automatically clears volatile playback/search/lyrics caches whenever a new
+ * app version is installed so stale cached URLs never break playback after an
+ * update. User data (likes, playlists, downloads, settings, login) is untouched.
+ */
+export async function clearCachesOnVersionChange(currentVersion: string): Promise<boolean> {
+  const normalized = (currentVersion || '').trim();
+  if (!normalized) return false;
+  try {
+    const prev = await AsyncStorage.getItem(LAST_APP_VERSION_KEY);
+    if (prev === normalized) return false;
+    await clearAppCache();
+    await AsyncStorage.setItem(LAST_APP_VERSION_KEY, normalized);
+    logger.info('storage', 'cache.auto_cleared_on_update', {
+      context: { from: prev ?? 'none', to: normalized },
+    });
+    return true;
+  } catch (err) {
+    logger.warn('storage', 'cache.version_check_failed', { error: err });
+    return false;
+  }
 }
