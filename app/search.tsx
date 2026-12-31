@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { type Song } from '../src/api/saavn';
@@ -11,6 +11,8 @@ import { MAX_SEARCH_HISTORY, useSearchHistory } from '../src/store/searchHistory
 import { useUi } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_MED, FONT_SEMI } from '../src/theme/fonts';
+import { SPRING_SMALL } from '../src/theme/motionConfig';
+import { useReducedMotion } from '../src/theme/useReducedMotion';
 
 type SearchScope = 'youtube' | 'library' | 'addons';
 
@@ -344,45 +346,8 @@ export default function Search() {
         </Pressable>
       </View>
 
-      {/* Source segmented pill: YouTube | Library | Addons */}
-      <View
-        style={{
-          flexDirection: 'row',
-          backgroundColor: '#1C1C1E',
-          borderRadius: 999,
-          padding: 4 * k,
-          marginBottom: 8 * k,
-          borderWidth: 1,
-          borderColor: 'rgba(255,255,255,0.08)',
-        }}
-      >
-        {([
-          { id: 'youtube', label: 'YouTube' },
-          { id: 'library', label: 'Library' },
-          { id: 'addons', label: 'Addons' },
-        ] as { id: SearchScope; label: string }[]).map((opt) => {
-          const active = scope === opt.id;
-          return (
-            <Pressable
-              key={opt.id}
-              testID={`search-scope-${opt.id}`}
-              onPress={() => setScope(opt.id)}
-              style={{
-                flex: 1,
-                paddingVertical: 8 * k,
-                borderRadius: 999,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: active ? 'rgba(255,255,255,0.22)' : 'transparent',
-              }}
-            >
-              <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: active ? '#FFFFFF' : '#A1A1AA' }}>
-                {opt.label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {/* Source segmented pill: YouTube | Library | Addons (spring-gliding pill) */}
+      <SearchScopePill scope={scope} onChange={setScope} k={k} />
 
       {!hasQuery && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k, marginTop: 14 * k }}>
@@ -585,6 +550,99 @@ export default function Search() {
       />
 
       <OptionsSheet song={selected} onClose={() => setSelected(null)} />
+    </View>
+  );
+}
+
+const SCOPE_OPTIONS: { id: SearchScope; label: string }[] = [
+  { id: 'youtube', label: 'YouTube' },
+  { id: 'library', label: 'Library' },
+  { id: 'addons', label: 'Addons' },
+];
+
+function SearchScopePill({
+  scope,
+  onChange,
+  k,
+}: {
+  scope: SearchScope;
+  onChange: (next: SearchScope) => void;
+  k: number;
+}) {
+  const reducedMotion = useReducedMotion();
+  const [trackW, setTrackW] = useState(0);
+  const idx = Math.max(0, SCOPE_OPTIONS.findIndex((o) => o.id === scope));
+  const x = useRef(new Animated.Value(0)).current;
+  const pad = 4 * k;
+  const pillW = trackW > pad * 2 ? (trackW - pad * 2) / SCOPE_OPTIONS.length : 0;
+
+  useEffect(() => {
+    if (pillW <= 0) return;
+    x.stopAnimation();
+    if (reducedMotion) {
+      x.setValue(idx * pillW);
+      return;
+    }
+    Animated.spring(x, {
+      toValue: idx * pillW,
+      ...SPRING_SMALL,
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [idx, pillW, reducedMotion, x]);
+
+  return (
+    <View
+      onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
+      style={{
+        flexDirection: 'row',
+        backgroundColor: '#1C1C1E',
+        borderRadius: 999,
+        padding: pad,
+        marginBottom: 8 * k,
+        borderWidth: 1,
+        borderColor: 'rgba(255,255,255,0.08)',
+        position: 'relative',
+      }}
+    >
+      {pillW > 0 && (
+        <Animated.View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: pad,
+            bottom: pad,
+            left: pad,
+            width: pillW,
+            borderRadius: 999,
+            backgroundColor: 'rgba(255,255,255,0.22)',
+            transform: [{ translateX: x }],
+          }}
+        />
+      )}
+      {SCOPE_OPTIONS.map((opt) => {
+        const active = scope === opt.id;
+        return (
+          <Pressable
+            key={opt.id}
+            testID={`search-scope-${opt.id}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            onPress={() => onChange(opt.id)}
+            style={{
+              flex: 1,
+              minHeight: 38 * k,
+              paddingVertical: 8 * k,
+              borderRadius: 999,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: active ? '#FFFFFF' : '#A1A1AA' }}>
+              {opt.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }

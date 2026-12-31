@@ -39,8 +39,8 @@ export function getHeartAnimationConfig(liked: boolean, reducedMotion: boolean):
     return { peakScale: 1, durationMs: 0, showBurst: false };
   }
   return liked
-    ? { peakScale: 1.24, durationMs: 280, showBurst: true }
-    : { peakScale: 0.9, durationMs: 140, showBurst: false };
+    ? { peakScale: 1.28, durationMs: 180, showBurst: true }
+    : { peakScale: 0.88, durationMs: 120, showBurst: false };
 }
 
 /** Subtle modal/bar entrance timing; zeroed when reduced motion is enabled. */
