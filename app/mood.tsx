@@ -70,7 +70,7 @@ export default function MoodDetailScreen() {
           <View>
             <LinearGradient
               colors={[`${accent}CC`, `${accent}44`, '#000000']}
-              style={{ padding: 20 * k, paddingTop: 18 * k, paddingBottom: 22 * k }}
+              style={{ padding: 20 * k, paddingTop: 28 * k, paddingBottom: 22 * k }}
             >
               <Pressable
                 testID="mood-detail-back"
@@ -172,7 +172,7 @@ export default function MoodDetailScreen() {
         }
         renderItem={({ item }) => (
           <View style={{ paddingHorizontal: 20 * k }}>
-            <SongListRow song={item} queue={songs} from={label} onOptions={setSelectedSong} />
+            <SongListRow song={item} queue={songs} from={label} onOptions={setSelectedSong} showDuration />
           </View>
         )}
       />
