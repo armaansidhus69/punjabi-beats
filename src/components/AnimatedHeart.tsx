@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { getHeartAnimationConfig } from '../theme/motionConfig';
+import { REDUCED_FADE_MS, SPRING_SMALL } from '../theme/motionConfig';
 import { useReducedMotion } from '../theme/useReducedMotion';
 
 interface Props {
@@ -13,8 +13,14 @@ interface Props {
 }
 
 const USE_NATIVE = Platform.OS !== 'web';
+const HEART_PATH =
+  'M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2z';
 
-/** Animated vector heart — pops smoothly on like toggles and respects reduced motion. */
+/**
+ * Liquid Heart: fills from bottom to top on like, then settles with one soft spring bounce.
+ * Uses only transform and opacity, is fully interruptible, and falls back to a short fade
+ * when reduced motion is enabled.
+ */
 export function AnimatedHeart({
   liked,
   size,
@@ -23,8 +29,9 @@ export function AnimatedHeart({
   unlikedColor = 'rgba(255,255,255,0.65)',
 }: Props) {
   const reducedMotion = useReducedMotion();
+  const fillProgress = useRef(new Animated.Value(liked ? 1 : 0)).current;
   const scale = useRef(new Animated.Value(1)).current;
-  const burstScale = useRef(new Animated.Value(0.8)).current;
+  const burstScale = useRef(new Animated.Value(0.85)).current;
   const burstOpacity = useRef(new Animated.Value(0)).current;
   const prevLikedRef = useRef(liked);
   const prevTrackRef = useRef(trackKey);
@@ -33,6 +40,10 @@ export function AnimatedHeart({
     if (prevTrackRef.current !== trackKey) {
       prevTrackRef.current = trackKey;
       prevLikedRef.current = liked;
+      fillProgress.stopAnimation();
+      scale.stopAnimation();
+      burstOpacity.stopAnimation();
+      fillProgress.setValue(liked ? 1 : 0);
       scale.setValue(1);
       burstOpacity.setValue(0);
       return;
@@ -41,56 +52,78 @@ export function AnimatedHeart({
     if (prevLikedRef.current === liked) return;
     prevLikedRef.current = liked;
 
-    const cfg = getHeartAnimationConfig(liked, reducedMotion);
-    if (cfg.durationMs === 0) {
+    // Stop any in-flight animations so rapid taps redirect from current value immediately.
+    fillProgress.stopAnimation();
+    scale.stopAnimation();
+    burstScale.stopAnimation();
+    burstOpacity.stopAnimation();
+
+    if (reducedMotion) {
       scale.setValue(1);
       burstOpacity.setValue(0);
+      Animated.timing(fillProgress, {
+        toValue: liked ? 1 : 0,
+        duration: REDUCED_FADE_MS,
+        useNativeDriver: USE_NATIVE,
+      }).start();
       return;
     }
 
-    const half = Math.round(cfg.durationMs * 0.5);
-    const animations: Animated.CompositeAnimation[] = [
-      Animated.sequence([
-        Animated.timing(scale, {
-          toValue: cfg.peakScale,
-          duration: half,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: USE_NATIVE,
-        }),
-        Animated.timing(scale, {
+    if (liked) {
+      burstScale.setValue(0.82);
+      burstOpacity.setValue(0.5);
+      Animated.parallel([
+        Animated.spring(fillProgress, {
           toValue: 1,
-          duration: cfg.durationMs - half,
-          easing: Easing.out(Easing.quad),
+          ...SPRING_SMALL,
           useNativeDriver: USE_NATIVE,
         }),
-      ]),
-    ];
-
-    if (cfg.showBurst) {
-      burstScale.setValue(0.85);
-      burstOpacity.setValue(0.55);
-      animations.push(
-        Animated.parallel([
-          Animated.timing(burstScale, {
-            toValue: 1.65,
-            duration: 210,
-            easing: Easing.out(Easing.quad),
+        Animated.sequence([
+          Animated.spring(scale, {
+            toValue: 1.22,
+            stiffness: 420,
+            damping: 18,
+            mass: 0.7,
             useNativeDriver: USE_NATIVE,
           }),
-          Animated.timing(burstOpacity, {
-            toValue: 0,
-            duration: 210,
-            easing: Easing.out(Easing.quad),
+          Animated.spring(scale, {
+            toValue: 1,
+            ...SPRING_SMALL,
             useNativeDriver: USE_NATIVE,
           }),
         ]),
-      );
+        Animated.timing(burstScale, {
+          toValue: 1.65,
+          duration: 240,
+          useNativeDriver: USE_NATIVE,
+        }),
+        Animated.timing(burstOpacity, {
+          toValue: 0,
+          duration: 240,
+          useNativeDriver: USE_NATIVE,
+        }),
+      ]).start();
+    } else {
+      burstOpacity.setValue(0);
+      Animated.parallel([
+        Animated.spring(fillProgress, {
+          toValue: 0,
+          ...SPRING_SMALL,
+          useNativeDriver: USE_NATIVE,
+        }),
+        Animated.spring(scale, {
+          toValue: 1,
+          ...SPRING_SMALL,
+          useNativeDriver: USE_NATIVE,
+        }),
+      ]).start();
     }
+  }, [liked, trackKey, reducedMotion, fillProgress, scale, burstScale, burstOpacity]);
 
-    Animated.parallel(animations).start();
-  }, [liked, trackKey, reducedMotion, scale, burstScale, burstOpacity]);
-
-  const color = liked ? likedColor : unlikedColor;
+  const liquidTranslateY = fillProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [size, 0],
+  });
 
   return (
     <View style={[s.wrap, { width: size, height: size }]} pointerEvents="none">
@@ -107,16 +140,33 @@ export function AnimatedHeart({
           },
         ]}
       />
-      <Animated.View style={{ transform: [{ scale }] }}>
-        <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Animated.View style={[s.heartBox, { width: size, height: size, transform: [{ scale }] }]}>
+        {/* Outline layer */}
+        <Svg width={size} height={size} viewBox="0 0 24 24" style={StyleSheet.absoluteFill}>
           <Path
-            d="M12 20.5s-7.5-4.7-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 3.1c0 5.5-7.5 10.2-7.5 10.2z"
-            fill={liked ? color : 'none'}
-            stroke={color}
+            d={HEART_PATH}
+            fill="none"
+            stroke={liked ? likedColor : unlikedColor}
             strokeWidth={1.9}
             strokeLinejoin="round"
           />
         </Svg>
+        {/* Bottom-up liquid fill layer (transform/opacity only) */}
+        <Animated.View
+          style={[
+            s.clip,
+            {
+              width: size,
+              height: size,
+              opacity: fillProgress,
+              transform: [{ translateY: reducedMotion ? 0 : liquidTranslateY }],
+            },
+          ]}
+        >
+          <Svg width={size} height={size} viewBox="0 0 24 24">
+            <Path d={HEART_PATH} fill={likedColor} stroke={likedColor} strokeWidth={1.9} strokeLinejoin="round" />
+          </Svg>
+        </Animated.View>
       </Animated.View>
     </View>
   );
@@ -124,5 +174,7 @@ export function AnimatedHeart({
 
 const s = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center' },
+  heartBox: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  clip: { position: 'absolute', left: 0, top: 0 },
   ring: { position: 'absolute', borderWidth: 1.5 },
 });
