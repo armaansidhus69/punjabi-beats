@@ -6,7 +6,7 @@ import { createRequestId, logger } from '../utils/logger.ts';
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
 export const CLOUD_INNERTUBEX_URL = 'https://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/yt-music';
 const HEALTH_TIMEOUT_MS = 2500;
-const SEARCH_TIMEOUT_MS = 12000;
+const SEARCH_TIMEOUT_MS = 4000;
 
 interface MediaItemDto {
   id: string;
@@ -528,7 +528,7 @@ export async function searchWithPrimaryInnerTube(
       }
       const err = songsRes.reason ?? allRes.reason;
       if (!(err instanceof Error && err.name === 'AbortError')) {
-        ytDownUntil = Date.now() + 15000;
+        ytDownUntil = Date.now() + 60_000;
         if (allowCloudFallback) {
           return searchCloudYouTubeSongs(query, limit, opts.signal);
         }

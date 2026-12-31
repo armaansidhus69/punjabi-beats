@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { BackHandler, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
@@ -18,7 +18,22 @@ import { clearLibrarySyncTimer } from '../src/store/librarySync';
 import { probeConnectivity, useNetwork } from '../src/store/network';
 import { clearAppCache, clearImageCache, clearSongCache, inspectStorageStats, type StorageStats } from '../src/store/storageManager';
 import { CACHE_LIMIT_OPTIONS, formatBytes, isOverCacheLimit, type CacheLimitMb } from '../src/store/storageManagerLogic';
-import { useUi, LYRICS_TEXT_SIZE, LYRICS_LINE_SPACING, type AppIconStyle, type MiscToggleKey, type MusicLanguage, type ThemeMode } from '../src/store/ui';
+import {
+  useUi,
+  LYRICS_TEXT_SIZE,
+  LYRICS_LINE_SPACING,
+  type AppIconStyle,
+  type AutomixPerformance,
+  type DownloadQualityTier,
+  type EqMode,
+  type LockScreenClockStyle,
+  type MiscToggleKey,
+  type MusicLanguage,
+  type OutputPrecision,
+  type PlayerThemeStyle,
+  type StreamQualityTier,
+  type ThemeMode,
+} from '../src/store/ui';
 import { exportDiagnostics } from '../src/utils/logger';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { IS_TV } from '../src/theme/tokens';
@@ -44,6 +59,7 @@ export default function Settings() {
   const crossfadeSeconds = usePlayer((s) => s.crossfadeSeconds);
   const setCrossfadeSeconds = usePlayer((s) => s.setCrossfadeSeconds);
   const eqEnabled = usePlayer((s) => s.eqEnabled);
+  const setEqEnabled = usePlayer((s) => s.setEqEnabled);
   const eqPreset = usePlayer((s) => s.eqPreset);
   const [eqOpen, setEqOpen] = useState(false);
   const audioQuality = usePlayer((s) => s.audioQuality);
@@ -84,6 +100,97 @@ export default function Settings() {
   const setInnerTubeUrl = useUi((s) => s.setInnerTubeUrl);
   const smartTrackBuffering = useUi((s) => s.smartTrackBuffering);
   const setSmartTrackBuffering = useUi((s) => s.setSmartTrackBuffering);
+  const jioSaavnEnabled = useUi((s) => s.jioSaavnEnabled);
+  const setJioSaavnEnabled = useUi((s) => s.setJioSaavnEnabled);
+  const trackLengthToleranceSec = useUi((s) => s.trackLengthToleranceSec);
+  const setTrackLengthToleranceSec = useUi((s) => s.setTrackLengthToleranceSec);
+  const wifiQualityTier = useUi((s) => s.wifiQualityTier);
+  const setWifiQualityTier = useUi((s) => s.setWifiQualityTier);
+  const mobileQualityTier = useUi((s) => s.mobileQualityTier);
+  const setMobileQualityTier = useUi((s) => s.setMobileQualityTier);
+  const downloadQuality = useUi((s) => s.downloadQuality);
+  const setDownloadQuality = useUi((s) => s.setDownloadQuality);
+  const downloadOverWifiOnly = useUi((s) => s.downloadOverWifiOnly);
+  const setDownloadOverWifiOnly = useUi((s) => s.setDownloadOverWifiOnly);
+  const exportCompatibleDownloads = useUi((s) => s.exportCompatibleDownloads);
+  const setExportCompatibleDownloads = useUi((s) => s.setExportCompatibleDownloads);
+  const keepPlaylistsUpdated = useUi((s) => s.keepPlaylistsUpdated);
+  const setKeepPlaylistsUpdated = useUi((s) => s.setKeepPlaylistsUpdated);
+  const downloadLikedSongs = useUi((s) => s.downloadLikedSongs);
+  const setDownloadLikedSongs = useUi((s) => s.setDownloadLikedSongs);
+  const outputPrecision = useUi((s) => s.outputPrecision);
+  const setOutputPrecision = useUi((s) => s.setOutputPrecision);
+  const preferUsbDac = useUi((s) => s.preferUsbDac);
+  const setPreferUsbDac = useUi((s) => s.setPreferUsbDac);
+  const disableNormOnSpeaker = useUi((s) => s.disableNormOnSpeaker);
+  const setDisableNormOnSpeaker = useUi((s) => s.setDisableNormOnSpeaker);
+  const automixEnabled = useUi((s) => s.automixEnabled);
+  const setAutomixEnabled = useUi((s) => s.setAutomixEnabled);
+  const karaokeEnabled = useUi((s) => s.karaokeEnabled);
+  const setKaraokeEnabled = useUi((s) => s.setKaraokeEnabled);
+  const automixPerformance = useUi((s) => s.automixPerformance);
+  const setAutomixPerformance = useUi((s) => s.setAutomixPerformance);
+  const skipSilence = useUi((s) => s.skipSilence);
+  const setSkipSilence = useUi((s) => s.setSkipSilence);
+  const fadeOutBeforePausing = useUi((s) => s.fadeOutBeforePausing);
+  const setFadeOutBeforePausing = useUi((s) => s.setFadeOutBeforePausing);
+  const autoPlayOnBluetooth = useUi((s) => s.autoPlayOnBluetooth);
+  const setAutoPlayOnBluetooth = useUi((s) => s.setAutoPlayOnBluetooth);
+  const spatialAudioEnabled = useUi((s) => s.spatialAudioEnabled);
+  const setSpatialAudioEnabled = useUi((s) => s.setSpatialAudioEnabled);
+  const eqMode = useUi((s) => s.eqMode);
+  const setEqMode = useUi((s) => s.setEqMode);
+  const eqPresetName = useUi((s) => s.eqPresetName);
+  const setEqPresetName = useUi((s) => s.setEqPresetName);
+  const eqSevenBands = useUi((s) => s.eqSevenBands);
+  const setEqSevenBands = useUi((s) => s.setEqSevenBands);
+  const eqBalance = useUi((s) => s.eqBalance);
+  const setEqBalance = useUi((s) => s.setEqBalance);
+  const homeSections = useUi((s) => s.homeSections);
+  const setHomeSections = useUi((s) => s.setHomeSections);
+  const resetHomeSections = useUi((s) => s.resetHomeSections);
+  const contentSpeedDial = useUi((s) => s.contentSpeedDial);
+  const replaceVideosWithAudio = useUi((s) => s.replaceVideosWithAudio);
+  const hideRecents = useUi((s) => s.hideRecents);
+  const hideVideosFromHome = useUi((s) => s.hideVideosFromHome);
+  const hideTopPicks = useUi((s) => s.hideTopPicks);
+  const hideFindYourMood = useUi((s) => s.hideFindYourMood);
+  const hideCategoryChips = useUi((s) => s.hideCategoryChips);
+  const squareVideoThumbnails = useUi((s) => s.squareVideoThumbnails);
+  const setContentToggle = useUi((s) => s.setContentToggle);
+  const disableBlendEffects = useUi((s) => s.disableBlendEffects);
+  const liquidGlassEnabled = useUi((s) => s.liquidGlassEnabled);
+  const fullScreenCoverArt = useUi((s) => s.fullScreenCoverArt);
+  const fourThreeCoverArt = useUi((s) => s.fourThreeCoverArt);
+  const fullScreenAlbumCover = useUi((s) => s.fullScreenAlbumCover);
+  const showTotalDuration = useUi((s) => s.showTotalDuration);
+  const playerThemeStyle = useUi((s) => s.playerThemeStyle);
+  const setPlayerThemeStyle = useUi((s) => s.setPlayerThemeStyle);
+  const animatedCoverArt = useUi((s) => s.animatedCoverArt);
+  const disableArtistLoopingVideo = useUi((s) => s.disableArtistLoopingVideo);
+  const animatedCoverOverCellular = useUi((s) => s.animatedCoverOverCellular);
+  const artistSignatures = useUi((s) => s.artistSignatures);
+  const hideLyricsPreview = useUi((s) => s.hideLyricsPreview);
+  const blurUnfocusedLyrics = useUi((s) => s.blurUnfocusedLyrics);
+  const lockScreenPlayer = useUi((s) => s.lockScreenPlayer);
+  const lockScreenShowPaused = useUi((s) => s.lockScreenShowPaused);
+  const lockScreenClock = useUi((s) => s.lockScreenClock);
+  const setLockScreenClock = useUi((s) => s.setLockScreenClock);
+  const lockScreenAnimatedArt = useUi((s) => s.lockScreenAnimatedArt);
+  const lockScreenTallArt = useUi((s) => s.lockScreenTallArt);
+  const lockScreenQuickButtons = useUi((s) => s.lockScreenQuickButtons);
+  const lockScreenKeepAwake = useUi((s) => s.lockScreenKeepAwake);
+  const highPerformanceMode = useUi((s) => s.highPerformanceMode);
+  const showCachedSongsFolder = useUi((s) => s.showCachedSongsFolder);
+  const workOutGenres = useUi((s) => s.workOutGenres);
+  const hideVolumeBar = useUi((s) => s.hideVolumeBar);
+  const bestPartButton = useUi((s) => s.bestPartButton);
+  const showStatsForNerds = useUi((s) => s.showStatsForNerds);
+  const visibleToPc = useUi((s) => s.visibleToPc);
+  const pcDeviceName = useUi((s) => s.pcDeviceName);
+  const setPcDeviceName = useUi((s) => s.setPcDeviceName);
+  const setAppearanceToggle = useUi((s) => s.setAppearanceToggle);
+  const [customizeHomeOpen, setCustomizeHomeOpen] = useState(false);
   const settingsQuery = useUi((s) => s.settingsQuery);
   const setSettingsQuery = useUi((s) => s.setSettingsQuery);
   const jamPhase = useJam((s) => s.phase);
@@ -157,14 +264,66 @@ export default function Settings() {
     void refreshStorageStats();
   }, [downloadedCount, refreshStorageStats]);
 
+  const STREAM_QUALITY_TIERS: { id: StreamQualityTier; label: string; desc: string }[] = [
+    { id: 'lossless', label: 'Lossless', desc: 'Your addons + JioSaavn, bit-exact where available · 300+ MB/hr' },
+    { id: 'high', label: 'High', desc: 'JioSaavn up to 320kbps, YouTube fallback · 144 MB/hr' },
+    { id: 'medium', label: 'Medium', desc: 'Best available · ~171 kbps Opus · 77 MB/hr' },
+    { id: 'low', label: 'Low', desc: '~64 kbps · smallest download · 29 MB/hr' },
+  ];
+  const DOWNLOAD_QUALITY_TIERS: { id: DownloadQualityTier; label: string; desc: string }[] = [
+    { id: 'lossless', label: 'Lossless', desc: 'Bit-exact if a source has it, best Opus if not · ~35 MB per track' },
+    { id: 'high', label: 'High', desc: 'Best audio on offer; source quality first · ~8 MB per track' },
+    { id: 'standard', label: 'Standard', desc: '~128 kbps Opus · fits more on the device · ~4 MB per track' },
+  ];
+  const tierLabel = (tier: StreamQualityTier) => tier.charAt(0).toUpperCase() + tier.slice(1);
+  const dlTierLabel = (tier: DownloadQualityTier) => tier.charAt(0).toUpperCase() + tier.slice(1);
+  const mapTierToAudioQuality = (tier: StreamQualityTier): AudioQuality =>
+    tier === 'low' ? 'low' : tier === 'medium' ? 'auto' : 'high';
+  const AUTOMIX_PERF_OPTIONS: { id: AutomixPerformance; label: string; desc: string }[] = [
+    { id: 'efficient', label: 'Efficient', desc: '1 thread · lowest heat and battery use · analysis may take longer' },
+    { id: 'balanced', label: 'Balanced', desc: '2 threads · recommended balance of speed, heat and battery' },
+    { id: 'performance', label: 'Performance', desc: '4 threads · fastest analysis · higher heat and battery use' },
+  ];
+  const EQ_BAND_LABELS = ['60', '150', '400', '1k', '2.5k', '6k', '14k'];
+  const EQ_PRESETS: { name: string; bands: number[] }[] = [
+    { name: 'Flat', bands: [0, 0, 0, 0, 0, 0, 0] },
+    { name: 'Acoustic', bands: [4, 3, 1, 1, 3, 3, 2] },
+    { name: 'Bass boost', bands: [6, 5, 3, 0, 0, 0, 0] },
+    { name: 'Bass cut', bands: [-6, -4, -2, 0, 0, 0, 0] },
+    { name: 'Vocal', bands: [-2, -1, 2, 4, 4, 2, -1] },
+    { name: 'Treble boost', bands: [0, 0, 0, 1, 3, 5, 6] },
+    { name: 'Treble cut', bands: [0, 0, 0, 0, -2, -4, -6] },
+    { name: 'Loudness', bands: [5, 3, 0, -1, 0, 3, 5] },
+    { name: 'Spoken word', bands: [-3, -1, 2, 4, 3, 1, -2] },
+    { name: 'Electronic', bands: [5, 4, 1, 0, 2, 4, 5] },
+    { name: 'Rock', bands: [4, 3, 0, -1, 2, 4, 5] },
+    { name: 'Hip-hop', bands: [6, 5, 2, 0, 1, 2, 3] },
+    { name: 'Jazz', bands: [3, 2, 0, 2, 1, 2, 3] },
+    { name: 'Classical', bands: [3, 2, 1, 0, 1, 2, 4] },
+    { name: 'Small speakers', bands: [-2, 1, 3, 4, 2, 0, -1] },
+    { name: 'Late night', bands: [-3, -1, 1, 2, 1, -1, -3] },
+  ];
+  const perfLabel = (p: AutomixPerformance) => p.charAt(0).toUpperCase() + p.slice(1);
+  const goBackFromSection = () => {
+    if (activeSection === 'Download quality') {
+      setActiveSection('Downloads');
+    } else if (activeSection === 'Preset') {
+      setActiveSection('Equalizer');
+    } else if (activeSection === 'Equalizer' || activeSection === 'Automix performance') {
+      setActiveSection('Playback');
+    } else {
+      setActiveSection(null);
+    }
+  };
+
   useEffect(() => {
     if (!isSubPage || Platform.OS === 'web') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      setActiveSection(null);
+      goBackFromSection();
       return true;
     });
     return () => sub.remove();
-  }, [isSubPage]);
+  }, [isSubPage, activeSection]);
 
   useEffect(() => {
     let alive = true;
@@ -228,7 +387,7 @@ export default function Settings() {
           accessibilityLabel="Back"
           onPress={() => {
             if (isSubPage) {
-              setActiveSection(null);
+              goBackFromSection();
             } else if (router.canGoBack()) {
               router.back();
             } else {
@@ -350,7 +509,7 @@ export default function Settings() {
             <View style={[s.divider, { marginHorizontal: 16 * k }]} />
             <Pressable
               testID="settings-connect-pc-row"
-              onPress={() => useUi.getState().showToast('Desktop & Web sync active')}
+              onPress={() => setActiveSection('Connect to PC')}
               style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
             >
               <View style={s.rowCopy}>
@@ -372,7 +531,7 @@ export default function Settings() {
         {showSourcesRow && (
           <Pressable
             testID="settings-sources-row"
-            onPress={() => setActiveSection('Network')}
+            onPress={() => setActiveSection('Sources')}
             style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
           >
             <View style={s.rowCopy}>
@@ -409,10 +568,8 @@ export default function Settings() {
         )}
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <Pressable
-          onPress={() => {
-            const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(wifiAudioQuality) + 1) % QUALITY_ORDER.length];
-            setWifiAudioQuality(next);
-          }}
+          testID="settings-wifi-quality-row"
+          onPress={() => setActiveSection('On Wi-Fi')}
           style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, flex: 1 }}>
@@ -422,20 +579,18 @@ export default function Settings() {
             </View>
           </View>
           <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
-            {`${QUALITY_LABELS[wifiAudioQuality].split(' ')[0]} ›`}
+            {`${tierLabel(wifiQualityTier)} ›`}
           </Text>
         </Pressable>
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <Pressable
-          onPress={() => {
-            const next = QUALITY_ORDER[(QUALITY_ORDER.indexOf(mobileAudioQuality) + 1) % QUALITY_ORDER.length];
-            setMobileAudioQuality(next);
-          }}
+          testID="settings-mobile-quality-row"
+          onPress={() => setActiveSection('On mobile data')}
           style={({ pressed }) => [s.row, { padding: 16 * k }, pressed && { opacity: 0.75 }]}
         >
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF', flex: 1 }}>On mobile data</Text>
           <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
-            {`${QUALITY_LABELS[mobileAudioQuality].split(' ')[0]} ›`}
+            {`${tierLabel(mobileQualityTier)} ›`}
           </Text>
         </Pressable>
       </View>
@@ -475,8 +630,6 @@ export default function Settings() {
                 onPress={() => {
                   if (label === 'Local music') {
                     router.push('/settings-local-music');
-                  } else if (label === 'Downloads') {
-                    router.push('/library');
                   } else {
                     setActiveSection(label);
                   }
@@ -534,6 +687,318 @@ export default function Settings() {
               </Text>
             </Pressable>
           )}
+
+      {showSec('Sources') && (
+        <>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+            SOURCES, TRIED IN THIS ORDER
+          </Text>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 14 * k }]}>
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#8E8E93', width: 16 * k, textAlign: 'center' }}>1</Text>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>JioSaavn</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  May match the wrong version of a song. Enable at your own risk.
+                </Text>
+              </View>
+              <Switch
+                testID="settings-sources-jiosaavn-switch"
+                value={jioSaavnEnabled}
+                onValueChange={setJioSaavnEnabled}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#8E8E93', width: 16 * k, textAlign: 'center' }}>2</Text>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>YouTube Music</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Lossy · Full catalogue · Radio
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93' }}>Always on</Text>
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <Pressable
+              testID="settings-sources-add-addon"
+              onPress={() => setActiveSection('Network')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 22 * k, color: '#FFFFFF', width: 16 * k, textAlign: 'center' }}>+</Text>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Add an addon</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Point Punjabi Beats at an addon server you host or were given a link to
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 14 * k }}>
+            If a source does not have a track or cannot be reached, Punjabi Beats tries the next one. Sources above YouTube can replace its recording when they return a better version.
+          </Text>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 22 * k }}>
+            No enabled source can provide lossless audio. Add an addon to play lossless files without transcoding.
+          </Text>
+
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+            WEBDAV
+          </Text>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 8 * k }]}>
+            <Pressable
+              onPress={() => useUi.getState().showToast('WebDAV support coming soon')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>WebDAV</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Connect a server under Sources
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 22 * k }}>
+            Point Punjabi Beats at a WebDAV music folder — your Nextcloud Music directory or any server speaking WebDAV.
+          </Text>
+
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+            SMB
+          </Text>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 8 * k }]}>
+            <Pressable
+              onPress={() => useUi.getState().showToast('SMB support coming soon')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>SMB</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Connect a share under Sources
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 22 * k }}>
+            Point Punjabi Beats at a shared music folder — a NAS or Windows share speaking SMB.
+          </Text>
+
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+            SOURCE MATCHING
+          </Text>
+          <View style={[s.card, { borderRadius: 20 * k, padding: 16 * k, marginBottom: 8 * k }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 * k }}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Track length tolerance</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Maximum duration difference allowed for a replacement stream
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#8E8E93', marginLeft: 10 * k }}>
+                {`${trackLengthToleranceSec} s`}
+              </Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
+              <Pressable
+                testID="settings-tolerance-minus"
+                onPress={() => setTrackLengthToleranceSec(trackLengthToleranceSec - 1)}
+                style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.72 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>−</Text>
+              </Pressable>
+              <View style={{ flex: 1, height: 10 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                <View style={{ width: `${((trackLengthToleranceSec - 1) / 14) * 100}%`, height: '100%', backgroundColor: '#FFFFFF', borderRadius: 999 }} />
+              </View>
+              <Pressable
+                testID="settings-tolerance-plus"
+                onPress={() => setTrackLengthToleranceSec(trackLengthToleranceSec + 1)}
+                style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.72 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 24 * k }}>
+            A larger tolerance accepts more source matches; a smaller tolerance is stricter. The default is 5 seconds.
+          </Text>
+        </>
+      )}
+
+      {showSec('On Wi-Fi') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            {STREAM_QUALITY_TIERS.map((opt, idx) => {
+              const selected = wifiQualityTier === opt.id;
+              return (
+                <View key={opt.id}>
+                  {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+                  <Pressable
+                    testID={`settings-wifi-tier-${opt.id}`}
+                    onPress={() => {
+                      setWifiQualityTier(opt.id);
+                      setWifiAudioQuality(mapTierToAudioQuality(opt.id));
+                    }}
+                    style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+                  >
+                    <View style={s.rowCopy}>
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                      <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                        {opt.desc}
+                      </Text>
+                    </View>
+                    {selected && <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>✓</Text>}
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginBottom: 24 * k }}>
+            While on wi-fi
+          </Text>
+        </>
+      )}
+
+      {showSec('On mobile data') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            {STREAM_QUALITY_TIERS.map((opt, idx) => {
+              const selected = mobileQualityTier === opt.id;
+              return (
+                <View key={opt.id}>
+                  {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+                  <Pressable
+                    testID={`settings-mobile-tier-${opt.id}`}
+                    onPress={() => {
+                      setMobileQualityTier(opt.id);
+                      setMobileAudioQuality(mapTierToAudioQuality(opt.id));
+                    }}
+                    style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+                  >
+                    <View style={s.rowCopy}>
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                      <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                        {opt.desc}
+                      </Text>
+                    </View>
+                    {selected && <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>✓</Text>}
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginBottom: 24 * k }}>
+            While on mobile data
+          </Text>
+        </>
+      )}
+
+      {showSec('Downloads') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 24 * k }]}>
+            <Pressable
+              testID="settings-download-quality-row"
+              onPress={() => setActiveSection('Download quality')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Download quality</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  {downloadQuality === 'lossless'
+                    ? '~35 MB per track, whatever the connection'
+                    : downloadQuality === 'high'
+                      ? '~8 MB per track, best audio first'
+                      : '~4 MB per track, saves storage'}
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
+                {`${dlTierLabel(downloadQuality)} ›`}
+              </Text>
+            </Pressable>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>
+                Download over Wi-Fi only
+              </Text>
+              <Switch
+                testID="settings-download-wifi-only-switch"
+                value={downloadOverWifiOnly}
+                onValueChange={setDownloadOverWifiOnly}
+                trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>
+                Export compatible downloads
+              </Text>
+              <Switch
+                testID="settings-export-compatible-switch"
+                value={exportCompatibleDownloads}
+                onValueChange={setExportCompatibleDownloads}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Keep playlists updated</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Checks twice a day and downloads songs newly added to your downloaded playlists
+                </Text>
+              </View>
+              <Switch
+                testID="settings-keep-playlists-updated-switch"
+                value={keepPlaylistsUpdated}
+                onValueChange={setKeepPlaylistsUpdated}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Download liked songs</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Downloads your Liked Music and every song you like from now on
+                </Text>
+              </View>
+              <Switch
+                testID="settings-download-liked-switch"
+                value={downloadLikedSongs}
+                onValueChange={setDownloadLikedSongs}
+              />
+            </View>
+          </View>
+        </>
+      )}
+
+      {showSec('Download quality') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            {DOWNLOAD_QUALITY_TIERS.map((opt, idx) => {
+              const selected = downloadQuality === opt.id;
+              return (
+                <View key={opt.id}>
+                  {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+                  <Pressable
+                    testID={`settings-dl-tier-${opt.id}`}
+                    onPress={() => setDownloadQuality(opt.id)}
+                    style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+                  >
+                    <View style={s.rowCopy}>
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                      <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                        {opt.desc}
+                      </Text>
+                    </View>
+                    {selected && <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>✓</Text>}
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginBottom: 24 * k }}>
+            For files kept on this device
+          </Text>
+        </>
+      )}
 
       {showSec('Appearance') && (
         <>
@@ -610,12 +1075,214 @@ export default function Settings() {
             <View style={[s.switchThumb, reduceBlur && s.switchThumbOn]} />
           </Pressable>
         </View>
+        <View style={s.divider} />
+        <Pressable
+          onPress={() => useUi.getState().showToast('Font: Default (Inter / System)')}
+          style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Font</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Default · App weights
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>Default ›</Text>
+        </Pressable>
+        {([
+          { key: 'disableBlendEffects' as const, label: 'Disable blend effects', desc: 'Shows player icons, text and dark menus in plain white instead of tinting them with the artwork', val: disableBlendEffects, green: false },
+          { key: 'liquidGlassEnabled' as const, label: 'Liquid Glass', desc: 'Real refracting glass on the floating nav bar (uses more GPU)', val: liquidGlassEnabled, green: false },
+          { key: 'fullScreenCoverArt' as const, label: 'Full-screen cover art', desc: 'Runs the cover to the edges of the player instead of a square sleeve', val: fullScreenCoverArt, green: true },
+          { key: 'fourThreeCoverArt' as const, label: '4:3 cover art', desc: '', val: fourThreeCoverArt, green: false },
+          { key: 'fullScreenAlbumCover' as const, label: 'Full-screen album/playlist cover', desc: 'Runs album and playlist covers to the edges of the page instead of a framed sleeve', val: fullScreenAlbumCover, green: false },
+          { key: 'showTotalDuration' as const, label: 'Show total duration', desc: "Shows the song's full length instead of the time remaining", val: showTotalDuration, green: false },
+        ]).map((item) => (
+          <View key={item.key}>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{item.label}</Text>
+                {Boolean(item.desc) && (
+                  <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                    {item.desc}
+                  </Text>
+                )}
+              </View>
+              <Switch
+                value={item.val}
+                onValueChange={(v) => setAppearanceToggle(item.key, v)}
+                trackColor={item.green ? { false: 'rgba(255,255,255,0.16)', true: '#34C759' } : undefined}
+              />
+            </View>
+          </View>
+        ))}
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={{ padding: 16 * k }}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Player theme</Text>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, marginBottom: 12 * k }}>
+            The cover's own colours carry on below it
+          </Text>
+          <View style={{ flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 999, padding: 3 * k }}>
+            {([
+              { id: 'default', label: 'Default' },
+              { id: 'legacy', label: 'Legacy' },
+              { id: 'simple', label: 'Simple' },
+            ] as { id: PlayerThemeStyle; label: string }[]).map((opt) => {
+              const active = playerThemeStyle === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setPlayerThemeStyle(opt.id)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8 * k,
+                    borderRadius: 999,
+                    alignItems: 'center',
+                    backgroundColor: active ? 'rgba(255,255,255,0.22)' : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        {([
+          { key: 'animatedCoverArt' as const, label: 'Animated cover art', desc: 'Plays the looping video some releases ship instead of a still sleeve', val: animatedCoverArt, green: true },
+          { key: 'disableArtistLoopingVideo' as const, label: "Disable artist's looping video", desc: 'Shows a still photo instead of the looping video on artist pages and Home top picks', val: disableArtistLoopingVideo, green: false },
+          { key: 'animatedCoverOverCellular' as const, label: 'Play animated cover over cellular', desc: '', val: animatedCoverOverCellular, green: false },
+        ]).map((item) => (
+          <View key={item.key}>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{item.label}</Text>
+                {Boolean(item.desc) && (
+                  <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                    {item.desc}
+                  </Text>
+                )}
+              </View>
+              <Switch
+                value={item.val}
+                onValueChange={(v) => setAppearanceToggle(item.key, v)}
+                trackColor={item.green ? { false: 'rgba(255,255,255,0.16)', true: '#34C759' } : undefined}
+              />
+            </View>
+          </View>
+        ))}
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          onPress={() => useUi.getState().showToast('Spotify Canvas setup coming soon')}
+          style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>Set up Spotify Canvas</Text>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
+        {([
+          { key: 'artistSignatures' as const, label: 'Artist signatures', desc: 'Shows a handwritten signature when no title logo is available', val: artistSignatures, green: false },
+          { key: 'hideLyricsPreview' as const, label: 'Hide Lyrics Preview', desc: 'Hides the lyrics line on the main player screen', val: hideLyricsPreview, green: false },
+          { key: 'blurUnfocusedLyrics' as const, label: 'Blur unfocused lyrics', desc: 'Keeps the spotlight on the current line', val: blurUnfocusedLyrics, green: true },
+        ]).map((item) => (
+          <View key={item.key}>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{item.label}</Text>
+                {Boolean(item.desc) && (
+                  <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                    {item.desc}
+                  </Text>
+                )}
+              </View>
+              <Switch
+                value={item.val}
+                onValueChange={(v) => setAppearanceToggle(item.key, v)}
+                trackColor={item.green ? { false: 'rgba(255,255,255,0.16)', true: '#34C759' } : undefined}
+              />
+            </View>
+          </View>
+        ))}
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          onPress={() => useUi.getState().showToast('Lyrics sources: LRCLIB active')}
+          style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Lyrics sources</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+              lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, YouTube Music, KuGou, LRCLIB, Genius
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          onPress={() => useUi.getState().showToast('Translation language follows app language')}
+          style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Translation language</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Follows the app language
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
       </View>
 
         </>
       )}
 
-      {showSec('Language', 'Content Preferences') && (
+      {showSec('Content Preferences') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 24 * k }]}>
+            <Pressable
+              testID="settings-customize-home-row"
+              onPress={() => setCustomizeHomeOpen(true)}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Customize Home</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Show, hide and reorder sections
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+            {([
+              { key: 'contentSpeedDial' as const, label: 'Speed dial', desc: "Show YouTube's Listen again as a grid at the top of Home", val: contentSpeedDial },
+              { key: 'replaceVideosWithAudio' as const, label: 'Replace music videos with audio', desc: 'Play the audio track instead of the video. Installed addons are tried first, then the YouTube Music audio version.', val: replaceVideosWithAudio },
+              { key: 'hideRecents' as const, label: 'Hide Recents', desc: '', val: hideRecents },
+              { key: 'hideVideosFromHome' as const, label: 'Hide videos from Home', desc: 'Shelves of only videos go too. Search, artists and playlists still show them', val: hideVideosFromHome },
+              { key: 'hideTopPicks' as const, label: 'Hide Top Picks for You', desc: '', val: hideTopPicks },
+              { key: 'hideFindYourMood' as const, label: 'Hide Find Your Mood', desc: '', val: hideFindYourMood },
+              { key: 'hideCategoryChips' as const, label: 'Hide Category Chips', desc: '', val: hideCategoryChips },
+              { key: 'squareVideoThumbnails' as const, label: 'Square video thumbnails', desc: 'Show music videos as squares everywhere, including the player', val: squareVideoThumbnails },
+            ]).map((item) => (
+              <View key={item.key}>
+                <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+                <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+                  <View style={s.rowCopy}>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{item.label}</Text>
+                    {Boolean(item.desc) && (
+                      <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                        {item.desc}
+                      </Text>
+                    )}
+                  </View>
+                  <Switch
+                    testID={`settings-content-${item.key}`}
+                    value={item.val}
+                    onValueChange={(v) => setContentToggle(item.key, v)}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+
+      {showSec('Language') && (
         <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Music Language</Text>
       <View style={[s.card, { borderRadius: 16 * k, padding: 14 * k, marginBottom: 22 * k }]}>
@@ -723,8 +1390,154 @@ export default function Settings() {
 
       {showSec('Playback') && (
         <>
-      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Playback</Text>
-      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
+      <View style={[s.card, { borderRadius: 20 * k, marginBottom: 22 * k }]}>
+        <View style={{ padding: 16 * k }}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Output precision</Text>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, marginBottom: 12 * k }}>
+            {`Expo Audio · 48.0 kHz · ${outputPrecision === 'pcm16' ? '16-bit PCM' : '32-bit float'}`}
+          </Text>
+          <View style={{ flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 999, padding: 3 * k }}>
+            {([
+              { id: 'pcm16', label: '16-bit PCM' },
+              { id: 'float32', label: '32-bit float' },
+            ] as { id: OutputPrecision; label: string }[]).map((opt) => {
+              const active = outputPrecision === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setOutputPrecision(opt.id)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 8 * k,
+                    borderRadius: 999,
+                    alignItems: 'center',
+                    backgroundColor: active ? 'rgba(255,255,255,0.22)' : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>Prefer USB DAC</Text>
+          <Switch value={preferUsbDac} onValueChange={setPreferUsbDac} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          onPress={() => useUi.getState().showToast('Bit-perfect output requires native USB DAC driver')}
+          style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Bit-perfect output</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+              Audio goes through Android's mixer and app effects. Off
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+        </Pressable>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>Disable on Phone Speaker</Text>
+          <Switch
+            value={disableNormOnSpeaker}
+            onValueChange={setDisableNormOnSpeaker}
+            trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+          />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Automix</Text>
+              <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 6 * k, paddingVertical: 2 * k, borderRadius: 4 * k }}>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 9.5 * k, color: '#FFFFFF' }}>BETA</Text>
+              </View>
+            </View>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              Times and blends transitions automatically, without a slider. Performance may vary on slower devices.
+            </Text>
+          </View>
+          <Switch value={automixEnabled} onValueChange={setAutomixEnabled} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Karaoke</Text>
+              <View style={{ backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 6 * k, paddingVertical: 2 * k, borderRadius: 4 * k }}>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 9.5 * k, color: '#FFFFFF' }}>BETA</Text>
+              </View>
+            </View>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              A mic in the lyrics turns the vocals up or down. Drums, bass and instruments need a faster phone.
+            </Text>
+          </View>
+          <Switch value={karaokeEnabled} onValueChange={setKaraokeEnabled} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <Pressable
+          testID="settings-automix-perf-row"
+          onPress={() => setActiveSection('Automix performance')}
+          style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+        >
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Automix performance</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Sets how much CPU background analysis may use
+            </Text>
+          </View>
+          <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
+            {`${perfLabel(automixPerformance)} ›`}
+          </Text>
+        </Pressable>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Skip silence</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Trim gaps longer than a second
+            </Text>
+          </View>
+          <Switch value={skipSilence} onValueChange={setSkipSilence} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Fade out before pausing</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Gradually lowers volume over the last 30 seconds
+            </Text>
+          </View>
+          <Switch
+            value={fadeOutBeforePausing}
+            onValueChange={setFadeOutBeforePausing}
+            trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+          />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Auto-play on Bluetooth connect</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+              Resumes playback when Bluetooth headphones or a speaker connect, unless you paused it yourself
+            </Text>
+          </View>
+          <Switch value={autoPlayOnBluetooth} onValueChange={setAutoPlayOnBluetooth} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Spatial audio</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Widens stereo tracks for a more immersive feel
+            </Text>
+          </View>
+          <Switch value={spatialAudioEnabled} onValueChange={setSpatialAudioEnabled} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
           <View style={s.rowCopy}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>AutoDJ</Text>
@@ -864,16 +1677,16 @@ export default function Settings() {
         <View style={s.divider} />
         <Pressable
           testID="settings-equalizer-row"
-          onPress={() => setEqOpen(true)}
+          onPress={() => setActiveSection('Equalizer')}
           style={({ pressed }) => [s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }, pressed && { opacity: 0.75 }]}
         >
           <View style={{ flex: 1, paddingRight: 16 * k }}>
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Equalizer</Text>
             <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
-              {eqEnabled ? `Active · ${eqPreset.replace('_', ' ')}` : 'Off · Tap to adjust Bass, Mid & Treble'}
+              Tone, seven bands and balance
             </Text>
           </View>
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFE08A' }}>Open</Text>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
         </Pressable>
         <View style={s.divider} />
         <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k }]}>
@@ -1008,7 +1821,350 @@ export default function Settings() {
         </>
       )}
 
-      {showSec('Lock Screen', 'Appearance') && (
+      {showSec('Automix performance') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            {AUTOMIX_PERF_OPTIONS.map((opt, idx) => {
+              const selected = automixPerformance === opt.id;
+              return (
+                <View key={opt.id}>
+                  {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+                  <Pressable
+                    testID={`settings-automix-perf-${opt.id}`}
+                    onPress={() => setAutomixPerformance(opt.id)}
+                    style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+                  >
+                    <View style={s.rowCopy}>
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                      <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                        {opt.desc}
+                      </Text>
+                    </View>
+                    {selected && <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>✓</Text>}
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 24 * k }}>
+            Higher performance analyses tracks faster, but can use more battery and make the phone warmer.
+          </Text>
+        </>
+      )}
+
+      {showSec('Equalizer') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>Equalizer</Text>
+              <Switch
+                testID="settings-eq-enable-switch"
+                value={eqEnabled}
+                onValueChange={setEqEnabled}
+                trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+              />
+            </View>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 18 * k }}>
+            Shapes the sound inside Punjabi Beats, before it reaches the system.
+          </Text>
+
+          <View style={{ flexDirection: 'row', backgroundColor: '#1C1C1E', borderRadius: 999, padding: 4 * k, marginBottom: 22 * k }}>
+            {([
+              { id: 'dynamic', label: 'Dynamic' },
+              { id: 'manual', label: 'Manual' },
+            ] as { id: EqMode; label: string }[]).map((opt) => {
+              const active = eqMode === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => setEqMode(opt.id)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 9 * k,
+                    borderRadius: 999,
+                    alignItems: 'center',
+                    backgroundColor: active ? 'rgba(255,255,255,0.20)' : 'transparent',
+                  }}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {eqMode === 'dynamic' ? (
+            <>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+                TONE
+              </Text>
+              <View style={[s.card, { borderRadius: 20 * k, padding: 20 * k, marginBottom: 22 * k, alignItems: 'center', justifyContent: 'center', height: 220 * k }]}>
+                <View style={{ width: '100%', height: '100%', justifyContent: 'space-between' }}>
+                  {[0, 1, 2, 3, 4, 5].map((r) => (
+                    <View key={r} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      {[0, 1, 2, 3, 4, 5, 6, 7].map((c) => (
+                        <View
+                          key={c}
+                          style={{
+                            width: r === 1 && c === 2 ? 22 * k : 4 * k,
+                            height: r === 1 && c === 2 ? 22 * k : 4 * k,
+                            borderRadius: 999,
+                            backgroundColor: r === 1 && c === 2 ? '#FFFFFF' : 'rgba(255,255,255,0.22)',
+                          }}
+                        />
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </>
+          ) : (
+            <>
+              <View style={[s.card, { borderRadius: 20 * k, marginBottom: 20 * k }]}>
+                <Pressable
+                  testID="settings-eq-preset-row"
+                  onPress={() => setActiveSection('Preset')}
+                  style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>Preset</Text>
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>
+                    {`${eqPresetName} ›`}
+                  </Text>
+                </Pressable>
+              </View>
+
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+                BANDS
+              </Text>
+              <View style={[s.card, { borderRadius: 20 * k, padding: 16 * k, marginBottom: 10 * k }]}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 16 * k }}>
+                  {EQ_BAND_LABELS.map((freq, idx) => {
+                    const val = eqSevenBands[idx] ?? 0;
+                    const pct = Math.max(0, Math.min(100, ((val + 12) / 24) * 100));
+                    return (
+                      <View key={freq} style={{ alignItems: 'center', flex: 1, gap: 6 * k }}>
+                        <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#8E8E93' }}>
+                          {val > 0 ? `+${val}` : `${val}`}
+                        </Text>
+                        <Pressable
+                          onPress={() => {
+                            const next = [...eqSevenBands];
+                            next[idx] = Math.min(12, val + 2);
+                            setEqSevenBands(next);
+                            setEqPresetName('Custom');
+                          }}
+                          style={{ width: 28 * k, height: 22 * k, alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Text style={{ color: '#8E8E93', fontSize: 14 * k }}>+</Text>
+                        </Pressable>
+                        <View style={{ width: 6 * k, height: 84 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)', justifyContent: 'flex-end', overflow: 'hidden' }}>
+                          <View style={{ width: '100%', height: `${pct}%`, backgroundColor: '#FFFFFF', borderRadius: 999 }} />
+                        </View>
+                        <Pressable
+                          onPress={() => {
+                            const next = [...eqSevenBands];
+                            next[idx] = Math.max(-12, val - 2);
+                            setEqSevenBands(next);
+                            setEqPresetName('Custom');
+                          }}
+                          style={{ width: 28 * k, height: 22 * k, alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Text style={{ color: '#8E8E93', fontSize: 16 * k }}>−</Text>
+                        </Pressable>
+                        <Text style={{ fontFamily: FONT_MED, fontSize: 11 * k, color: '#8E8E93' }}>{freq}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+                <View style={s.divider} />
+                <Pressable
+                  onPress={() => {
+                    setEqSevenBands([0, 0, 0, 0, 0, 0, 0]);
+                    setEqPresetName('Flat');
+                  }}
+                  style={({ pressed }) => [{ paddingTop: 14 * k, alignItems: 'center' }, pressed && { opacity: 0.72 }]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>Reset all bands</Text>
+                </Pressable>
+              </View>
+              <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 22 * k }}>
+                Moving a band leaves the preset behind and the curve becomes your own.
+              </Text>
+            </>
+          )}
+
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+            BALANCE
+          </Text>
+          <View style={[s.card, { borderRadius: 20 * k, padding: 16 * k, marginBottom: 8 * k }]}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 * k }}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>L</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#8E8E93' }}>
+                {eqBalance.toFixed(2)}
+              </Text>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF' }}>R</Text>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
+              <Pressable
+                onPress={() => setEqBalance(eqBalance - 0.1)}
+                style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.72 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>−</Text>
+              </Pressable>
+              <View style={{ flex: 1, height: 6 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.12)', justifyContent: 'center' }}>
+                <View style={{ width: 16 * k, height: 16 * k, borderRadius: 8 * k, backgroundColor: '#FFFFFF', alignSelf: 'flex-start', marginLeft: `${((eqBalance + 1) / 2) * 92}%` }} />
+              </View>
+              <Pressable
+                onPress={() => setEqBalance(eqBalance + 0.1)}
+                style={({ pressed }) => [s.stepBtn, { width: 38 * k, height: 34 * k, borderRadius: 10 * k }, pressed && { opacity: 0.72 }]}
+              >
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#FFFFFF', marginTop: -2 }}>+</Text>
+              </Pressable>
+            </View>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 20 * k }}>
+            Shifts the sound towards one ear by quietening the other.
+          </Text>
+
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 8 * k }]}>
+            <Pressable
+              onPress={() => setEqOpen(true)}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>System equalizer</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Your device's own panel
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 24 * k }}>
+            Runs after Punjabi Beats' EQ, on the whole audio session. Using both applies both.
+          </Text>
+        </>
+      )}
+
+      {showSec('Preset') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 24 * k }]}>
+            {EQ_PRESETS.map((preset, idx) => {
+              const selected = eqPresetName === preset.name;
+              return (
+                <View key={preset.name}>
+                  {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
+                  <Pressable
+                    onPress={() => {
+                      setEqPresetName(preset.name);
+                      setEqSevenBands(preset.bands);
+                      setActiveSection('Equalizer');
+                    }}
+                    style={({ pressed }) => [s.row, { paddingHorizontal: 16 * k, paddingVertical: 15 * k }, pressed && { opacity: 0.75 }]}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>
+                      {preset.name}
+                    </Text>
+                    {selected && <Text style={{ fontFamily: FONT_BOLD, fontSize: 18 * k, color: '#FFFFFF' }}>✓</Text>}
+                  </Pressable>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+
+      {showSec('Lock Screen') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Lock screen player</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Shows the song full screen over the lock screen while music plays. Swipe up to unlock
+                </Text>
+              </View>
+              <Switch
+                value={lockScreenPlayer}
+                onValueChange={(v) => setAppearanceToggle('lockScreenPlayer', v)}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k, opacity: lockScreenPlayer ? 1 : 0.45 }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Show while paused</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Also appears when a song is paused, not only while music plays
+                </Text>
+              </View>
+              <Switch
+                disabled={!lockScreenPlayer}
+                value={lockScreenShowPaused}
+                onValueChange={(v) => setAppearanceToggle('lockScreenShowPaused', v)}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={{ padding: 16 * k }}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Clock</Text>
+              <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, marginBottom: 12 * k }}>
+                A compact line beside the date, or the large clock above the artwork
+              </Text>
+              <View style={{ flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 999, padding: 3 * k }}>
+                {([
+                  { id: 'large', label: 'Large' },
+                  { id: 'compact', label: 'Compact' },
+                ] as { id: LockScreenClockStyle; label: string }[]).map((opt) => {
+                  const active = lockScreenClock === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => setLockScreenClock(opt.id)}
+                      style={{
+                        flex: 1,
+                        paddingVertical: 8 * k,
+                        borderRadius: 999,
+                        alignItems: 'center',
+                        backgroundColor: active ? 'rgba(255,255,255,0.22)' : 'transparent',
+                      }}
+                    >
+                      <Text style={{ fontFamily: FONT_SEMI, fontSize: 13 * k, color: '#FFFFFF' }}>{opt.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+            {([
+              { key: 'lockScreenAnimatedArt' as const, label: 'Animated artwork', desc: 'Plays Canvas and motion covers on the lock screen. Spotify Canvas fills the screen', val: lockScreenAnimatedArt, green: true },
+              { key: 'lockScreenTallArt' as const, label: 'Tall artwork', desc: 'Crops still covers to a tall 3:4 frame instead of a square', val: lockScreenTallArt, green: true },
+              { key: 'lockScreenQuickButtons' as const, label: 'Flashlight and app buttons', desc: 'The two round buttons under the player: the flashlight, and one that unlocks into the app', val: lockScreenQuickButtons, green: true },
+              { key: 'lockScreenKeepAwake' as const, label: 'Keep screen awake', desc: 'Stops the screen timing out while the player shows. Uses more battery', val: lockScreenKeepAwake, green: false },
+            ]).map((item) => (
+              <View key={item.key}>
+                <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+                <View style={[s.row, { padding: 16 * k, gap: 12 * k, opacity: lockScreenPlayer ? 1 : 0.45 }]}>
+                  <View style={s.rowCopy}>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>{item.label}</Text>
+                    <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                      {item.desc}
+                    </Text>
+                  </View>
+                  <Switch
+                    disabled={!lockScreenPlayer}
+                    value={item.val}
+                    onValueChange={(v) => setAppearanceToggle(item.key, v)}
+                    trackColor={item.green ? { false: 'rgba(255,255,255,0.16)', true: '#34C759' } : undefined}
+                  />
+                </View>
+              </View>
+            ))}
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 24 * k }}>
+            The player stands over your phone's own lock screen rather than replacing it, so your PIN, pattern and fingerprint still guard the phone. Swipe up or press Back to reach it.
+          </Text>
+        </>
+      )}
+
+      {showSec('Appearance') && (
         <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Lyrics</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
@@ -1126,8 +2282,114 @@ export default function Settings() {
         </>
       )}
 
-      {showSec('Storage', 'Backup and Restore') && (
+      {showSec('Backup and Restore') && (
         <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 24 * k }]}>
+            <Pressable
+              testID="settings-backup-replay-row"
+              onPress={() => router.push('/replay')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Replay</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Your top songs, artists, albums and genres
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Work out genres</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Asks MusicBrainz for an artist's genres. Only the artist name is sent.
+                </Text>
+              </View>
+              <Switch
+                value={workOutGenres}
+                onValueChange={(v) => setAppearanceToggle('workOutGenres', v)}
+                trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <Pressable
+              testID="settings-backup-export-row"
+              onPress={() => {
+                const payload = JSON.stringify(
+                  {
+                    exportedAt: new Date().toISOString(),
+                    appVersion: APP_VERSION,
+                    historyCount,
+                    recentCount,
+                    likesCount: likes.length,
+                    playlistsCount: playlists.length,
+                  },
+                  null,
+                  2,
+                );
+                if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+                  navigator.clipboard.writeText(payload).then(() => useUi.getState().showToast('Backup JSON copied')).catch(() => {});
+                } else {
+                  Share.share({ title: 'Punjabi Beats Backup', message: payload }).catch(() => {});
+                }
+              }}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Export data</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Settings and listening history, as one JSON file
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <Pressable
+              onPress={() => useUi.getState().showToast('Import from JSON coming soon')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Import data</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Replaces the settings and history on this device
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <Pressable
+              onPress={() => useUi.getState().showToast('Cloud Sync via Supabase is active; Google Drive backup coming soon')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Google Drive backup</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  Back up and sync Replay across your devices
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13.5 * k, color: '#8E8E93' }}>Off ›</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+
+      {showSec('Storage') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 20 * k }]}>
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Show cached songs folder</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Adds a Cached songs folder to Library with the YouTube and JioSaavn songs kept in the song cache
+                </Text>
+              </View>
+              <Switch
+                value={showCachedSongsFolder}
+                onValueChange={(v) => setAppearanceToggle('showCachedSongsFolder', v)}
+              />
+            </View>
+          </View>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Storage & Cache</Text>
       {storageStats.isLowDisk && (
         <View
@@ -1349,6 +2611,21 @@ export default function Settings() {
 
       {showSec('Performance') && (
         <>
+      <View style={[s.card, { borderRadius: 20 * k, marginBottom: 22 * k }]}>
+        <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>High performance mode</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+              Uses full animations and blur, and requests a higher display refresh rate
+            </Text>
+          </View>
+          <Switch
+            testID="settings-high-perf-switch"
+            value={highPerformanceMode}
+            onValueChange={(v) => setAppearanceToggle('highPerformanceMode', v)}
+          />
+        </View>
+      </View>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>System</Text>
       <View style={[s.card, { borderRadius: 16 * k, marginBottom: 22 * k }]}>
         {SYSTEM_INFO.map(([label, value], i) => (
@@ -1420,41 +2697,150 @@ export default function Settings() {
         </>
       )}
 
+      {showSec('Connect to PC') && (
+        <>
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 22 * k }]}>
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Visible to your PC</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 17 * k }}>
+                  Lets Punjabi Beats on a PC on this network find this phone. Only PCs you pair can control it.
+                </Text>
+              </View>
+              <Switch
+                value={visibleToPc}
+                onValueChange={(v) => setAppearanceToggle('visibleToPc', v)}
+                trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+              />
+            </View>
+            <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+            <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF', flex: 1 }}>Name</Text>
+              <TextInput
+                value={pcDeviceName}
+                onChangeText={setPcDeviceName}
+                placeholder="Device name"
+                placeholderTextColor="#636366"
+                style={{
+                  fontFamily: FONT_MED,
+                  fontSize: 14 * k,
+                  color: '#8E8E93',
+                  textAlign: 'right',
+                  minWidth: 120 * k,
+                  padding: 0,
+                }}
+              />
+            </View>
+          </View>
+
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 11.5 * k, letterSpacing: 1.2, color: '#8E8E93', marginBottom: 8 * k }}>
+            YOUR PCS
+          </Text>
+          <View style={[s.card, { borderRadius: 20 * k, padding: 16 * k, marginBottom: 20 * k }]}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>No PCs paired yet</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 3 * k, lineHeight: 17 * k }}>
+              On your PC, open Punjabi Beats → Devices → Pair a phone, then accept the code here.
+            </Text>
+          </View>
+
+          <View style={[s.card, { borderRadius: 20 * k, marginBottom: 10 * k }]}>
+            <Pressable
+              onPress={() => void Linking.openURL('https://github.com/armaansidhus69/punjabi-beats/releases')}
+              style={({ pressed }) => [s.row, { padding: 16 * k, gap: 12 * k }, pressed && { opacity: 0.75 }]}
+            >
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15.5 * k, color: '#FFFFFF' }}>Download Punjabi Beats for PC</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  The desktop app, free on GitHub
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+          </View>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', lineHeight: 18 * k, marginBottom: 24 * k }}>
+            Works on the same Wi-Fi or Ethernet network, on this phone's hotspot, and over USB tethering. A paired PC reconnects by itself, even after a restart or an IP address change.
+          </Text>
+        </>
+      )}
+
       {showSec('Miscellaneous') && (
         <>
-      <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>Miscellaneous</Text>
-      <View style={[s.card, { borderRadius: 16 * k, marginBottom: 24 * k }]}>
+      <View style={[s.card, { borderRadius: 20 * k, marginBottom: 24 * k }]}>
         {([
-          { key: 'playNextOnSwipe', label: 'Play next on swipe', val: playNextOnSwipe },
-          { key: 'dontRepeatSessionSongs', label: "Don't repeat songs in session", val: dontRepeatSessionSongs },
-          { key: 'stopMusicOnClose', label: 'Stop music on close', val: stopMusicOnClose },
-          { key: 'hidePlayerHandle', label: 'Hide player handle', val: hidePlayerHandle },
-          { key: 'showListenTogetherButton', label: 'Show Listen Together button', val: showListenTogetherButton },
-          { key: 'keepScreenOn', label: 'Keep screen on', val: keepScreenOn },
-          { key: 'hideStatusBar', label: 'Hide status bar', val: hideStatusBar },
-          { key: 'showQueueHistory', label: 'Show queue history', val: showQueueHistory },
-          { key: 'hideSongStatus', label: 'Hide Song Status', val: hideSongStatus },
-        ] as { key: MiscToggleKey; label: string; val: boolean }[]).map((item, idx) => (
+          { key: 'playNextOnSwipe', label: 'Play next on swipe', desc: 'When disabled, swiping adds the song to the end of the queue', val: playNextOnSwipe, green: false },
+          { key: 'dontRepeatSessionSongs', label: "Don't repeat songs in current session", desc: "AutoPlay won't suggest a song already played or suggested this session", val: dontRepeatSessionSongs, green: false },
+          { key: 'stopMusicOnClose', label: 'Stop music on close from recents', desc: 'Stops playback when swiped away from recent apps', val: stopMusicOnClose, green: true },
+          { key: 'hidePlayerHandle', label: 'Hide player handle', desc: 'Removes the dash at the top of the main player', val: hidePlayerHandle, green: false },
+          { key: 'showListenTogetherButton', label: 'Show Listen Together button', desc: 'Off, the player shows only the audio output button between lyrics and the queue', val: showListenTogetherButton, green: false },
+          { key: 'keepScreenOn', label: 'Keep screen on', desc: 'Keeps the screen awake while Now Playing is open; your device timeout stays unchanged', val: keepScreenOn, green: false },
+          { key: 'hideStatusBar', label: 'Hide status bar in player', desc: 'Hides the clock, battery and notification icons while the main player is open', val: hideStatusBar, green: false },
+          { key: 'showQueueHistory', label: 'Show queue history', desc: 'Show up to 25 previously played songs above Now playing in the queue', val: showQueueHistory, green: false },
+          { key: 'hideSongStatus', label: 'Hide Song Status', desc: 'Hides the “Playing from” or “Played by” text in the main player', val: hideSongStatus, green: true },
+        ] as { key: MiscToggleKey; label: string; desc: string; val: boolean; green: boolean }[]).map((item, idx) => (
           <View key={item.key}>
             {idx > 0 && <View style={[s.divider, { marginHorizontal: 16 * k }]} />}
-            <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 12 * k }]}>
-              <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF', flex: 1 }}>{item.label}</Text>
-              <Switch value={item.val} onValueChange={(v) => useUi.getState().setMiscToggle(item.key, v)} />
+            <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k, gap: 12 * k }]}>
+              <View style={s.rowCopy}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>{item.label}</Text>
+                <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 16.5 * k }}>
+                  {item.desc}
+                </Text>
+              </View>
+              <Switch
+                value={item.val}
+                onValueChange={(v) => useUi.getState().setMiscToggle(item.key, v)}
+                trackColor={item.green ? { false: 'rgba(255,255,255,0.16)', true: '#34C759' } : undefined}
+              />
             </View>
           </View>
         ))}
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
-        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 12 * k }]}>
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k, gap: 12 * k }]}>
           <View style={s.rowCopy}>
-            <Text style={{ fontFamily: FONT_SEMI, fontSize: 14.5 * k, color: '#FFFFFF' }}>Smart audio alignment</Text>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Hide volume bar</Text>
             <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
-              Waveform-aware cueing & Best Part jump
+              Removes the volume slider from the main player
+            </Text>
+          </View>
+          <Switch value={hideVolumeBar} onValueChange={(v) => setAppearanceToggle('hideVolumeBar', v)} />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Smart audio alignment</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 16.5 * k }}>
+              Analyze audio waveforms to match the exact corresponding playback moment
             </Text>
           </View>
           <Switch
             value={smartAudioAlignment}
             onValueChange={(v) => usePlayer.getState().setSmartAudioAlignment(v)}
+            trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
           />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Best Part button</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k, lineHeight: 16.5 * k }}>
+              A button on the artwork that skips to the part of the song people replay most
+            </Text>
+          </View>
+          <Switch
+            value={bestPartButton}
+            onValueChange={(v) => setAppearanceToggle('bestPartButton', v)}
+            trackColor={{ false: 'rgba(255,255,255,0.16)', true: '#34C759' }}
+          />
+        </View>
+        <View style={[s.divider, { marginHorizontal: 16 * k }]} />
+        <View style={[s.row, { paddingHorizontal: 16 * k, paddingVertical: 14 * k, gap: 12 * k }]}>
+          <View style={s.rowCopy}>
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Show stats for nerds</Text>
+            <Text style={{ fontFamily: FONT, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+              Codec, bitrate and sample rate on the player
+            </Text>
+          </View>
+          <Switch value={showStatsForNerds} onValueChange={(v) => setAppearanceToggle('showStatsForNerds', v)} />
         </View>
         <View style={[s.divider, { marginHorizontal: 16 * k }]} />
         <View style={[s.row, { padding: 16 * k, gap: 12 * k }]}>
@@ -1574,6 +2960,88 @@ export default function Settings() {
         </>
       )}
       <EqualizerModal visible={eqOpen} onClose={() => setEqOpen(false)} />
+
+      <Modal
+        visible={customizeHomeOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCustomizeHomeOpen(false)}
+      >
+        <View style={s.modalBackdrop} testID="settings-customize-home-modal">
+          <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={[s.modalCard, { maxWidth: 380, padding: 0, overflow: 'hidden' }]}>
+            <View style={{ alignItems: 'center', paddingTop: 20, paddingBottom: 14, paddingHorizontal: 20 }}>
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 19, color: '#FFFFFF' }}>Customize Home</Text>
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13, color: '#8E8E93', marginTop: 4 }}>
+                Show, hide and reorder sections
+              </Text>
+            </View>
+            <View style={s.divider} />
+            {homeSections.map((sec, idx) => (
+              <View key={sec.id}>
+                {idx > 0 && <View style={s.divider} />}
+                <View style={[s.row, { paddingHorizontal: 16, paddingVertical: 13, gap: 10 }]}>
+                  <View style={{ flexDirection: 'row', gap: 4 }}>
+                    <Pressable
+                      disabled={idx === 0}
+                      onPress={() => {
+                        const copy = [...homeSections];
+                        const [moved] = copy.splice(idx, 1);
+                        copy.splice(idx - 1, 0, moved);
+                        setHomeSections(copy);
+                      }}
+                      style={{ opacity: idx === 0 ? 0.25 : 0.85, paddingHorizontal: 4 }}
+                    >
+                      <Text style={{ color: '#8E8E93', fontSize: 14 }}>↑</Text>
+                    </Pressable>
+                    <Pressable
+                      disabled={idx === homeSections.length - 1}
+                      onPress={() => {
+                        const copy = [...homeSections];
+                        const [moved] = copy.splice(idx, 1);
+                        copy.splice(idx + 1, 0, moved);
+                        setHomeSections(copy);
+                      }}
+                      style={{ opacity: idx === homeSections.length - 1 ? 0.25 : 0.85, paddingHorizontal: 4 }}
+                    >
+                      <Text style={{ color: '#8E8E93', fontSize: 14 }}>↓</Text>
+                    </Pressable>
+                  </View>
+                  <Pressable
+                    style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}
+                    onPress={() => {
+                      const next = homeSections.map((item) =>
+                        item.id === sec.id ? { ...item, visible: !item.visible } : item,
+                      );
+                      setHomeSections(next);
+                    }}
+                  >
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 15, color: sec.visible ? '#FFFFFF' : '#636366', flex: 1 }}>
+                      {sec.label}
+                    </Text>
+                    {sec.visible && <Text style={{ fontFamily: FONT_BOLD, fontSize: 16, color: '#FFFFFF' }}>✓</Text>}
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+            <View style={s.divider} />
+            <Pressable
+              onPress={resetHomeSections}
+              style={({ pressed }) => [{ paddingVertical: 14, alignItems: 'center' }, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={{ fontFamily: FONT_MED, fontSize: 14.5, color: '#8E8E93' }}>Reset to default</Text>
+            </Pressable>
+            <View style={s.divider} />
+            <Pressable
+              testID="settings-customize-home-done"
+              onPress={() => setCustomizeHomeOpen(false)}
+              style={({ pressed }) => [{ paddingVertical: 15, alignItems: 'center' }, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={{ fontFamily: FONT_BOLD, fontSize: 15.5, color: '#FFFFFF' }}>Done</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 

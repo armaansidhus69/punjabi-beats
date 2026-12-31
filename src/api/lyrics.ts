@@ -26,10 +26,11 @@ const memCache = new Map<string, LyricsResult>();
 /** Removes soundtrack tags ("From ..."), featuring credits ("feat./ft./with"), and video/edition suffixes. */
 export function cleanTrackTitle(raw: string): string {
   return raw
+    .split('|')[0]
     .replace(/\((?:from|feat\.?|ft\.?|featuring|with)\b[^)]*\)/gi, ' ')
     .replace(/\[(?:from|feat\.?|ft\.?|featuring|with)\b[^\]]*\]/gi, ' ')
-    .replace(/\((?:official\s+(?:music\s+)?(?:video|audio)|lyric\s+video|full\s+video|lyrics|audio|remaster(?:ed)?(?:\s+\d+)?|explicit|clean|deluxe|single)[^)]*\)/gi, ' ')
-    .replace(/\[(?:official\s+(?:music\s+)?(?:video|audio)|lyric\s+video|lyrics|audio|remaster(?:ed)?(?:\s+\d+)?)\]/gi, ' ')
+    .replace(/\((?:official\s+(?:music\s+)?(?:video|audio)|lyric(?:s|\s+video)|full\s+(?:song|video|audio)|audio|video|visualizer|hd|4k|remaster(?:ed)?(?:\s+\d+)?|explicit|clean|deluxe|single)[^)]*\)/gi, ' ')
+    .replace(/\[(?:official\s+(?:music\s+)?(?:video|audio)|lyric(?:s|\s+video)|full\s+(?:song|video|audio)|audio|video|visualizer|hd|4k|remaster(?:ed)?(?:\s+\d+)?)\]/gi, ' ')
     .replace(/\s+-\s+(?:from\s+["']?[^-]+["']?|single|remaster(?:ed)?(?:\s+\d+)?|official\s+(?:video|audio)).*$/i, ' ')
     .replace(/\s+/g, ' ')
     .replace(/[-|]+$/, '')
@@ -91,7 +92,11 @@ function scoreCandidate(song: Song, cleanedTitle: string, rec: LrclibRecord): nu
   );
   if (titleSim < 0.65) return null;
 
-  if (!artistMatches(song.artist, rec.artistName || '')) return null;
+  const recArtistNorm = norm(rec.artistName || '');
+  const artistOk = artistMatches(song.artist, rec.artistName || '');
+  const artistInRawTitle = recArtistNorm.length >= 3 && norm(song.title).includes(recArtistNorm);
+  const labelChannel = /\b(music|records|entertainment|productions?|films|official|topic|studio|label)\b/i.test(song.artist);
+  if (!artistOk && !artistInRawTitle && !(labelChannel && titleSim >= 0.9)) return null;
 
   let durScore = 0;
   if (song.duration > 0 && typeof rec.duration === 'number' && rec.duration > 0) {

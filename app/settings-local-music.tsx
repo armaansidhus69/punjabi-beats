@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { router } from 'expo-router';
 import Svg, { Path } from 'react-native-svg';
 import { useUi } from '../src/store/ui';
+import type { Song } from '../src/api/saavn';
 import { formatFolderName, isMusicAudioFile } from '../src/utils/localMusicFilter';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT, FONT_BOLD, FONT_MED, FONT_SEMI } from '../src/theme/fonts';
@@ -14,6 +15,7 @@ export default function LocalMusicSettings() {
   const setLocalMusicFolder = useUi((s) => s.setLocalMusicFolder);
   const filterNonMusicAudio = useUi((s) => s.filterNonMusicAudio);
   const setFilterNonMusicAudio = useUi((s) => s.setFilterNonMusicAudio);
+  const setLocalTracks = useUi((s) => s.setLocalTracks);
   const k = useScale();
   const bottomPad = useBottomInsetPadding();
 
@@ -49,9 +51,23 @@ export default function LocalMusicSettings() {
             const name = decodeURIComponent(entryUri).split('/').pop() ?? entryUri;
             return isMusicAudioFile({ uri: entryUri, name }, applyFilter);
           });
-          setTrackCount(matched.length);
+          const songs: Song[] = matched.map((entryUri, idx) => {
+            const rawName = decodeURIComponent(entryUri).split('/').pop() ?? `Track ${idx + 1}`;
+            const title = rawName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || rawName;
+            return {
+              id: `local:${entryUri}`,
+              title,
+              artist: 'Local file',
+              album: formatFolderName(folderUri) || 'On this device',
+              duration: 0,
+              artwork: '',
+              streamUrl: entryUri,
+            };
+          });
+          setLocalTracks(songs);
+          setTrackCount(songs.length);
           if (announce) {
-            showTransientNotice(`Found ${matched.length} ${matched.length === 1 ? 'track' : 'tracks'}`);
+            showTransientNotice(`Found ${songs.length} ${songs.length === 1 ? 'track' : 'tracks'}`);
           }
         } else {
           setTrackCount(0);
@@ -95,15 +111,29 @@ export default function LocalMusicSettings() {
       if (!res.canceled && res.assets?.length) {
         const first = res.assets[0];
         setLocalMusicFolder(first.uri);
-        const count = res.assets.filter((a) =>
+        const filtered = res.assets.filter((a) =>
           isMusicAudioFile(
             { uri: a.uri, name: a.name ?? '', mimeType: a.mimeType ?? undefined },
             filterNonMusicAudio,
           ),
-        ).length;
-        setTrackCount(count);
+        );
+        const songs: Song[] = filtered.map((a, idx) => {
+          const rawName = a.name || `Track ${idx + 1}`;
+          const title = rawName.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || rawName;
+          return {
+            id: `local:${a.uri}`,
+            title,
+            artist: 'Local file',
+            album: 'On this device',
+            duration: 0,
+            artwork: '',
+            streamUrl: a.uri,
+          };
+        });
+        setLocalTracks(songs);
+        setTrackCount(songs.length);
         setScanError(null);
-        showTransientNotice(`Found ${count} ${count === 1 ? 'track' : 'tracks'}`);
+        showTransientNotice(`Found ${songs.length} ${songs.length === 1 ? 'track' : 'tracks'}`);
       }
     } catch (err) {
       setScanError(err instanceof Error ? err.message : 'Could not open folder picker');
@@ -131,6 +161,7 @@ export default function LocalMusicSettings() {
               noticeTimerRef.current = null;
             }
             setLocalMusicFolder(null);
+            setLocalTracks([]);
             setTrackCount(null);
             setScanError(null);
             setRescanNotice(null);

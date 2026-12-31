@@ -10,6 +10,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -83,6 +84,7 @@ export function OptionsSheet({
   width,
   height,
   tint,
+  initialSection,
 }: {
   song: Song | null;
   onClose: () => void;
@@ -91,6 +93,8 @@ export function OptionsSheet({
   height?: number;
   /** Panel fill colour (cover-derived). Falls back to translucent dark glass. */
   tint?: string | null;
+  /** Section expanded on open. Defaults to none. */
+  initialSection?: 'playlists';
 }) {
   const win = useWindowDimensions();
   const hasCurrent = usePlayer((s) => Boolean(s.current));
@@ -109,6 +113,8 @@ export function OptionsSheet({
   const downloadSong = useDownloads((s) => s.downloadSong);
   const removeDownload = useDownloads((s) => s.removeDownload);
   const showToast = useUi((s) => s.showToast);
+  const fadeOutBeforePausing = useUi((s) => s.fadeOutBeforePausing);
+  const setFadeOutBeforePausing = useUi((s) => s.setFadeOutBeforePausing);
   const setSleepTimerMinutes = usePlayer((s) => s.setSleepTimerMinutes);
   const setSleepTimerEndOfTrack = usePlayer((s) => s.setSleepTimerEndOfTrack);
   const cancelSleepTimer = usePlayer((s) => s.cancelSleepTimer);
@@ -118,10 +124,10 @@ export function OptionsSheet({
   const resetOffset = useLyricsOffsets((s) => s.resetOffset);
   const reducedMotion = useReducedMotion();
 
+  const [activeSubView, setActiveSubView] = useState<'main' | 'sleep' | 'offset' | 'playlists'>('main');
+  const [customSleepMinutes, setCustomSleepMinutes] = useState('');
+  const [showCustomSleep, setShowCustomSleep] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
-  const [showSleep, setShowSleep] = useState(false);
-  const [showOffset, setShowOffset] = useState(false);
-  const [showPlaylists, setShowPlaylists] = useState(false);
   const [shareCardSong, setShareCardSong] = useState<Song | null>(null);
   const [creditsSong, setCreditsSong] = useState<Song | null>(null);
   const [nerdsSong, setNerdsSong] = useState<Song | null>(null);
@@ -137,9 +143,9 @@ export function OptionsSheet({
   useEffect(() => {
     if (!song) return;
     setShowInfo(false);
-    setShowSleep(false);
-    setShowOffset(false);
-    setShowPlaylists(false);
+    setActiveSubView(initialSection === 'playlists' ? 'playlists' : 'main');
+    setShowCustomSleep(false);
+    setCustomSleepMinutes('');
     dragY.setValue(0);
     const cfg = getEntranceConfig(reducedMotion);
     if (cfg.durationMs === 0) {
@@ -163,7 +169,7 @@ export function OptionsSheet({
         useNativeDriver: Platform.OS !== 'web',
       }),
     ]).start();
-  }, [song?.id, reducedMotion, fade, scaleAnim, dragY]);
+  }, [song?.id, reducedMotion, fade, scaleAnim, dragY, initialSection]);
 
   const panResponder = useMemo(
     () =>
@@ -382,7 +388,7 @@ export function OptionsSheet({
       icon: 'playlist',
       label: 'Add to playlist',
       sub: playlists.length ? `${playlists.length} playlist${playlists.length === 1 ? '' : 's'}` : 'Create one in Library',
-      action: () => setShowPlaylists((v) => !v),
+      action: () => setActiveSubView('playlists'),
     },
     {
       id: 'download',
@@ -466,14 +472,17 @@ export function OptionsSheet({
       icon: 'sleep',
       label: 'Sleep timer',
       sub: sleepStatus.active ? `Active · ${sleepStatus.label}` : 'Off',
-      action: () => setShowSleep((v) => !v),
+      action: () => {
+        setShowCustomSleep(false);
+        setActiveSubView('sleep');
+      },
     },
     {
       id: 'offset',
       icon: 'offset',
       label: 'Lyrics offset',
       sub: formatOffsetMs(offsetMs),
-      action: () => setShowOffset((v) => !v),
+      action: () => setActiveSubView('offset'),
     },
     { id: 'log', icon: 'log', label: 'Copy log', action: handleCopyLog },
   ];
@@ -548,105 +557,303 @@ export function OptionsSheet({
           ]}
         />
 
-        {/* Drag handle + Share header */}
-        <View style={{ paddingTop: 10 * k, paddingBottom: 6 * k, paddingHorizontal: 18 * k, alignItems: 'center' }}>
-          <View style={[s.handle, { width: 34 * k, height: 4 * k, marginBottom: 8 * k }]} />
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-            <View style={{ width: playlists.length > 0 ? 78 * k : 48 * k }} />
+        {/* Drag handle + Share header (or sub-view Back header) */}
+        {activeSubView === 'main' ? (
+          <View style={{ paddingTop: 10 * k, paddingBottom: 6 * k, paddingHorizontal: 18 * k, alignItems: 'center' }}>
+            <View style={[s.handle, { width: 34 * k, height: 4 * k, marginBottom: 8 * k }]} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <View style={{ width: playlists.length > 0 ? 78 * k : 48 * k }} />
 
-            <Pressable
-              testID="options-share"
-              onPress={handleShare}
-              style={({ pressed }) => [s.shareHead, pressed && { opacity: 0.7 }]}
-              hitSlop={6}
-            >
-              <Text style={[s.shareText, { fontSize: 13 * k }]}>Share</Text>
-            </Pressable>
-
-            {playlists.length > 0 ? (
               <Pressable
-                testID="options-quick-playlist"
-                onPress={() => {
-                  addToPlaylist(playlists[0].id, song);
-                  showToast(`Added to ${playlists[0].name}`);
-                  onClose();
-                }}
-                style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
+                testID="options-share"
+                onPress={handleShare}
+                style={({ pressed }) => [s.shareHead, pressed && { opacity: 0.7 }]}
                 hitSlop={6}
               >
-                <RowIcon name="playlist" size={14 * k} color="#FFFFFF" />
-                <Text numberOfLines={1} style={[s.quickText, { fontSize: 12 * k, maxWidth: 68 * k }]}>
-                  +{playlists[0].name}
-                </Text>
+                <Text style={[s.shareText, { fontSize: 13 * k }]}>Share</Text>
               </Pressable>
-            ) : (
-              <View style={{ width: 48 * k }} />
-            )}
+
+              {playlists.length > 0 ? (
+                <Pressable
+                  testID="options-quick-playlist"
+                  onPress={() => {
+                    addToPlaylist(playlists[0].id, song);
+                    showToast(`Added to ${playlists[0].name}`);
+                    onClose();
+                  }}
+                  style={({ pressed }) => [s.quickPill, pressed && { opacity: 0.7 }]}
+                  hitSlop={6}
+                >
+                  <RowIcon name="playlist" size={14 * k} color="#FFFFFF" />
+                  <Text numberOfLines={1} style={[s.quickText, { fontSize: 12 * k, maxWidth: 68 * k }]}>
+                    +{playlists[0].name}
+                  </Text>
+                </Pressable>
+              ) : (
+                <View style={{ width: 48 * k }} />
+              )}
+            </View>
           </View>
-        </View>
+        ) : (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingHorizontal: 14 * k,
+              paddingTop: 14 * k,
+              paddingBottom: 10 * k,
+              gap: 10 * k,
+            }}
+          >
+            <Pressable
+              hitSlop={10}
+              accessibilityLabel="Back"
+              onPress={() => setActiveSubView('main')}
+              style={({ pressed }) => [
+                { width: 30 * k, height: 30 * k, alignItems: 'center', justifyContent: 'center' },
+                pressed && { opacity: 0.65 },
+              ]}
+            >
+              <Text style={{ color: '#FFFFFF', fontSize: 24 * k, lineHeight: 26 * k, fontFamily: FONT_MED }}>‹</Text>
+            </Pressable>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={[s.label, { fontSize: 16.5 * k }]}>
+                {activeSubView === 'sleep'
+                  ? 'Sleep timer'
+                  : activeSubView === 'offset'
+                    ? 'Lyrics offset'
+                    : 'Add to playlist'}
+              </Text>
+              <Text numberOfLines={1} style={[s.sub, { fontSize: 12 * k, marginTop: 1 }]}>
+                {activeSubView === 'sleep'
+                  ? sleepStatus.active
+                    ? `Active · ${sleepStatus.label}`
+                    : 'Pause playback after a while'
+                  : activeSubView === 'offset'
+                    ? 'Sync adjustment'
+                    : `${playlists.length} playlist${playlists.length === 1 ? '' : 's'}`}
+              </Text>
+            </View>
+          </View>
+        )}
 
         {renderDivider('div-top')}
 
-        <ScrollView
-          style={{ flexShrink: 1 }}
-          contentContainerStyle={{ paddingBottom: 10 * k, paddingTop: 2 * k }}
-          showsVerticalScrollIndicator={false}
-          bounces
-        >
-          {groupPlayback.map(renderRow)}
-          {showPlaylists && (
-            <View
-              testID="options-playlist-picker"
-              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 10 * k, borderRadius: 14 * k, gap: 6 * k }]}
+        {activeSubView === 'sleep' ? (
+          <ScrollView
+            testID="options-sleep-picker"
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ paddingBottom: 10 * k, paddingTop: 2 * k }}
+            showsVerticalScrollIndicator={false}
+            bounces
+          >
+            {[
+              { id: 'eot', label: 'After this song', onPress: () => { setSleepTimerEndOfTrack(); showToast('Sleep timer: End of track'); onClose(); } },
+              { id: '15', label: '15 minutes', onPress: () => { setSleepTimerMinutes(15); showToast('Sleep timer: 15 min'); onClose(); } },
+              { id: '30', label: '30 minutes', onPress: () => { setSleepTimerMinutes(30); showToast('Sleep timer: 30 min'); onClose(); } },
+              { id: '45', label: '45 minutes', onPress: () => { setSleepTimerMinutes(45); showToast('Sleep timer: 45 min'); onClose(); } },
+              { id: '60', label: '1 hour', onPress: () => { setSleepTimerMinutes(60); showToast('Sleep timer: 1 hour'); onClose(); } },
+            ].map((item) => (
+              <Pressable
+                key={item.id}
+                testID={`sleep-preset-${item.id}`}
+                onPress={item.onPress}
+                style={({ pressed }) => [
+                  s.row,
+                  { minHeight: 46 * k, paddingHorizontal: 24 * k },
+                  pressed && s.rowPressed,
+                ]}
+              >
+                <Text style={[s.label, { fontSize: 15.5 * k }]}>{item.label}</Text>
+              </Pressable>
+            ))}
+
+            <Pressable
+              testID="sleep-preset-custom"
+              onPress={() => setShowCustomSleep((v) => !v)}
+              style={({ pressed }) => [
+                s.row,
+                { minHeight: 46 * k, paddingHorizontal: 24 * k },
+                pressed && s.rowPressed,
+              ]}
             >
-              {playlists.length === 0 && sharedBlends.length === 0 ? (
-                <Text style={[s.infoLine, { fontSize: 12 * k }]}>
-                  No playlists yet. Create one in Library first.
-                </Text>
-              ) : (
-                <>
-                  {sharedBlends.map((bl) => {
-                    const alreadyIn = bl.songs.some((x) => x.id === song.id);
-                    return (
-                      <Pressable
-                        key={`blend-${bl.code}`}
-                        testID={`options-add-blend-${bl.code}`}
-                        onPress={() => {
-                          if (!alreadyIn) {
-                            void addSongToSharedBlend(bl.code, song).then(
-                              () => showToast(`Added to Shared Blend "${bl.name}"`),
-                              () => showToast('Could not sync to Shared Blend'),
-                            );
-                          } else {
-                            showToast(`Already in ${bl.name}`);
-                          }
-                          onClose();
-                        }}
-                        style={({ pressed }) => [
-                          {
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            paddingHorizontal: 10 * k,
-                            paddingVertical: 8 * k,
-                            borderRadius: 10 * k,
-                            backgroundColor: 'rgba(255,196,106,0.14)',
-                            borderWidth: 1,
-                            borderColor: 'rgba(255,196,106,0.28)',
-                          },
-                          pressed && { opacity: 0.75 },
-                        ]}
-                      >
-                        <Text numberOfLines={1} style={[s.infoLine, { fontSize: 13 * k, flex: 1, color: '#FFE08A' }]}>
-                          ✦ {bl.name} (Shared)
-                        </Text>
-                        <Text style={{ fontSize: 11 * k, color: '#FFE08A', fontFamily: FONT_MED }}>
-                          {alreadyIn ? 'Added' : `+ ${bl.songs.length}`}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                  {playlists.map((pl) => {
+              <Text style={[s.label, { fontSize: 15.5 * k }]}>Custom</Text>
+            </Pressable>
+
+            {showCustomSleep && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k, paddingHorizontal: 22 * k, paddingBottom: 10 * k }}>
+                <TextInput
+                  testID="sleep-custom-input"
+                  value={customSleepMinutes}
+                  onChangeText={(t) => setCustomSleepMinutes(t.replace(/[^0-9]/g, ''))}
+                  placeholder="Minutes (1–360)"
+                  placeholderTextColor="rgba(255,255,255,0.45)"
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  style={{
+                    flex: 1,
+                    height: 36 * k,
+                    borderRadius: 10 * k,
+                    backgroundColor: 'rgba(255,255,255,0.12)',
+                    paddingHorizontal: 12 * k,
+                    color: '#FFFFFF',
+                    fontFamily: FONT_MED,
+                    fontSize: 13.5 * k,
+                  }}
+                />
+                <Pressable
+                  testID="sleep-custom-set"
+                  onPress={() => {
+                    const mins = parseInt(customSleepMinutes, 10);
+                    if (!Number.isFinite(mins) || mins < 1 || mins > 360) {
+                      showToast('Enter 1–360 minutes');
+                      return;
+                    }
+                    setSleepTimerMinutes(mins);
+                    showToast(`Sleep timer: ${mins} min`);
+                    onClose();
+                  }}
+                  style={({ pressed }) => [s.sleepPill, { paddingHorizontal: 14 * k }, pressed && { opacity: 0.75 }]}
+                >
+                  <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>Set</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {renderDivider('div-sleep-fade')}
+
+            <Pressable
+              testID="sleep-fade-toggle"
+              onPress={() => setFadeOutBeforePausing(!fadeOutBeforePausing)}
+              style={({ pressed }) => [
+                s.row,
+                { minHeight: 46 * k, paddingHorizontal: 20 * k, gap: 12 * k },
+                pressed && s.rowPressed,
+              ]}
+            >
+              <Text style={{ width: 18 * k, color: '#FFFFFF', fontSize: 16 * k, fontFamily: FONT_SEMI, textAlign: 'center' }}>
+                {fadeOutBeforePausing ? '✓' : ''}
+              </Text>
+              <Text style={[s.label, { fontSize: 15 * k }]}>Fade out before pausing</Text>
+            </Pressable>
+
+            {sleepStatus.active && (
+              <>
+                {renderDivider('div-sleep-cancel')}
+                <Pressable
+                  testID="sleep-cancel"
+                  onPress={() => {
+                    cancelSleepTimer();
+                    showToast('Sleep timer cancelled');
+                    setActiveSubView('main');
+                  }}
+                  style={({ pressed }) => [
+                    s.row,
+                    { minHeight: 44 * k, paddingHorizontal: 24 * k },
+                    pressed && s.rowPressed,
+                  ]}
+                >
+                  <Text style={[s.label, { fontSize: 14.5 * k, color: '#FF6961' }]}>Cancel sleep timer</Text>
+                </Pressable>
+              </>
+            )}
+          </ScrollView>
+        ) : activeSubView === 'offset' ? (
+          <View
+            testID="options-offset-picker"
+            style={{ paddingHorizontal: 18 * k, paddingVertical: 14 * k, gap: 12 * k }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
+              <Pressable
+                testID="offset-minus"
+                onPress={() => {
+                  stepOffset(song.id, -100);
+                  showToast(`Offset ${formatOffsetMs(offsetMs - 100)}`);
+                }}
+                style={({ pressed }) => [s.sleepPill, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>-100 ms</Text>
+              </Pressable>
+              <Text testID="offset-value" style={[s.infoLine, { fontSize: 14 * k, minWidth: 68 * k, textAlign: 'center', fontFamily: FONT_SEMI }]}>
+                {formatOffsetMs(offsetMs)}
+              </Text>
+              <Pressable
+                testID="offset-plus"
+                onPress={() => {
+                  stepOffset(song.id, 100);
+                  showToast(`Offset ${formatOffsetMs(offsetMs + 100)}`);
+                }}
+                style={({ pressed }) => [s.sleepPill, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+              >
+                <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>+100 ms</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              testID="offset-reset"
+              onPress={() => {
+                resetOffset(song.id);
+                showToast('Lyrics offset reset');
+              }}
+              style={({ pressed }) => [s.sleepPill, { alignItems: 'center', paddingVertical: 9 * k }, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>Reset to 0 ms</Text>
+            </Pressable>
+          </View>
+        ) : activeSubView === 'playlists' ? (
+          <ScrollView
+            testID="options-playlist-picker"
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ paddingHorizontal: 14 * k, paddingVertical: 10 * k, gap: 6 * k }}
+            showsVerticalScrollIndicator={false}
+          >
+            {playlists.length === 0 && sharedBlends.length === 0 ? (
+              <Text style={[s.infoLine, { fontSize: 13 * k, paddingHorizontal: 8 * k, paddingVertical: 12 * k }]}>
+                No playlists yet. Create one in Library first.
+              </Text>
+            ) : (
+              <>
+                {sharedBlends.map((bl) => {
+                  const alreadyIn = bl.songs.some((x) => x.id === song.id);
+                  return (
+                    <Pressable
+                      key={`blend-${bl.code}`}
+                      testID={`options-add-blend-${bl.code}`}
+                      onPress={() => {
+                        if (!alreadyIn) {
+                          void addSongToSharedBlend(bl.code, song).then(
+                            () => showToast(`Added to Shared Blend "${bl.name}"`),
+                            () => showToast('Could not sync to Shared Blend'),
+                          );
+                        } else {
+                          showToast(`Already in ${bl.name}`);
+                        }
+                        onClose();
+                      }}
+                      style={({ pressed }) => [
+                        {
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          paddingHorizontal: 12 * k,
+                          paddingVertical: 10 * k,
+                          borderRadius: 12 * k,
+                          backgroundColor: 'rgba(255,196,106,0.14)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(255,196,106,0.28)',
+                        },
+                        pressed && { opacity: 0.75 },
+                      ]}
+                    >
+                      <Text numberOfLines={1} style={[s.infoLine, { fontSize: 13.5 * k, flex: 1, color: '#FFE08A' }]}>
+                        ✦ {bl.name} (Shared)
+                      </Text>
+                      <Text style={{ fontSize: 11.5 * k, color: '#FFE08A', fontFamily: FONT_MED }}>
+                        {alreadyIn ? 'Added' : `+ ${bl.songs.length}`}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+                {playlists.map((pl) => {
                   const alreadyIn = pl.songs.some((x) => x.id === song.id);
                   return (
                     <Pressable
@@ -662,27 +869,34 @@ export function OptionsSheet({
                           flexDirection: 'row',
                           alignItems: 'center',
                           justifyContent: 'space-between',
-                          paddingHorizontal: 10 * k,
-                          paddingVertical: 8 * k,
-                          borderRadius: 10 * k,
+                          paddingHorizontal: 12 * k,
+                          paddingVertical: 10 * k,
+                          borderRadius: 12 * k,
                           backgroundColor: 'rgba(255,255,255,0.08)',
                         },
                         pressed && { opacity: 0.75 },
                       ]}
                     >
-                      <Text numberOfLines={1} style={[s.infoLine, { fontSize: 13 * k, flex: 1 }]}>
+                      <Text numberOfLines={1} style={[s.infoLine, { fontSize: 13.5 * k, flex: 1 }]}>
                         {pl.name}
                       </Text>
-                      <Text style={{ fontSize: 11 * k, color: 'rgba(255,255,255,0.6)', fontFamily: FONT_MED }}>
+                      <Text style={{ fontSize: 11.5 * k, color: 'rgba(255,255,255,0.6)', fontFamily: FONT_MED }}>
                         {alreadyIn ? 'Added' : `+ ${pl.songs.length}`}
                       </Text>
                     </Pressable>
                   );
                 })}
-                </>
-              )}
-            </View>
-          )}
+              </>
+            )}
+          </ScrollView>
+        ) : (
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ paddingBottom: 10 * k, paddingTop: 2 * k }}
+          showsVerticalScrollIndicator={false}
+          bounces
+        >
+          {groupPlayback.map(renderRow)}
           {renderDivider('div-meta')}
           {groupMeta.map(renderRow)}
           {showInfo && (
@@ -700,103 +914,8 @@ export function OptionsSheet({
           )}
           {renderDivider('div-tools')}
           {groupTools.map(renderRow)}
-          {showSleep && (
-            <View
-              testID="options-sleep-picker"
-              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 12 * k, borderRadius: 14 * k, gap: 8 * k }]}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={[s.infoLine, { fontSize: 12 * k }]}>
-                  {sleepStatus.active ? `Active: ${sleepStatus.label}` : 'Pause playback after'}
-                </Text>
-                {sleepStatus.active && (
-                  <Pressable
-                    testID="sleep-cancel"
-                    onPress={() => {
-                      cancelSleepTimer();
-                      showToast('Sleep timer cancelled');
-                    }}
-                    style={({ pressed }) => [s.sleepCancelPill, pressed && { opacity: 0.7 }]}
-                  >
-                    <Text style={[s.sleepCancelText, { fontSize: 11 * k }]}>Cancel</Text>
-                  </Pressable>
-                )}
-              </View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 * k }}>
-                {[15, 30, 45, 60].map((mins) => (
-                  <Pressable
-                    key={mins}
-                    testID={`sleep-preset-${mins}`}
-                    onPress={() => {
-                      setSleepTimerMinutes(mins);
-                      showToast(`Sleep timer: ${mins} min`);
-                      onClose();
-                    }}
-                    style={({ pressed }) => [s.sleepPill, pressed && { opacity: 0.75 }]}
-                  >
-                    <Text style={[s.sleepPillText, { fontSize: 12 * k }]}>{mins}m</Text>
-                  </Pressable>
-                ))}
-                <Pressable
-                  testID="sleep-preset-eot"
-                  onPress={() => {
-                    setSleepTimerEndOfTrack();
-                    showToast('Sleep timer: End of track');
-                    onClose();
-                  }}
-                  style={({ pressed }) => [s.sleepPill, pressed && { opacity: 0.75 }]}
-                >
-                  <Text style={[s.sleepPillText, { fontSize: 12 * k }]}>End of track</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
-          {showOffset && (
-            <View
-              testID="options-offset-picker"
-              style={[s.infoBox, { marginHorizontal: 18 * k, marginVertical: 4 * k, padding: 12 * k, borderRadius: 14 * k, gap: 8 * k }]}
-            >
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Text style={[s.infoLine, { fontSize: 12 * k }]}>Sync adjustment</Text>
-                <Pressable
-                  testID="offset-reset"
-                  onPress={() => {
-                    resetOffset(song.id);
-                    showToast('Lyrics offset reset');
-                  }}
-                  style={({ pressed }) => [s.sleepPill, { paddingVertical: 4, paddingHorizontal: 10 }, pressed && { opacity: 0.7 }]}
-                >
-                  <Text style={[s.sleepPillText, { fontSize: 11 * k }]}>Reset</Text>
-                </Pressable>
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 * k }}>
-                <Pressable
-                  testID="offset-minus"
-                  onPress={() => {
-                    stepOffset(song.id, -100);
-                    showToast(`Offset ${formatOffsetMs(offsetMs - 100)}`);
-                  }}
-                  style={({ pressed }) => [s.sleepPill, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.75 }]}
-                >
-                  <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>-100 ms</Text>
-                </Pressable>
-                <Text testID="offset-value" style={[s.infoLine, { fontSize: 13 * k, minWidth: 64 * k, textAlign: 'center' }]}>
-                  {formatOffsetMs(offsetMs)}
-                </Text>
-                <Pressable
-                  testID="offset-plus"
-                  onPress={() => {
-                    stepOffset(song.id, 100);
-                    showToast(`Offset ${formatOffsetMs(offsetMs + 100)}`);
-                  }}
-                  style={({ pressed }) => [s.sleepPill, { flex: 1, alignItems: 'center' }, pressed && { opacity: 0.75 }]}
-                >
-                  <Text style={[s.sleepPillText, { fontSize: 13 * k }]}>+100 ms</Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
         </ScrollView>
+        )}
       </Animated.View>
     </View>
   );

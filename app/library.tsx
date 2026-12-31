@@ -123,6 +123,7 @@ export default function Library() {
 
   const openSpotifyModal = useSpotifyImport((s) => s.openModal);
   const historyEvents = useListeningHistory((s) => s.events);
+  const localTracks = useUi((s) => s.localTracks);
   const [subView, setSubView] = useState<'main' | 'local' | 'downloads'>('main');
   const [replayOpen, setReplayOpen] = useState(false);
 
@@ -1965,6 +1966,58 @@ export default function Library() {
             </View>
           </View>
 
+          <Section title="Phone Music" k={k}>
+            <Pressable
+              testID="local-music-manage-folder"
+              onPress={() => router.push('/settings-local-music')}
+              style={({ pressed }) => [
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: '#1C1C1E',
+                  borderRadius: 16 * k,
+                  paddingHorizontal: 16 * k,
+                  paddingVertical: 13 * k,
+                  marginBottom: 14 * k,
+                  borderWidth: 1,
+                  borderColor: 'rgba(255,255,255,0.08)',
+                },
+                pressed && { opacity: 0.78 },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>
+                  {localTracks.length > 0 ? 'Manage local music folder' : 'Choose phone music folder'}
+                </Text>
+                <Text style={{ fontFamily: FONT_MED, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                  {localTracks.length > 0
+                    ? `${localTracks.length} ${localTracks.length === 1 ? 'song' : 'songs'} found on this device`
+                    : 'Scan your phone storage to show local songs here'}
+                </Text>
+              </View>
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 18 * k, color: '#8E8E93' }}>›</Text>
+            </Pressable>
+
+            {localTracks.length === 0 ? (
+              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginBottom: 16 * k }}>
+                No local phone songs scanned yet. Tap above to select your music folder.
+              </Text>
+            ) : (
+              <View style={{ marginBottom: 16 * k }}>
+                {localTracks.map((song) => (
+                  <SongListRow
+                    key={song.id}
+                    song={song}
+                    queue={localTracks}
+                    from="Local music"
+                    onOptions={setSelectedSong}
+                  />
+                ))}
+              </View>
+            )}
+          </Section>
+
           <Section title="On Device" k={k}>
             {onDevicePlaylists.length === 0 && downloadedSongs.length === 0 ? (
               <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#8E8E93', marginBottom: 8 * k }}>
@@ -2141,6 +2194,174 @@ export default function Library() {
                 </Pressable>
               </View>
             </View>
+
+            {/* BitChord-style horizontal Listening Experience cards */}
+            {(() => {
+              const topArtist = replayStats.topArtists[0];
+              const topAlbum = replayStats.topAlbums[0];
+              const topSong = replayStats.topSongs[0];
+              const cardW = Math.min(316 * k, width - 56 * k);
+              const cards = [
+                {
+                  id: 'minutes',
+                  headline: `${totalMinutesListened}`,
+                  subLabel: 'MINUTES LISTENED',
+                  footerLeft: `${allTimeStats.totalPlays} ${allTimeStats.totalPlays === 1 ? 'play' : 'plays'} · All time`,
+                  colors: ['#454242', '#5E2A0E', '#2A1006'] as const,
+                },
+                {
+                  id: 'album',
+                  headline: topAlbum ? topAlbum.album : 'No album yet',
+                  subLabel: 'TOP ALBUM',
+                  footerLeft: topAlbum
+                    ? `${topAlbum.artist} · ${Math.round(topAlbum.totalSec / 60)} min`
+                    : 'Play 30s+ to unlock',
+                  colors: ['#3B3532', '#642F10', '#270F05'] as const,
+                },
+                {
+                  id: 'artist',
+                  headline: topArtist ? topArtist.name : 'No artist yet',
+                  subLabel: 'TOP ARTIST',
+                  footerLeft: topArtist
+                    ? `${Math.round(topArtist.totalSec / 60)} min · ${topArtist.plays} ${topArtist.plays === 1 ? 'play' : 'plays'}`
+                    : 'Play 30s+ to unlock',
+                  colors: ['#3E3F44', '#26272C', '#17171B'] as const,
+                },
+                {
+                  id: 'song',
+                  headline: topSong ? topSong.title : 'No song yet',
+                  subLabel: 'TOP SONG',
+                  footerLeft: topSong
+                    ? `${topSong.artist} · ${topSong.plays} ${topSong.plays === 1 ? 'play' : 'plays'}`
+                    : 'Play 30s+ to unlock',
+                  colors: ['#433E3B', '#5F2E12', '#261006'] as const,
+                },
+              ];
+              return (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  snapToInterval={cardW + 12 * k}
+                  decelerationRate="fast"
+                  style={{ marginHorizontal: -20 * k, marginBottom: 16 * k }}
+                  contentContainerStyle={{ paddingHorizontal: 20 * k, gap: 12 * k }}
+                >
+                  {cards.map((c) => (
+                    <Pressable
+                      key={c.id}
+                      testID={`library-experience-card-${c.id}`}
+                      onPress={() => router.push('/replay')}
+                      style={({ pressed }) => [pressed && { opacity: 0.88 }]}
+                    >
+                      <LinearGradient
+                        colors={c.colors}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={{
+                          width: cardW,
+                          borderRadius: 22 * k,
+                          paddingHorizontal: 20 * k,
+                          paddingVertical: 18 * k,
+                          borderWidth: 1,
+                          borderColor: 'rgba(255,255,255,0.12)',
+                          justifyContent: 'space-between',
+                          minHeight: 168 * k,
+                        }}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <Text
+                            style={{
+                              fontFamily: FONT_SEMI,
+                              fontSize: 10.5 * k,
+                              letterSpacing: 1.4,
+                              color: 'rgba(255,255,255,0.72)',
+                            }}
+                          >
+                            YOUR LISTENING EXPERIENCE
+                          </Text>
+                          <Svg width={28 * k} height={22 * k} viewBox="0 0 36 28">
+                            <Path
+                              d="M4 8c9 4 19 4 28 0M6 15c7.5 3.5 16.5 3.5 24 0M9 22c5.5 2.5 12.5 2.5 18 0"
+                              stroke="#FFFFFF"
+                              strokeWidth={2.8}
+                              strokeLinecap="round"
+                              fill="none"
+                            />
+                          </Svg>
+                        </View>
+
+                        <View style={{ marginVertical: 14 * k }}>
+                          <Text
+                            numberOfLines={1}
+                            style={{
+                              fontFamily: FONT_BOLD,
+                              fontSize: c.id === 'minutes' ? 32 * k : 26 * k,
+                              color: '#FFFFFF',
+                              letterSpacing: -0.4,
+                            }}
+                          >
+                            {c.headline}
+                          </Text>
+                          <Text
+                            style={{
+                              fontFamily: FONT_SEMI,
+                              fontSize: 11 * k,
+                              letterSpacing: 1.1,
+                              color: 'rgba(255,255,255,0.70)',
+                              marginTop: 2 * k,
+                            }}
+                          >
+                            {c.subLabel}
+                          </Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+                          <View style={{ flex: 1, paddingRight: 10 * k }}>
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                fontFamily: FONT_BOLD,
+                                fontSize: 11.5 * k,
+                                letterSpacing: 1.6,
+                                color: '#FFFFFF',
+                              }}
+                            >
+                              PUNJABI BEATS LISTENER
+                            </Text>
+                            <Text
+                              numberOfLines={1}
+                              style={{
+                                fontFamily: FONT_MED,
+                                fontSize: 12 * k,
+                                color: 'rgba(255,255,255,0.70)',
+                                marginTop: 2 * k,
+                              }}
+                            >
+                              {c.footerLeft}
+                            </Text>
+                          </View>
+                          <View style={{ alignItems: 'flex-end' }}>
+                            <Text
+                              style={{
+                                fontFamily: FONT_MED,
+                                fontSize: 9.5 * k,
+                                letterSpacing: 0.9,
+                                color: 'rgba(255,255,255,0.60)',
+                              }}
+                            >
+                              MEMBER SINCE
+                            </Text>
+                            <Text style={{ fontFamily: FONT_BOLD, fontSize: 14 * k, color: '#FFFFFF', marginTop: 1 }}>
+                              {memberSince}
+                            </Text>
+                          </View>
+                        </View>
+                      </LinearGradient>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              );
+            })()}
 
             {/* Quick navigation rows: Downloads -> Local music (flat rows directly on background) */}
             <View style={{ marginBottom: 24 * k }}>

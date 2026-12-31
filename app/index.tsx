@@ -252,32 +252,6 @@ export default function Home() {
           <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFFFFF' }}>Punjabi Beats</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
-          {current && (
-            <Pressable
-              testID="home-open-player"
-              onPress={() => setExpanded(true)}
-              style={({ pressed }) => [
-                {
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 6 * k,
-                  paddingHorizontal: 12 * k,
-                  height: 36 * k,
-                  borderRadius: 999,
-                  backgroundColor: 'rgba(255,196,106,0.16)',
-                  borderWidth: 1,
-                  borderColor: 'rgba(255,196,106,0.38)',
-                  maxWidth: 165 * k,
-                },
-                pressed && { opacity: 0.78 },
-              ]}
-            >
-              <NowPlayingBars playing={playing} size={13 * k} />
-              <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFE08A', flexShrink: 1 }}>
-                {current.title}
-              </Text>
-            </Pressable>
-          )}
           <Pressable
             onPress={() => router.push('/settings')}
             accessibilityLabel="Settings"

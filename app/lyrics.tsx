@@ -33,6 +33,9 @@ export default function Lyrics() {
   const textSize = useUi((s) => s.lyricsTextSize);
   const lineSpacing = useUi((s) => s.lyricsLineSpacing);
   const offsetMs = useLyricsOffsets((s) => (current ? (s.offsets[current.id] ?? 0) : 0));
+  const stepOffset = useLyricsOffsets((s) => s.stepOffset);
+  const resetOffset = useLyricsOffsets((s) => s.resetOffset);
+  const [showSyncBar, setShowSyncBar] = useState(false);
   const bright = useCoverBrightness(current?.artwork);
   const k = useScale();
 
@@ -159,13 +162,73 @@ export default function Lyrics() {
               <AnimatedHeart liked={isLiked} size={18 * k} trackKey={current.id} unlikedColor="#FFFFFF" />
             </Pressable>
           )}
-          <View style={[s.badge, { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 }]}>
+          <Pressable
+            disabled={!lines.length || !current}
+            onPress={() => setShowSyncBar((v) => !v)}
+            style={({ pressed }) => [
+              s.badge,
+              { paddingHorizontal: 10 * k, paddingVertical: 5 * k, borderRadius: 999 },
+              pressed && { opacity: 0.72 },
+            ]}
+          >
             <Text style={{ fontFamily: FONT_SEMI, fontSize: 11 * k, color: lines.length ? '#FFFFFF' : 'rgba(255,255,255,0.65)' }}>
               {lines.length ? (offsetMs !== 0 ? `Synced · ${formatOffsetMs(offsetMs)}` : 'Synced') : plain ? 'Plain' : 'Lyrics'}
             </Text>
-          </View>
+          </Pressable>
         </View>
       </View>
+
+      {showSyncBar && current && lines.length > 0 && (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 8 * k,
+            paddingHorizontal: 16 * k,
+            paddingVertical: 8 * k,
+            backgroundColor: 'rgba(0,0,0,0.45)',
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            borderBottomColor: 'rgba(255,255,255,0.14)',
+          }}
+        >
+          <Pressable
+            onPress={() => stepOffset(current.id, -500)}
+            style={{ paddingHorizontal: 10 * k, paddingVertical: 6 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>-0.5s</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => stepOffset(current.id, -100)}
+            style={{ paddingHorizontal: 10 * k, paddingVertical: 6 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>-0.1s</Text>
+          </Pressable>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF', minWidth: 54 * k, textAlign: 'center' }}>
+            {formatOffsetMs(offsetMs)}
+          </Text>
+          <Pressable
+            onPress={() => stepOffset(current.id, 100)}
+            style={{ paddingHorizontal: 10 * k, paddingVertical: 6 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>+0.1s</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => stepOffset(current.id, 500)}
+            style={{ paddingHorizontal: 10 * k, paddingVertical: 6 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)' }}
+          >
+            <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>+0.5s</Text>
+          </Pressable>
+          {offsetMs !== 0 && (
+            <Pressable
+              onPress={() => resetOffset(current.id)}
+              style={{ paddingHorizontal: 10 * k, paddingVertical: 6 * k, borderRadius: 999, backgroundColor: 'rgba(255,69,58,0.28)' }}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 12 * k, color: '#FFFFFF' }}>Reset</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       <View style={s.body} onLayout={(e) => { viewHRef.current = e.nativeEvent.layout.height; }}>
         {!current ? (

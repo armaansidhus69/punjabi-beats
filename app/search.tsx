@@ -12,6 +12,50 @@ import { FONT_MED, FONT_SEMI } from '../src/theme/fonts';
 
 const CHIPS = ['Diljit', 'AP Dhillon', 'Karan Aujla', 'Sidhu Moose Wala', 'Shubh', 'Guru Randhawa'];
 
+const NOISE_TAG_RE = /\s*[\(\[](?:from\s+["'“”]?[^)\]]*["'“”]?|official\s+(?:music\s+)?(?:video|audio|lyric(?:s|al)?)|lyrics?|lyrical|full\s+(?:song|video|audio)|audio|video|music\s+video|hd|4k|visualizer)[\)\]]/gi;
+const VARIANT_RE = /\b(slowed|reverb|remix|lo-?fi|acoustic|live|unplugged|sped\s*up|nightcore|instrumental|karaoke|mashup|version)\b/gi;
+
+function cleanSongTitle(raw: string): string {
+  return raw
+    .split('|')[0]
+    .replace(NOISE_TAG_RE, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function dedupeSearchSongs(list: Song[]): Song[] {
+  const bestByKey = new Map<string, { song: Song; index: number; noiseScore: number }>();
+  const order: string[] = [];
+
+  for (let i = 0; i < list.length; i++) {
+    const song = list[i];
+    const baseTitle = cleanSongTitle(song.title).toLowerCase();
+    const primaryArtist = (song.artist || '')
+      .split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0]
+      .trim()
+      .toLowerCase();
+    const variants = (baseTitle.match(VARIANT_RE) ?? []).sort().join(',');
+    const key = `${baseTitle.replace(/[^a-z0-9]+/g, ' ').trim()}::${primaryArtist.replace(/[^a-z0-9]+/g, ' ').trim()}::${variants}`;
+    const noiseScore =
+      (song.title.match(NOISE_TAG_RE)?.length ?? 0) +
+      (song.title.includes('|') ? 2 : 0) +
+      (/records|music label|official/i.test(song.artist) ? 1 : 0);
+
+    const existing = bestByKey.get(key);
+    if (!existing) {
+      bestByKey.set(key, { song, index: i, noiseScore });
+      order.push(key);
+    } else if (noiseScore < existing.noiseScore) {
+      bestByKey.set(key, { song, index: existing.index, noiseScore });
+    }
+  }
+
+  return order
+    .map((k) => bestByKey.get(k)!)
+    .sort((a, b) => a.index - b.index)
+    .map((entry) => entry.song);
+}
+
 export default function Search() {
   const params = useLocalSearchParams<{ q?: string }>();
   const [query, setQuery] = useState(typeof params.q === 'string' ? params.q : '');
@@ -58,8 +102,9 @@ export default function Search() {
     searchSongsWithFallback(trimmed, 30, ac.signal)
       .then((res) => {
         if (ac.signal.aborted) return;
-        setResults(res);
-        if (recordOnDebouncedSuccess && res.length > 0 && trimmed.length >= 2) {
+        const deduped = dedupeSearchSongs(res);
+        setResults(deduped);
+        if (recordOnDebouncedSuccess && deduped.length > 0 && trimmed.length >= 2) {
           addQuery(trimmed);
         }
       })
@@ -110,7 +155,7 @@ export default function Search() {
     debounceRef.current = setTimeout(() => {
       debounceRef.current = null;
       run(trimmed, true);
-    }, 450);
+    }, 220);
     return clearPendingDebounce;
   }, [query]);
 
@@ -212,37 +257,39 @@ export default function Search() {
         )}
       </View>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k, marginTop: 14 * k }}>
-        {CHIPS.map((c) => {
-          const chipKey = `chip-${c}`;
-          const focused = focusedKey === chipKey;
-          return (
-            <Pressable
-              key={c}
-              accessibilityRole="button"
-              accessibilityLabel={`Search ${c}`}
-              onPress={() => triggerImmediateSearch(c)}
-              onFocus={() => setFocusedKey(chipKey)}
-              onBlur={() => setFocusedKey((prev) => (prev === chipKey ? null : prev))}
-              style={({ pressed }) => [
-                {
-                  minHeight: 40 * k,
-                  justifyContent: 'center',
-                  borderRadius: 999,
-                  backgroundColor: focused ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)',
-                  borderWidth: 1,
-                  borderColor: focused ? '#FFFFFF' : 'rgba(255,255,255,0.09)',
-                  paddingHorizontal: 14 * k,
-                  paddingVertical: 8 * k,
-                },
-                pressed && { opacity: 0.75 },
-              ]}
-            >
-              <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFFFFF' }}>{c}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      {!hasQuery && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 * k, marginTop: 14 * k }}>
+          {CHIPS.map((c) => {
+            const chipKey = `chip-${c}`;
+            const focused = focusedKey === chipKey;
+            return (
+              <Pressable
+                key={c}
+                accessibilityRole="button"
+                accessibilityLabel={`Search ${c}`}
+                onPress={() => triggerImmediateSearch(c)}
+                onFocus={() => setFocusedKey(chipKey)}
+                onBlur={() => setFocusedKey((prev) => (prev === chipKey ? null : prev))}
+                style={({ pressed }) => [
+                  {
+                    minHeight: 40 * k,
+                    justifyContent: 'center',
+                    borderRadius: 999,
+                    backgroundColor: focused ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)',
+                    borderWidth: 1,
+                    borderColor: focused ? '#FFFFFF' : 'rgba(255,255,255,0.09)',
+                    paddingHorizontal: 14 * k,
+                    paddingVertical: 8 * k,
+                  },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <Text style={{ fontFamily: FONT_MED, fontSize: 13 * k, color: '#FFFFFF' }}>{c}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       {!hasQuery && visibleHistory.length > 0 && (
         <View style={{ marginTop: 22 * k }}>
