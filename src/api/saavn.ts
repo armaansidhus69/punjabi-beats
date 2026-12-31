@@ -176,13 +176,66 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+interface AudiusTrack {
+  id?: string;
+  title?: string;
+  duration?: number;
+  artwork?: { '480x480'?: string; '1000x1000'?: string; '150x150'?: string };
+  user?: { name?: string };
+}
+
+async function searchAudiusSongs(query: string, limit = 20, signal?: AbortSignal): Promise<Song[]> {
+  const hosts = ['https://discoveryprovider.audius.co', 'https://audius-discovery-1.altego.net'];
+  for (const host of hosts) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    const onCallerAbort = () => ac.abort();
+    signal?.addEventListener('abort', onCallerAbort, { once: true });
+    try {
+      const res = await fetch(
+        `${host}/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=PunjabiBeats`,
+        { signal: ac.signal },
+      );
+      if (!res.ok) continue;
+      const json = (await res.json()) as { data?: AudiusTrack[] };
+      const tracks = (json.data || [])
+        .filter((t): t is AudiusTrack & { id: string; title: string } => Boolean(t?.id && t?.title))
+        .slice(0, limit)
+        .map((t) => ({
+          id: `aud:${t.id}`,
+          title: t.title,
+          artist: t.user?.name || 'Artist',
+          album: 'Audius',
+          duration: Math.max(0, Math.round(Number(t.duration) || 0)),
+          artwork: t.artwork?.['480x480'] || t.artwork?.['1000x1000'] || t.artwork?.['150x150'] || '',
+          streamUrl: `${host}/v1/tracks/${t.id}/stream?app_name=PunjabiBeats`,
+        }));
+      if (tracks.length > 0) return tracks;
+    } catch {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onCallerAbort);
+    }
+  }
+  return [];
+}
+
 export async function searchSongs(query: string, limit = 20, signal?: AbortSignal): Promise<Song[]> {
-  const json = await apiGet<{ data?: { results?: RawSong[] } }>(
-    `/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,
-    signal,
-  );
-  const quality = currentAudioQuality();
-  return (json.data?.results || []).map((r) => mapSong(r, quality)).filter((s) => s.streamUrl);
+  let songs: Song[] = [];
+  try {
+    const json = await apiGet<{ data?: { results?: RawSong[] } }>(
+      `/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,
+      signal,
+    );
+    const quality = currentAudioQuality();
+    songs = (json.data?.results || []).map((r) => mapSong(r, quality)).filter((s) => s.streamUrl);
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
+  if (songs.length > 0) return songs;
+  // When JioSaavn mirrors return empty/403/429 (e.g. rate-limited), fall back to Audius.
+  return searchAudiusSongs(query, limit, signal);
 }
 
 export type HomeLanguage = 'global' | 'punjabi' | 'hindi' | 'english';
