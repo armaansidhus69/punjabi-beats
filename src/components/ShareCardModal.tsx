@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
 import * as FileSystem from 'expo-file-system/legacy';
 import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
+import ViewShot from 'react-native-view-shot';
 import type { Song } from '../api/saavn';
 import { songShareUrl } from '../api/deepLinks';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
@@ -35,6 +36,7 @@ export function ShareCardModal({
   const [cardMode, setCardMode] = useState<'song' | 'lyrics'>('song');
   const showToast = useUi((s) => s.showToast);
   const exportSvgRef = useRef<Svg | null>(null);
+  const cardShotRef = useRef<ViewShot | null>(null);
 
   const card: ShareCardPayload | null =
     payload ??
@@ -126,6 +128,75 @@ export function ShareCardModal({
     await handleNativeShare();
   };
 
+  const captureCardFileUri = async (): Promise<string | null> => {
+    if (Platform.OS === 'web') return null;
+    try {
+      const uri = await cardShotRef.current?.capture?.();
+      if (uri) return uri.startsWith('file://') ? uri : `file://${uri}`;
+    } catch {
+      // fall through to SVG capture fallback
+    }
+    return null;
+  };
+
+  const handleShareTarget = async (target: 'snapchat' | 'instagram' | 'whatsapp' | 'more') => {
+    if (Platform.OS !== 'web') {
+      const uri = await captureCardFileUri();
+      if (uri) {
+        try {
+          // Load lazily so web bundles never touch the native module
+          const RNShare = require('react-native-share').default as {
+            Social: { SNAPCHAT: string; INSTAGRAM_STORIES: string; WHATSAPP: string };
+            shareSingle: (opts: Record<string, unknown>) => Promise<unknown>;
+            open: (opts: Record<string, unknown>) => Promise<unknown>;
+          };
+          if (target === 'snapchat') {
+            await RNShare.shareSingle({
+              social: RNShare.Social.SNAPCHAT,
+              url: uri,
+              type: 'image/png',
+              message: shareText,
+            });
+            onClose();
+            return;
+          }
+          if (target === 'instagram') {
+            await RNShare.shareSingle({
+              social: RNShare.Social.INSTAGRAM_STORIES,
+              stickerImage: uri,
+              backgroundTopColor: theme.bg,
+              backgroundBottomColor: theme.bg,
+              attributionURL: shareUrl || undefined,
+            });
+            onClose();
+            return;
+          }
+          if (target === 'whatsapp') {
+            await RNShare.shareSingle({
+              social: RNShare.Social.WHATSAPP,
+              url: uri,
+              type: 'image/png',
+              message: shareText,
+            });
+            onClose();
+            return;
+          }
+          await RNShare.open({
+            url: uri,
+            type: 'image/png',
+            title: card.title,
+            message: shareText,
+          });
+          onClose();
+          return;
+        } catch {
+          // App not installed or user cancelled — fall back to standard share sheet
+        }
+      }
+    }
+    await handleNativeShare();
+  };
+
   const handleNativeShare = async () => {
     if (Platform.OS === 'android') {
       const pngBase64 = await capturePng();
@@ -164,7 +235,8 @@ export function ShareCardModal({
         <View style={s.sheet}>
           <View style={s.handle} />
 
-          {/* Preview Card */}
+          {/* Preview Card (captured as PNG by react-native-view-shot) */}
+          <ViewShot ref={cardShotRef} options={{ format: 'png', quality: 1, result: 'tmpfile' }}>
           <View style={[s.card, { backgroundColor: theme.bg, borderColor: theme.border }]}>
             {cardMode === 'lyrics' ? (
               <View>
@@ -213,6 +285,7 @@ export function ShareCardModal({
               <Text style={[s.brandText, { color: cardFg }]}>Punjabi Beats</Text>
             </View>
           </View>
+          </ViewShot>
 
           {/* Song | Lyrics toggle */}
           <View style={s.modeToggle}>
@@ -247,38 +320,44 @@ export function ShareCardModal({
             ))}
           </View>
 
-          {/* Actions */}
-          <View style={s.actions}>
+          {/* Direct social share buttons */}
+          <View style={[s.actions, { gap: 18 }]}>
             <Pressable
-              testID="share-card-copy"
-              onPress={() => void handleCopy()}
+              testID="share-card-snapchat"
+              onPress={() => void handleShareTarget('snapchat')}
               style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.75 }]}
             >
-              <View style={s.actionCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24">
-                  <Path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" fill="none" />
-                  <Path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" fill="none" />
-                </Svg>
+              <View style={[s.actionCircle, { backgroundColor: '#FFFC00' }]}>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 16, color: '#111111' }}>S</Text>
               </View>
-              <Text style={s.actionLabel}>{shareUrl ? 'Copy link' : 'Copy'}</Text>
+              <Text style={s.actionLabel}>Snapchat</Text>
             </Pressable>
 
             <Pressable
-              testID="share-card-save"
-              onPress={() => void handleSaveCard()}
+              testID="share-card-instagram"
+              onPress={() => void handleShareTarget('instagram')}
               style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.75 }]}
             >
-              <View style={s.actionCircle}>
-                <Svg width={20} height={20} viewBox="0 0 24 24">
-                  <Path d="M12 3v12M8 11l4 4 4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-                </Svg>
+              <View style={[s.actionCircle, { backgroundColor: '#E1306C' }]}>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 15, color: '#FFFFFF' }}>IG</Text>
               </View>
-              <Text style={s.actionLabel}>Save card</Text>
+              <Text style={s.actionLabel}>Stories</Text>
+            </Pressable>
+
+            <Pressable
+              testID="share-card-whatsapp"
+              onPress={() => void handleShareTarget('whatsapp')}
+              style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.75 }]}
+            >
+              <View style={[s.actionCircle, { backgroundColor: '#25D366' }]}>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 15, color: '#FFFFFF' }}>WA</Text>
+              </View>
+              <Text style={s.actionLabel}>WhatsApp</Text>
             </Pressable>
 
             <Pressable
               testID="share-card-native"
-              onPress={() => void handleNativeShare()}
+              onPress={() => void handleShareTarget('more')}
               style={({ pressed }) => [s.actionBtn, pressed && { opacity: 0.75 }]}
             >
               <View style={[s.actionCircle, { backgroundColor: '#FFFFFF' }]}>
@@ -287,7 +366,7 @@ export function ShareCardModal({
                   <Path d="M16 6l-4-4-4 4M12 2v13" stroke="#111111" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
                 </Svg>
               </View>
-              <Text style={s.actionLabel}>Share</Text>
+              <Text style={s.actionLabel}>More</Text>
             </Pressable>
           </View>
 
