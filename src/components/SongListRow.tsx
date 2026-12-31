@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
@@ -11,7 +12,7 @@ import { AnimatedHeart } from './AnimatedHeart';
 import { NowPlayingBars } from './NowPlayingBars';
 
 /** Plain list row: artwork, title, artist, heart, and optional options trigger. */
-export function SongListRow({
+export const SongListRow = memo(function SongListRow({
   song,
   queue,
   from,
@@ -27,12 +28,11 @@ export function SongListRow({
   showDuration?: boolean;
 }) {
   const playSong = usePlayer((s) => s.playSong);
-  const current = usePlayer((s) => s.current);
-  const playing = usePlayer((s) => s.playing);
+  const isCurrent = usePlayer((s) => s.current?.id === song.id);
+  const playing = usePlayer((s) => (s.current?.id === song.id ? s.playing : false));
   const isLiked = usePlayer((s) => s.isLiked(song.id));
   const toggleLike = usePlayer((s) => s.toggleLike);
   const k = useScale();
-  const isCurrent = current?.id === song.id;
   return (
     <Pressable
       onPress={() => {
@@ -54,7 +54,16 @@ export function SongListRow({
       ]}
     >
       <View style={{ width: 52 * k, height: 52 * k, borderRadius: 8 * k, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.06)', alignItems: 'center', justifyContent: 'center' }}>
-        {song.artwork ? <Image source={{ uri: song.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} /> : null}
+        {song.artwork ? (
+          <Image
+            source={{ uri: song.artwork }}
+            recyclingKey={song.id}
+            cachePolicy="memory-disk"
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={100}
+          />
+        ) : null}
         {isCurrent && (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.52)', alignItems: 'center', justifyContent: 'center' }]}>
             <NowPlayingBars playing={playing} size={18 * k} />
@@ -111,7 +120,7 @@ export function SongListRow({
       )}
     </Pressable>
   );
-}
+});
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },

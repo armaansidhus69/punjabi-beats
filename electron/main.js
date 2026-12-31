@@ -9,6 +9,10 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
+// Improve smooth scrolling and backdrop-blur performance on Windows/Linux PCs
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
 const DIST = path.join(__dirname, '..', 'dist');
 const PORT = 41731;
 let activePort = PORT;

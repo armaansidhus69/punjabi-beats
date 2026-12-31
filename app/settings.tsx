@@ -2889,7 +2889,7 @@ export default function Settings() {
       {showSec('About') && (
         <>
       <Text style={[s.sectionTitle, { fontSize: 18 * k, marginBottom: 10 * k }]}>About</Text>
-      <View style={[s.card, { borderRadius: 16 * k, padding: 16 * k }]}>
+      <View style={[s.card, { borderRadius: 16 * k, padding: 16 * k, marginBottom: 10 * k }]}>
         <Text style={{ fontFamily: FONT_SEMI, fontSize: 14 * k, color: '#FFFFFF', marginBottom: 4 * k }}>
           Created by Arman Sidhu
         </Text>
@@ -2897,6 +2897,31 @@ export default function Settings() {
           {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.`}
         </Text>
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Check for updates"
+        onPress={() => void checkForUpdates(true)}
+        style={({ pressed }) => [
+          s.card,
+          {
+            borderRadius: 16 * k,
+            paddingHorizontal: 16 * k,
+            paddingVertical: 14 * k,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            opacity: pressed ? 0.8 : 1,
+          },
+        ]}
+      >
+        <View style={{ flex: 1, paddingRight: 12 * k }}>
+          <Text style={{ fontFamily: FONT_SEMI, fontSize: 15 * k, color: '#FFFFFF' }}>Check for updates</Text>
+          <Text style={{ fontFamily: FONT, fontSize: 12.5 * k, color: '#8E8E93', marginTop: 2 * k }}>
+            {updatePhase.kind === 'checking' ? 'Checking for updates…' : `Current version v${APP_VERSION}`}
+          </Text>
+        </View>
+        <Text style={{ color: '#8E8E93', fontSize: 20 * k }}>›</Text>
+      </Pressable>
 
         </>
       )}

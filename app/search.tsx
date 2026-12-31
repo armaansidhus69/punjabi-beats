@@ -65,11 +65,8 @@ function dedupeSearchSongs(list: Song[]): Song[] {
     const isYt = song.id.startsWith('yt:');
     const noisy = isNoisyYouTubeResult(song);
 
-    // If we already have a clean official track for this exact title (same variant),
-    // skip noisy YouTube fan uploads / lyric re-uploads.
+    // Only skip duplicate exact matches; keep other versions/artists visible
     const titleVariantKey = `${baseTitle}::${variants}`;
-    if (noisy && cleanTitlesSeen.has(titleVariantKey)) continue;
-
     const key = `${titleVariantKey}::${primaryArtist}`;
     const noiseScore =
       (isYt ? 2 : 0) +
