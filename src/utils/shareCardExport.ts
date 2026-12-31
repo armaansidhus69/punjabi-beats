@@ -58,12 +58,14 @@ export function buildShareCardSvg(
 </svg>`;
   }
 
+  const badge = card.kind.toUpperCase();
   return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
   <rect width="800" height="1000" rx="44" fill="${escXml(bgColor)}" />
-  <rect x="56" y="56" width="688" height="688" rx="32" fill="${artBg}" />
-  ${card.artwork ? `<image href="${escXml(card.artwork)}" x="56" y="56" width="688" height="688" preserveAspectRatio="xMidYMid slice" />` : ''}
-  <text x="64" y="810" fill="${fg}" font-family="sans-serif" font-size="48" font-weight="800">${escXml(card.title)}</text>
-  <text x="64" y="858" fill="${muted}" font-family="sans-serif" font-size="30" font-weight="600">${escXml(card.subtitle)}</text>
+  <rect x="56" y="56" width="688" height="650" rx="32" fill="${artBg}" />
+  ${card.artwork ? `<image href="${escXml(card.artwork)}" x="56" y="56" width="688" height="650" preserveAspectRatio="xMidYMid slice" />` : ''}
+  <text x="64" y="758" fill="${muted}" font-family="sans-serif" font-size="22" font-weight="700" letter-spacing="3">${escXml(badge)}</text>
+  <text x="64" y="814" fill="${fg}" font-family="sans-serif" font-size="46" font-weight="800">${escXml(card.title)}</text>
+  <text x="64" y="862" fill="${muted}" font-family="sans-serif" font-size="28" font-weight="600">${escXml(card.subtitle)}</text>
   <text x="64" y="942" fill="${fg}" font-family="sans-serif" font-size="28" font-weight="800" opacity="0.9">Punjabi Beats</text>
 </svg>`;
 }
