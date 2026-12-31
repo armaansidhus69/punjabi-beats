@@ -337,7 +337,7 @@ export default function Settings() {
     return () => { alive = false; };
   }, []);
 
-  const handleSignOut = async () => {
+  const handleSignOut = async (scope: 'local' | 'global' = 'local') => {
     if (!confirmSignOut) {
       setConfirmSignOut(true);
       setTimeout(() => setConfirmSignOut(false), 3000);
@@ -346,7 +346,7 @@ export default function Settings() {
     setSigningOut(true);
     clearLibrarySyncTimer();
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope });
     } finally {
       setSigningOut(false);
       setConfirmSignOut(false);
@@ -452,10 +452,33 @@ export default function Settings() {
                   {accountName ? `${accountEmail} · Cloud Sync active` : 'Cloud Sync active · Playlists & Liked Songs'}
                 </Text>
               </View>
+              {confirmSignOut && (
+                <Pressable
+                  testID="settings-sign-out-all"
+                  disabled={signingOut}
+                  onPress={() => void handleSignOut('global')}
+                  style={({ pressed }) => [
+                    {
+                      paddingHorizontal: 12 * k,
+                      paddingVertical: 8 * k,
+                      borderRadius: 999,
+                      backgroundColor: 'rgba(255,69,58,0.22)',
+                      borderWidth: 1,
+                      borderColor: 'rgba(255,69,58,0.45)',
+                      marginRight: 8 * k,
+                      opacity: signingOut ? 0.5 : pressed ? 0.75 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FF6961' }}>
+                    All devices
+                  </Text>
+                </Pressable>
+              )}
               <Pressable
                 testID="settings-sign-out"
                 disabled={signingOut}
-                onPress={() => void handleSignOut()}
+                onPress={() => void handleSignOut('local')}
                 style={({ pressed }) => [
                   {
                     paddingHorizontal: 14 * k,
