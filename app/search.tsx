@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { type Song } from '../src/api/saavn';
 import { searchSongsWithFallback } from '../src/api/engineFallback';
 import { SongListRow } from '../src/components/SongListRow';
 import { OptionsSheet } from '../src/components/OptionsSheet';
+import { useLibrary } from '../src/store/library';
 import { MAX_SEARCH_HISTORY, useSearchHistory } from '../src/store/searchHistory';
+import { useUi } from '../src/store/ui';
 import { useBottomInsetPadding, useScale } from '../src/theme/layout';
 import { FONT_MED, FONT_SEMI } from '../src/theme/fonts';
+
+type SearchScope = 'youtube' | 'library' | 'addons';
 
 const CHIPS = ['Diljit', 'AP Dhillon', 'Karan Aujla', 'Sidhu Moose Wala', 'Shubh', 'Guru Randhawa'];
 
@@ -23,37 +27,71 @@ function cleanSongTitle(raw: string): string {
     .trim();
 }
 
-function dedupeSearchSongs(list: Song[]): Song[] {
-  const bestByKey = new Map<string, { song: Song; index: number; noiseScore: number }>();
-  const order: string[] = [];
+const FAN_CHANNEL_RE = /\b(creations?|edits?|creator|muze|lyrics?\b|status|shorts|reverb|slowed|lo-?fi|fan\s*page|unofficial|jukebox|compilation)\b/i;
 
-  for (let i = 0; i < list.length; i++) {
-    const song = list[i];
-    const baseTitle = cleanSongTitle(song.title).toLowerCase();
+function isNoisyYouTubeResult(song: Song): boolean {
+  const isYt = song.id.startsWith('yt:');
+  if (!isYt) return false;
+  if (FAN_CHANNEL_RE.test(song.artist || '')) return true;
+  if (/\bsong'?s\s*\|/i.test(song.title)) return true;
+  if (/\b(official\s+(?:visualis?er|lyric|video)|\[lyrics?\]|\(lyrics?\))\b/i.test(song.title)) return true;
+  return false;
+}
+
+function dedupeSearchSongs(list: Song[]): Song[] {
+  // Prioritize clean official tracks (non-yt / JioSaavn) ahead of raw YouTube video uploads.
+  const ranked = [...list].sort((a, b) => {
+    const aYt = a.id.startsWith('yt:') ? 1 : 0;
+    const bYt = b.id.startsWith('yt:') ? 1 : 0;
+    if (aYt !== bYt) return aYt - bYt;
+    const aNoisy = isNoisyYouTubeResult(a) ? 1 : 0;
+    const bNoisy = isNoisyYouTubeResult(b) ? 1 : 0;
+    return aNoisy - bNoisy;
+  });
+
+  const bestByKey = new Map<string, { song: Song; noiseScore: number }>();
+  const cleanTitlesSeen = new Set<string>();
+  const out: Song[] = [];
+
+  for (const song of ranked) {
+    const baseTitle = cleanSongTitle(song.title).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const primaryArtist = (song.artist || '')
       .split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0]
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
     const variants = (baseTitle.match(VARIANT_RE) ?? []).sort().join(',');
-    const key = `${baseTitle.replace(/[^a-z0-9]+/g, ' ').trim()}::${primaryArtist.replace(/[^a-z0-9]+/g, ' ').trim()}::${variants}`;
+    const isYt = song.id.startsWith('yt:');
+    const noisy = isNoisyYouTubeResult(song);
+
+    // If we already have a clean official track for this exact title (same variant),
+    // skip noisy YouTube fan uploads / lyric re-uploads.
+    const titleVariantKey = `${baseTitle}::${variants}`;
+    if (noisy && cleanTitlesSeen.has(titleVariantKey)) continue;
+
+    const key = `${titleVariantKey}::${primaryArtist}`;
     const noiseScore =
+      (isYt ? 2 : 0) +
+      (noisy ? 3 : 0) +
       (song.title.match(NOISE_TAG_RE)?.length ?? 0) +
       (song.title.includes('|') ? 2 : 0) +
       (/records|music label|official/i.test(song.artist) ? 1 : 0);
 
     const existing = bestByKey.get(key);
     if (!existing) {
-      bestByKey.set(key, { song, index: i, noiseScore });
-      order.push(key);
+      bestByKey.set(key, { song, noiseScore });
+      if (!isYt && !noisy) cleanTitlesSeen.add(titleVariantKey);
+      out.push(song);
     } else if (noiseScore < existing.noiseScore) {
-      bestByKey.set(key, { song, index: existing.index, noiseScore });
+      const idx = out.indexOf(existing.song);
+      if (idx >= 0) out[idx] = song;
+      bestByKey.set(key, { song, noiseScore });
+      if (!isYt && !noisy) cleanTitlesSeen.add(titleVariantKey);
     }
   }
 
-  return order
-    .map((k) => bestByKey.get(k)!)
-    .sort((a, b) => a.index - b.index)
-    .map((entry) => entry.song);
+  return out;
 }
 
 export default function Search() {
@@ -65,6 +103,7 @@ export default function Search() {
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Song | null>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
+  const [scope, setScope] = useState<SearchScope>('youtube');
   const abort = useRef<AbortController | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipNextDebounceRef = useRef<string | null>(null);
@@ -99,6 +138,33 @@ export default function Search() {
     setLoading(true);
     setError(null);
     setSearched(trimmed);
+    if (scope === 'library') {
+      const lib = useLibrary.getState();
+      const localTracks = useUi.getState().localTracks;
+      const pool: Song[] = [
+        ...lib.likes,
+        ...lib.recent,
+        ...lib.playlists.flatMap((p) => p.songs),
+        ...localTracks,
+      ];
+      const needle = trimmed.toLowerCase();
+      const seen = new Set<string>();
+      const matched: Song[] = [];
+      for (const item of pool) {
+        if (seen.has(item.id)) continue;
+        if (
+          (item.title || '').toLowerCase().includes(needle) ||
+          (item.artist || '').toLowerCase().includes(needle) ||
+          (item.album || '').toLowerCase().includes(needle)
+        ) {
+          seen.add(item.id);
+          matched.push(item);
+        }
+      }
+      setResults(matched);
+      setLoading(false);
+      return;
+    }
     searchSongsWithFallback(trimmed, 30, ac.signal)
       .then((res) => {
         if (ac.signal.aborted) return;
@@ -157,7 +223,7 @@ export default function Search() {
       run(trimmed, true);
     }, 220);
     return clearPendingDebounce;
-  }, [query]);
+  }, [query, scope]);
 
   useEffect(() => {
     return () => {
@@ -204,57 +270,121 @@ export default function Search() {
         contentContainerStyle={{ padding: 20 * k, paddingTop: 16 * k, paddingBottom: bottomPad }}
         ListHeaderComponent={
           <>
-      <Text style={{ fontFamily: FONT_SEMI, fontSize: 36 * k, color: '#FFFFFF', marginBottom: 16 * k }}>Search</Text>
+      {/* Top search bar + Profile/Settings button */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, marginBottom: 14 * k }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 * k, height: 46 * k, borderRadius: 999, backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 15 * k }}>
+          <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
+            <Circle cx="11" cy="11" r="7" stroke="#8E8E93" strokeWidth={2} fill="none" />
+            <Path d="M20 20l-4-4" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" />
+          </Svg>
+          <TextInput
+            testID="search-input"
+            accessibilityLabel="Artists, Songs, Lyrics and More"
+            style={[
+              { flex: 1, fontFamily: FONT_MED, fontSize: 15.5 * k, color: '#FFFFFF', padding: 0 },
+              Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as object) : null,
+            ]}
+            value={query}
+            onChangeText={handleChangeText}
+            onSubmitEditing={() => triggerImmediateSearch(query, false)}
+            returnKeyType="search"
+            placeholder="Artists, Songs, Lyrics and More"
+            placeholderTextColor="#8E8E93"
+            autoFocus={false}
+          />
+          {loading && <ActivityIndicator color="#FFFFFF" size="small" />}
+          {!loading && query.length > 0 && (
+            <Pressable
+              hitSlop={10}
+              testID="search-clear"
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              onPress={clearQuery}
+              onFocus={() => setFocusedKey('clear')}
+              onBlur={() => setFocusedKey((prev) => (prev === 'clear' ? null : prev))}
+              style={({ pressed }) => [
+                {
+                  width: 24 * k,
+                  height: 24 * k,
+                  borderRadius: 12 * k,
+                  backgroundColor: focusedKey === 'clear' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.10)',
+                  borderWidth: focusedKey === 'clear' ? 1 : 0,
+                  borderColor: '#FFFFFF',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                },
+                pressed && { opacity: 0.7 },
+              ]}
+            >
+              <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
+                <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
+              </Svg>
+            </Pressable>
+          )}
+        </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k, height: 44 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.09)', paddingHorizontal: 14 * k }}>
-        <Svg width={18 * k} height={18 * k} viewBox="0 0 24 24">
-          <Circle cx="11" cy="11" r="7" stroke="#8E8E93" strokeWidth={2} fill="none" />
-          <Path d="M20 20l-4-4" stroke="#8E8E93" strokeWidth={2} strokeLinecap="round" />
-        </Svg>
-        <TextInput
-          testID="search-input"
-          accessibilityLabel="Search songs, artists, albums"
-          style={[
-            { flex: 1, fontFamily: FONT_MED, fontSize: 16 * k, color: '#FFFFFF', padding: 0 },
-            Platform.OS === 'web' ? ({ outlineStyle: 'none', outlineWidth: 0 } as object) : null,
+        <Pressable
+          accessibilityLabel="Profile"
+          onPress={() => router.push('/settings')}
+          style={({ pressed }) => [
+            {
+              width: 46 * k,
+              height: 46 * k,
+              borderRadius: 23 * k,
+              backgroundColor: '#1C1C1E',
+              borderWidth: 1,
+              borderColor: 'rgba(255,255,255,0.09)',
+              alignItems: 'center',
+              justifyContent: 'center',
+            },
+            pressed && { opacity: 0.75 },
           ]}
-          value={query}
-          onChangeText={handleChangeText}
-          onSubmitEditing={() => triggerImmediateSearch(query, false)}
-          returnKeyType="search"
-          placeholder="Songs, artists, albums"
-          placeholderTextColor="#8E8E93"
-          autoFocus={false}
-        />
-        {loading && <ActivityIndicator color="#FFFFFF" size="small" />}
-        {!loading && query.length > 0 && (
-          <Pressable
-            hitSlop={10}
-            testID="search-clear"
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            onPress={clearQuery}
-            onFocus={() => setFocusedKey('clear')}
-            onBlur={() => setFocusedKey((prev) => (prev === 'clear' ? null : prev))}
-            style={({ pressed }) => [
-              {
-                width: 24 * k,
-                height: 24 * k,
-                borderRadius: 12 * k,
-                backgroundColor: focusedKey === 'clear' ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.10)',
-                borderWidth: focusedKey === 'clear' ? 1 : 0,
-                borderColor: '#FFFFFF',
+        >
+          <Svg width={20 * k} height={20 * k} viewBox="0 0 24 24">
+            <Circle cx="12" cy="8" r="3.5" stroke="#FFFFFF" strokeWidth={1.8} fill="none" />
+            <Path d="M5 19c1.5-3 4-4.5 7-4.5s5.5 1.5 7 4.5" stroke="#FFFFFF" strokeWidth={1.8} strokeLinecap="round" fill="none" />
+          </Svg>
+        </Pressable>
+      </View>
+
+      {/* Source segmented pill: YouTube | Library | Addons */}
+      <View
+        style={{
+          flexDirection: 'row',
+          backgroundColor: '#1C1C1E',
+          borderRadius: 999,
+          padding: 4 * k,
+          marginBottom: 8 * k,
+          borderWidth: 1,
+          borderColor: 'rgba(255,255,255,0.08)',
+        }}
+      >
+        {([
+          { id: 'youtube', label: 'YouTube' },
+          { id: 'library', label: 'Library' },
+          { id: 'addons', label: 'Addons' },
+        ] as { id: SearchScope; label: string }[]).map((opt) => {
+          const active = scope === opt.id;
+          return (
+            <Pressable
+              key={opt.id}
+              testID={`search-scope-${opt.id}`}
+              onPress={() => setScope(opt.id)}
+              style={{
+                flex: 1,
+                paddingVertical: 8 * k,
+                borderRadius: 999,
                 alignItems: 'center',
                 justifyContent: 'center',
-              },
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <Svg width={12 * k} height={12 * k} viewBox="0 0 24 24">
-              <Path d="M6 6l12 12M18 6L6 18" stroke="#FFFFFF" strokeWidth={2.4} strokeLinecap="round" />
-            </Svg>
-          </Pressable>
-        )}
+                backgroundColor: active ? 'rgba(255,255,255,0.22)' : 'transparent',
+              }}
+            >
+              <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: active ? '#FFFFFF' : '#A1A1AA' }}>
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
 
       {!hasQuery && (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
@@ -12,6 +12,9 @@ import { getEntranceConfig } from '../theme/motionConfig';
 import { useReducedMotion } from '../theme/useReducedMotion';
 import { usePlayer } from '../store/player';
 import { useUi } from '../store/ui';
+import type { Song } from '../api/saavn';
+import { AnimatedHeart } from './AnimatedHeart';
+import { OptionsSheet } from './OptionsSheet';
 import { SleepTimerBadge } from './SleepTimerBadge';
 
 /**
@@ -27,8 +30,39 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
   const toggle = usePlayer((s) => s.toggle);
   const next = usePlayer((s) => s.next);
   const prev = usePlayer((s) => s.prev);
+  const toggleLike = usePlayer((s) => s.toggleLike);
+  const isLiked = usePlayer((s) => (s.current ? s.isLiked(s.current.id) : false));
   const swipeToSkip = useUi((s) => s.swipeToSkip);
   const setExpanded = usePlayer((s) => s.setExpanded);
+  const [playlistSong, setPlaylistSong] = useState<Song | null>(null);
+  const lastHeartTapRef = useRef(0);
+  const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+    };
+  }, []);
+
+  const handleHeartPress = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
+    if (!current) return;
+    const now = Date.now();
+    if (now - lastHeartTapRef.current < 320) {
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastHeartTapRef.current = 0;
+      setPlaylistSong(current);
+      return;
+    }
+    lastHeartTapRef.current = now;
+    singleTapTimerRef.current = setTimeout(() => {
+      singleTapTimerRef.current = null;
+      toggleLike(current);
+    }, 240);
+  };
 
   const panResponder = useMemo(
     () =>
@@ -158,6 +192,20 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
 
         <Pressable
           hitSlop={8}
+          accessibilityLabel={isLiked ? 'Unlike (double tap to add to playlist)' : 'Like (double tap to add to playlist)'}
+          onPress={handleHeartPress}
+          style={({ pressed }) => [
+            s.btn,
+            { width: 34 * k, height: 34 * k, borderRadius: 17 * k },
+            pressed && { opacity: 0.6 },
+          ]}
+          testID="mini-player-like"
+        >
+          <AnimatedHeart liked={isLiked} size={18 * k} trackKey={current.id} unlikedColor="#FFFFFF" />
+        </Pressable>
+
+        <Pressable
+          hitSlop={8}
           accessibilityLabel={playing ? 'Pause' : 'Play'}
           onPress={(event) => {
             event.stopPropagation();
@@ -208,6 +256,11 @@ export function MiniPlayer({ aboveDock = true }: { aboveDock?: boolean } = {}) {
           />
         </View>
       </Pressable>
+      <OptionsSheet
+        song={playlistSong}
+        initialSection="playlists"
+        onClose={() => setPlaylistSong(null)}
+      />
     </Animated.View>
   );
 }

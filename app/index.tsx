@@ -249,7 +249,25 @@ export default function Home() {
       <View style={[s.topBar, { paddingHorizontal: 20 * k }]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 * k }}>
           <Image source={require('../assets/icon.png')} style={{ width: 32 * k, height: 32 * k, borderRadius: 8 * k }} />
-          <Text style={{ fontFamily: FONT_SEMI, fontSize: 16 * k, color: '#FFFFFF' }}>Punjabi Beats</Text>
+          <Pressable
+            testID="home-replay-pill"
+            onPress={() => router.push('/replay')}
+            style={({ pressed }) => [
+              {
+                paddingHorizontal: 11 * k,
+                paddingVertical: 5 * k,
+                borderRadius: 999,
+                backgroundColor: '#A64B12',
+                borderWidth: 1,
+                borderColor: 'rgba(255,180,120,0.35)',
+              },
+              pressed && { opacity: 0.78 },
+            ]}
+          >
+            <Text style={{ fontFamily: FONT_BOLD, fontSize: 11 * k, letterSpacing: 0.6, color: '#FFFFFF' }}>
+              REPLAY'26 ▸
+            </Text>
+          </Pressable>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 * k }}>
           <Pressable

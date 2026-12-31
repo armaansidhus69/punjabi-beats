@@ -20,7 +20,7 @@ interface LrclibRecord {
   instrumental?: boolean;
 }
 
-const CACHE_PREFIX = 'pb-lyrics:v1:';
+const CACHE_PREFIX = 'pb-lyrics:v2:';
 const memCache = new Map<string, LyricsResult>();
 
 /** Removes soundtrack tags ("From ..."), featuring credits ("feat./ft./with"), and video/edition suffixes. */
@@ -187,20 +187,24 @@ export async function fetchLyricsFromLrclib(
     }
   };
 
+  let fallbackPlain: LyricsResult | null = null;
+
   // 1. Exact /api/get with title, artist, and duration
   const exact = await getFromGetEndpoint(song.title, song.artist, song.duration, fetchImpl);
-  if (exact) {
+  if (exact?.synced) {
     await saveCache(exact);
     return exact;
   }
+  if (exact?.plain && !fallbackPlain) fallbackPlain = exact;
 
   // 2. Cleaned title + primary artist /api/get fallback
   if (cleanedTitle !== song.title || primary !== song.artist) {
     const cleaned = await getFromGetEndpoint(cleanedTitle, primary, song.duration, fetchImpl);
-    if (cleaned) {
+    if (cleaned?.synced) {
       await saveCache(cleaned);
       return cleaned;
     }
+    if (cleaned?.plain && !fallbackPlain) fallbackPlain = cleaned;
   }
 
   // 3. /api/search by cleaned title + primary artist, scored on title + artist + duration
@@ -223,10 +227,16 @@ export async function fetchLyricsFromLrclib(
       }
     }
     const picked = extractResult(bestRec);
-    if (picked) {
+    if (picked?.synced) {
       await saveCache(picked);
       return picked;
     }
+    if (picked?.plain && !fallbackPlain) fallbackPlain = picked;
+  }
+
+  if (fallbackPlain) {
+    await saveCache(fallbackPlain);
+    return fallbackPlain;
   }
 
   return { synced: null, plain: null };

@@ -652,7 +652,7 @@ export default function Settings() {
             Created by Arman Sidhu
           </Text>
           <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', lineHeight: 20 * k }}>
-            {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.\nCatalogue: YouTube Music (InnerTubeX), JioSaavn & Audius · Synced lyrics: LRCLIB.`}
+            {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.`}
           </Text>
         </View>
       )}
@@ -2894,7 +2894,7 @@ export default function Settings() {
           Created by Arman Sidhu
         </Text>
         <Text style={{ fontFamily: FONT, fontSize: 13 * k, color: '#8E8E93', lineHeight: 20 * k }}>
-          {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.\nCatalogue: YouTube Music (InnerTubeX), JioSaavn & Audius · Synced lyrics: LRCLIB.`}
+          {`Punjabi Beats ${APP_VERSION} — cross-platform music player built with React Native + Expo.`}
         </Text>
       </View>
 

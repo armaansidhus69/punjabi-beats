@@ -42,6 +42,7 @@ export default function Artist() {
   const [selected, setSelected] = useState<Song | null>(null);
   const [starred, setStarred] = useState(false);
   const [showAllAlbums, setShowAllAlbums] = useState(false);
+  const [aboutExpanded, setAboutExpanded] = useState(false);
 
   const playSong = usePlayer((s) => s.playSong);
   const showToast = useUi((s) => s.showToast);
@@ -60,7 +61,47 @@ export default function Artist() {
     setError(null);
     searchSongsWithFallback(queryName, 40, ac.signal)
       .then((res) => {
-        if (!ac.signal.aborted) setSongs(res);
+        if (ac.signal.aborted) return;
+        const target = queryName.toLowerCase();
+        const labelRe = /\b(records|music|entertainment|productions?|films|official|punjabi|channel|studio|label|creations?|edits?)\b/i;
+        const noiseRe = /\s*[\(\[](?:official\s+(?:music\s+)?(?:video|audio|song)|full\s+(?:song|video|audio)|lyric(?:s|al)?|hd|4k|audio|video)[^)\]]*[\)\]]/gi;
+
+        const cleanForArtist = (song: Song): Song => {
+          let title = song.title.split('|')[0].replace(noiseRe, '').replace(/\s+/g, ' ').trim() || song.title;
+          // Strip leading "Akhil - " or "Akhil : " prefix when redundant
+          const prefixRe = new RegExp(`^${queryName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*[:\\-]\\s*`, 'i');
+          title = title.replace(prefixRe, '').trim() || title;
+          const isLabel = labelRe.test(song.artist || '');
+          const artist = isLabel && song.title.toLowerCase().includes(target) ? queryName : song.artist || queryName;
+          return { ...song, title, artist };
+        };
+
+        // Prefer non-yt (JioSaavn official catalogue) tracks, and keep tracks that actually match this artist.
+        const matching = res.filter((s) => {
+          const a = (s.artist || '').toLowerCase();
+          const t = (s.title || '').toLowerCase();
+          return a.includes(target) || t.includes(target);
+        });
+        const base = matching.length > 0 ? matching : res;
+        const sorted = [...base].sort((a, b) => {
+          const aYt = a.id.startsWith('yt:') ? 1 : 0;
+          const bYt = b.id.startsWith('yt:') ? 1 : 0;
+          if (aYt !== bYt) return aYt - bYt;
+          const aExact = (a.artist || '').toLowerCase().includes(target) ? 0 : 1;
+          const bExact = (b.artist || '').toLowerCase().includes(target) ? 0 : 1;
+          return aExact - bExact;
+        });
+
+        const seen = new Set<string>();
+        const cleaned: Song[] = [];
+        for (const s of sorted) {
+          const c = cleanForArtist(s);
+          const key = c.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          cleaned.push(c);
+        }
+        setSongs(cleaned);
       })
       .catch(() => {
         if (!ac.signal.aborted) {
@@ -411,6 +452,167 @@ export default function Artist() {
                   )}
                 </View>
               )}
+
+              {/* Featured on */}
+              <View>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 21 * k, color: '#FFFFFF', marginBottom: 12 * k }}>
+                  Featured on
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 * k }}>
+                  {[
+                    { title: `Presenting ${queryName}`, sub: 'Playlist · Punjabi Beats', q: queryName, art: heroArt },
+                    { title: 'Punjabi Heartbreak', sub: 'Playlist · Punjabi Beats', q: 'Punjabi sad songs', art: songs[1]?.artwork || heroArt },
+                    { title: `${queryName} Essentials`, sub: 'Playlist · Top Hits', q: `${queryName} best songs`, art: songs[2]?.artwork || heroArt },
+                  ].map((item) => (
+                    <Pressable
+                      key={item.title}
+                      onPress={() => router.push({ pathname: '/search', params: { q: item.q } })}
+                      style={({ pressed }) => [{ width: albumSize }, pressed && { opacity: 0.8 }]}
+                    >
+                      <Image
+                        source={item.art ? { uri: item.art } : undefined}
+                        style={{ width: albumSize, height: albumSize, borderRadius: 14 * k, backgroundColor: '#161618' }}
+                        contentFit="cover"
+                      />
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                        {item.title}
+                      </Text>
+                      <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                        {item.sub}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+
+              {/* Playlists by <Artist> */}
+              <View>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 21 * k, color: '#FFFFFF', marginBottom: 12 * k }}>
+                  {`Playlists by ${queryName}`}
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 * k }}>
+                  <Pressable
+                    onPress={() => playSong(songs[0], songs, `${queryName} Live`)}
+                    style={({ pressed }) => [{ width: albumSize }, pressed && { opacity: 0.8 }]}
+                  >
+                    <View
+                      style={{
+                        width: albumSize,
+                        height: albumSize,
+                        borderRadius: 14 * k,
+                        backgroundColor: '#1C1B3A',
+                        overflow: 'hidden',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      {heroArt ? (
+                        <Image source={{ uri: heroArt }} style={{ width: '100%', height: albumSize * 0.62 }} contentFit="cover" />
+                      ) : null}
+                    </View>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                      {`${queryName.toUpperCase()} LIVE`}
+                    </Text>
+                    <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                      {`Playlist · ${queryName} · ${songs.length} tracks`}
+                    </Text>
+                  </Pressable>
+                </ScrollView>
+              </View>
+
+              {/* Fans might also like */}
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 * k }}>
+                  <Text style={{ fontFamily: FONT_BOLD, fontSize: 21 * k, color: '#FFFFFF' }}>
+                    Fans might also like
+                  </Text>
+                  <Pressable onPress={() => router.push('/search')} hitSlop={8}>
+                    <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: '#A1A1AA' }}>Show all</Text>
+                  </Pressable>
+                </View>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14 * k }}>
+                  {(() => {
+                    const relatedMap = new Map<string, string>();
+                    const lowerTarget = queryName.toLowerCase();
+                    for (const s2 of songs) {
+                      for (const part of (s2.artist || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i)) {
+                        const clean = part.trim();
+                        if (!clean || clean.toLowerCase() === lowerTarget || clean.length < 3) continue;
+                        if (!relatedMap.has(clean.toLowerCase())) relatedMap.set(clean.toLowerCase(), clean);
+                      }
+                    }
+                    const fallbackArtists = ['Musahib', 'Rohanpreet Singh', 'Arjan Dhillon', 'Amrinder Gill', 'B Praak', 'Satinder Sartaaj'];
+                    for (const fa of fallbackArtists) {
+                      if (relatedMap.size >= 6) break;
+                      if (fa.toLowerCase() !== lowerTarget && !relatedMap.has(fa.toLowerCase())) {
+                        relatedMap.set(fa.toLowerCase(), fa);
+                      }
+                    }
+                    return [...relatedMap.values()].slice(0, 6).map((name, idx) => (
+                      <Pressable
+                        key={name}
+                        onPress={() => router.push({ pathname: '/artist', params: { name } })}
+                        style={({ pressed }) => [{ width: albumSize }, pressed && { opacity: 0.8 }]}
+                      >
+                        <View
+                          style={{
+                            width: albumSize,
+                            height: albumSize,
+                            borderRadius: 14 * k,
+                            backgroundColor: '#1C1C1E',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {songs[idx]?.artwork ? (
+                            <Image source={{ uri: songs[idx].artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                          ) : (
+                            <Text style={{ fontFamily: FONT_BOLD, fontSize: 28 * k, color: '#FFFFFF' }}>
+                              {name.slice(0, 1).toUpperCase()}
+                            </Text>
+                          )}
+                        </View>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#FFFFFF', marginTop: 8 * k }}>
+                          {name}
+                        </Text>
+                        <Text numberOfLines={1} style={{ fontFamily: FONT_MED, fontSize: 12 * k, color: '#8E8E93', marginTop: 2 * k }}>
+                          Artist
+                        </Text>
+                      </Pressable>
+                    ));
+                  })()}
+                </ScrollView>
+              </View>
+
+              {/* About the artist */}
+              <View>
+                <Text style={{ fontFamily: FONT_BOLD, fontSize: 21 * k, color: '#FFFFFF', marginBottom: 8 * k }}>
+                  About the artist
+                </Text>
+                <Text
+                  numberOfLines={aboutExpanded ? undefined : 2}
+                  style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: 'rgba(255,255,255,0.78)', lineHeight: 20 * k }}
+                >
+                  {`Listen to ${queryName}'s top tracks, albums, and curated playlists on Punjabi Beats. Synced lyrics and high-quality audio included.`}
+                </Text>
+                <Pressable onPress={() => setAboutExpanded((v) => !v)} hitSlop={8} style={{ marginTop: 4 * k, marginBottom: 12 * k, alignSelf: 'flex-start' }}>
+                  <Text style={{ fontFamily: FONT_SEMI, fontSize: 13.5 * k, color: '#A78BFA' }}>
+                    {aboutExpanded ? 'Less' : 'More'}
+                  </Text>
+                </Pressable>
+                <View style={{ gap: 8 * k, alignItems: 'flex-start' }}>
+                  <View style={{ paddingHorizontal: 14 * k, paddingVertical: 8 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }}>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>
+                      {`${songs.length} ${songs.length === 1 ? 'track' : 'tracks'} available`}
+                    </Text>
+                  </View>
+                  <View style={{ paddingHorizontal: 14 * k, paddingVertical: 8 * k, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }}>
+                    <Text style={{ fontFamily: FONT_SEMI, fontSize: 12.5 * k, color: '#FFFFFF' }}>
+                      {`${albums.length} ${albums.length === 1 ? 'album' : 'albums'} · Punjabi Beats`}
+                    </Text>
+                  </View>
+                </View>
+              </View>
             </>
           )}
         </View>
