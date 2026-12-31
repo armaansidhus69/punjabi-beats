@@ -67,3 +67,9 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Smoke check live site
+        run: |
+          curl -sf --retry 3 --retry-delay 5 https://armaansidhus69.github.io/punjabi-beats/ | grep -q "Punjabi Beats"
+          curl -sf --retry 3 --retry-delay 5 https://armaansidhus69.github.io/punjabi-beats/app/ > /dev/null
+          echo "Smoke check passed."
