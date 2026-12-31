@@ -1909,12 +1909,16 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
       jamSyncHook?.onAction('pause', get().position);
     } else if ((error || (pausedAtMs > 0 && Date.now() - pausedAtMs > IDLE_RESUME_REFRESH_MS)) && current) {
       // Previous attempt failed OR paused for >10 min (OS may have dropped the
-      // buffer or signed stream URL may have expired). Refresh and re-prepare.
+      // buffer or signed stream URL may have expired). Save position, refresh, and re-prepare.
+      const resumePos = get().position;
+      if (resumePos > 0) {
+        pendingResume = { songId: current.id, position: resumePos };
+      }
       userPaused = false;
       pausedAtMs = 0;
       set({ playing: true, error: null, buffering: true });
       startPlaybackWithFallback(current);
-      jamSyncHook?.onAction('play', get().position);
+      jamSyncHook?.onAction('play', resumePos);
     } else {
       userPaused = false;
       pausedAtMs = 0;
@@ -1952,16 +1956,23 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     if (wantPlaying) {
       userPaused = false;
-      const failedCurrent = get().error ? get().current : null;
-      if (failedCurrent) {
+      const cur = get().current;
+      const idleExpired = pausedAtMs > 0 && Date.now() - pausedAtMs > IDLE_RESUME_REFRESH_MS;
+      pausedAtMs = 0;
+      if ((get().error || idleExpired) && cur) {
+        const resumePos = get().position;
+        if (resumePos > 0) {
+          pendingResume = { songId: cur.id, position: resumePos };
+        }
         set({ playing: true, error: null, buffering: true });
-        startPlaybackWithFallback(failedCurrent);
+        startPlaybackWithFallback(cur);
       } else {
         try { player.play(); } catch {}
         set({ playing: true, error: null });
       }
     } else {
       userPaused = true;
+      pausedAtMs = Date.now();
       try { player.pause(); } catch {}
       set({ playing: false });
     }
