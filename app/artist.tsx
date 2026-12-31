@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   Platform,
   Pressable,
   ScrollView,
@@ -343,7 +343,7 @@ export default function Artist() {
         {/* Body */}
         <View style={{ paddingHorizontal: 18 * k, paddingTop: 14 * k, gap: 24 * k }}>
           {loading ? (
-            <ActivityIndicator color="#FFFFFF" style={{ marginTop: 32 * k }} />
+            <ArtistSkeleton k={k} />
           ) : error ? (
             <View style={{ gap: 10 * k, alignItems: 'flex-start' }}>
               <Text style={{ fontFamily: FONT_MED, fontSize: 14 * k, color: UI.danger }}>{error}</Text>
@@ -631,6 +631,87 @@ export default function Artist() {
       </ScrollView>
 
       <OptionsSheet song={selected} onClose={() => setSelected(null)} />
+    </View>
+  );
+}
+
+function ArtistSkeleton({ k }: { k: number }) {
+  const pulse = useMemo(() => new Animated.Value(0.45), []);
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, {
+          toValue: 0.9,
+          duration: 650,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+        Animated.timing(pulse, {
+          toValue: 0.45,
+          duration: 650,
+          useNativeDriver: Platform.OS !== 'web',
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  return (
+    <View style={{ marginTop: 18 * k, gap: 14 * k }}>
+      {/* Recent Album card skeleton */}
+      <Animated.View
+        style={{
+          height: 88 * k,
+          borderRadius: 16 * k,
+          backgroundColor: 'rgba(255,255,255,0.08)',
+          opacity: pulse,
+        }}
+      />
+      {/* Top Songs heading skeleton */}
+      <Animated.View
+        style={{
+          width: 120 * k,
+          height: 20 * k,
+          borderRadius: 8 * k,
+          backgroundColor: 'rgba(255,255,255,0.1)',
+          opacity: pulse,
+        }}
+      />
+      {/* 5 song row skeletons matching SongListRow height */}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 * k, paddingVertical: 4 * k }}>
+          <Animated.View
+            style={{
+              width: 52 * k,
+              height: 52 * k,
+              borderRadius: 8 * k,
+              backgroundColor: 'rgba(255,255,255,0.09)',
+              opacity: pulse,
+            }}
+          />
+          <View style={{ flex: 1, gap: 8 * k }}>
+            <Animated.View
+              style={{
+                width: `${68 - i * 5}%`,
+                height: 14 * k,
+                borderRadius: 6 * k,
+                backgroundColor: 'rgba(255,255,255,0.1)',
+                opacity: pulse,
+              }}
+            />
+            <Animated.View
+              style={{
+                width: '40%',
+                height: 11 * k,
+                borderRadius: 6 * k,
+                backgroundColor: 'rgba(255,255,255,0.07)',
+                opacity: pulse,
+              }}
+            />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
