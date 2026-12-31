@@ -210,6 +210,8 @@ let lastSkipAt = 0;
 let lastEndedKey = '';
 let lastEndedAt = 0;
 let userPaused = false;
+let pausedAtMs = 0;
+const IDLE_RESUME_REFRESH_MS = 10 * 60 * 1000;
 let fetchingMoreForNext = false;
 let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingLoadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1901,18 +1903,21 @@ export const usePlayer = create<PlayerState & PlayerActions>()(persist((set, get
     }
     if (playing) {
       userPaused = true;
+      pausedAtMs = Date.now();
       player.pause();
       set({ playing: false });
       jamSyncHook?.onAction('pause', get().position);
-    } else if (error && current) {
-      // Previous attempt failed (offline / expired stream). Pressing play
-      // retries from scratch so the link can be refreshed or a fallback tried.
+    } else if ((error || (pausedAtMs > 0 && Date.now() - pausedAtMs > IDLE_RESUME_REFRESH_MS)) && current) {
+      // Previous attempt failed OR paused for >10 min (OS may have dropped the
+      // buffer or signed stream URL may have expired). Refresh and re-prepare.
       userPaused = false;
+      pausedAtMs = 0;
       set({ playing: true, error: null, buffering: true });
       startPlaybackWithFallback(current);
       jamSyncHook?.onAction('play', get().position);
     } else {
       userPaused = false;
+      pausedAtMs = 0;
       player.play();
       set({ playing: true, error: null });
       jamSyncHook?.onAction('play', get().position);
