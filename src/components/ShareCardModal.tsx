@@ -9,15 +9,16 @@ import { songShareUrl } from '../api/deepLinks';
 import { FONT_BOLD, FONT_MED, FONT_SEMI } from '../theme/fonts';
 import { useUi } from '../store/ui';
 import { shareOrSavePngBase64 } from '../utils/recapImageExport';
-import { buildShareCardSvg, type ShareCardPayload } from '../utils/shareCardExport';
+import { buildShareCardSvg, isLightCardBg, SHARE_CARD_PALETTES, type ShareCardPayload } from '../utils/shareCardExport';
 
 export type { ShareCardPayload };
 
-const CARD_THEMES = [
-  { id: 'obsidian', bg: '#16161B', border: 'rgba(255,255,255,0.16)', swatch: '#1E1E24' },
-  { id: 'teal', bg: '#0D4F52', border: 'rgba(130,235,235,0.28)', swatch: '#0D6E73' },
-  { id: 'amber', bg: '#3B2810', border: 'rgba(255,210,125,0.28)', swatch: '#6B481B' },
-] as const;
+const CARD_THEMES = SHARE_CARD_PALETTES.map((bg) => ({
+  id: bg,
+  bg,
+  border: isLightCardBg(bg) ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.18)',
+  swatch: bg,
+}));
 
 export function ShareCardModal({
   song,
@@ -31,6 +32,7 @@ export function ShareCardModal({
   onClose: () => void;
 }) {
   const [themeIdx, setThemeIdx] = useState(0);
+  const [cardMode, setCardMode] = useState<'song' | 'lyrics'>('song');
   const showToast = useUi((s) => s.showToast);
   const exportSvgRef = useRef<Svg | null>(null);
 
@@ -49,6 +51,14 @@ export function ShareCardModal({
   if (!card || !visible) return null;
 
   const theme = CARD_THEMES[themeIdx] ?? CARD_THEMES[0];
+  const isLight = isLightCardBg(theme.bg);
+  const cardFg = isLight ? '#111111' : '#FFFFFF';
+  const cardMuted = isLight ? 'rgba(17,17,17,0.68)' : 'rgba(255,255,255,0.75)';
+  const lyricLines = (card.lyrics || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, 6);
   const shareUrl = card.url || '';
   const shareText = shareUrl
     ? `${card.title} — ${card.subtitle}\n${shareUrl}`
@@ -156,21 +166,70 @@ export function ShareCardModal({
 
           {/* Preview Card */}
           <View style={[s.card, { backgroundColor: theme.bg, borderColor: theme.border }]}>
-            <View style={s.artworkWrap}>
-              {card.artwork ? (
-                <Image source={{ uri: card.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
-              ) : null}
-            </View>
-            <Text numberOfLines={2} style={s.title}>
-              {card.title}
-            </Text>
-            <Text numberOfLines={1} style={s.artist}>
-              {card.subtitle}
-            </Text>
+            {cardMode === 'lyrics' ? (
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+                  <View style={{ width: 40, height: 40, borderRadius: 8, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.12)' }}>
+                    {card.artwork ? (
+                      <Image source={{ uri: card.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    ) : null}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={[s.title, { fontSize: 14.5, color: cardFg }]}>{card.title}</Text>
+                    <Text numberOfLines={1} style={[s.artist, { fontSize: 12, color: cardMuted }]}>{`Song · ${card.subtitle}`}</Text>
+                  </View>
+                </View>
+                {lyricLines.length > 0 ? (
+                  <View style={{ gap: 4, marginVertical: 8 }}>
+                    {lyricLines.map((line, i) => (
+                      <Text key={i} numberOfLines={2} style={{ fontFamily: FONT_BOLD, fontSize: 17, lineHeight: 22, color: cardFg }}>
+                        {line}
+                      </Text>
+                    ))}
+                  </View>
+                ) : (
+                  <Text style={{ fontFamily: FONT_MED, fontSize: 13.5, color: cardMuted, marginVertical: 18 }}>
+                    Lyrics preview unavailable for this track.
+                  </Text>
+                )}
+              </View>
+            ) : (
+              <>
+                <View style={s.artworkWrap}>
+                  {card.artwork ? (
+                    <Image source={{ uri: card.artwork }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                  ) : null}
+                </View>
+                <Text numberOfLines={2} style={[s.title, { color: cardFg }]}>
+                  {card.title}
+                </Text>
+                <Text numberOfLines={1} style={[s.artist, { color: cardMuted }]}>
+                  {card.subtitle}
+                </Text>
+              </>
+            )}
             <View style={s.brandRow}>
-              <View style={s.brandDot} />
-              <Text style={s.brandText}>Punjabi Beats</Text>
+              <View style={[s.brandDot, isLight && { backgroundColor: '#111111' }]} />
+              <Text style={[s.brandText, { color: cardFg }]}>Punjabi Beats</Text>
             </View>
+          </View>
+
+          {/* Song | Lyrics toggle */}
+          <View style={s.modeToggle}>
+            {(['song', 'lyrics'] as const).map((m) => {
+              const active = cardMode === m;
+              return (
+                <Pressable
+                  key={m}
+                  onPress={() => setCardMode(m)}
+                  style={[s.modeTab, active && s.modeTabActive]}
+                >
+                  <Text style={[s.modeTabText, active && s.modeTabTextActive]}>
+                    {m === 'song' ? 'Song' : 'Lyrics'}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
 
           {/* Theme Swatches */}
@@ -325,6 +384,31 @@ const s = StyleSheet.create({
     fontFamily: FONT_SEMI,
     fontSize: 12,
     color: 'rgba(255,255,255,0.86)',
+  },
+  modeToggle: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 999,
+    padding: 3,
+    marginTop: 16,
+    width: 220,
+  },
+  modeTab: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  modeTabActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  modeTabText: {
+    fontFamily: FONT_SEMI,
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.75)',
+  },
+  modeTabTextActive: {
+    color: '#111111',
   },
   swatches: {
     flexDirection: 'row',
