@@ -15,8 +15,8 @@ const BASES = [
 ];
 let activeBase: string | null = null;
 
-const MIRROR_TIMEOUT_MS = 6000;
-const MIRROR_COOLDOWN_MS = 120_000;
+const MIRROR_TIMEOUT_MS = 10000;
+const MIRROR_COOLDOWN_MS = 15_000;
 const CACHE_TTL_MS = 180_000;
 const MAX_CACHE_ENTRIES = 60;
 

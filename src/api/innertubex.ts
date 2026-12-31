@@ -6,7 +6,7 @@ import { createRequestId, logger } from '../utils/logger.ts';
 export const DEFAULT_INNERTUBEX_URL = 'http://127.0.0.1:8080';
 export const CLOUD_INNERTUBEX_URL = 'https://zlokwrnztnxwxkwdyeak.supabase.co/functions/v1/yt-music';
 const HEALTH_TIMEOUT_MS = 2500;
-const SEARCH_TIMEOUT_MS = 4000;
+const SEARCH_TIMEOUT_MS = 8000;
 
 interface MediaItemDto {
   id: string;
