@@ -347,7 +347,7 @@ export default function Layout() {
   }, []);
 
   if (!fontsLoaded || !authChecked) return null;
-  if (!user) {
+  if (!user && !Platform.isTV) {
     return (
       <SafeAreaProvider>
         <StatusBar style={isLight ? 'dark' : 'light'} />
