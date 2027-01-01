@@ -15,8 +15,8 @@ const BASES = [
 ];
 let activeBase: string | null = null;
 
-const MIRROR_TIMEOUT_MS = 3500;
-const MIRROR_COOLDOWN_MS = 30_000;
+const MIRROR_TIMEOUT_MS = 10000;
+const MIRROR_COOLDOWN_MS = 15_000;
 const CACHE_TTL_MS = 180_000;
 const MAX_CACHE_ENTRIES = 60;
 
@@ -222,28 +222,20 @@ async function searchAudiusSongs(query: string, limit = 20, signal?: AbortSignal
 }
 
 export async function searchSongs(query: string, limit = 20, signal?: AbortSignal): Promise<Song[]> {
-  // Query JioSaavn and Audius in parallel so slow/empty JioSaavn mirrors never block search.
-  const saavnPromise = apiGet<{ data?: { results?: RawSong[] } }>(
-    `/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,
-    signal,
-  )
-    .then((json) => {
-      const quality = currentAudioQuality();
-      return (json.data?.results || []).map((r) => mapSong(r, quality)).filter((s) => s.streamUrl);
-    })
-    .catch((err) => {
-      if (signal?.aborted) throw err;
-      return [] as Song[];
-    });
-
-  const audiusPromise = searchAudiusSongs(query, limit, signal).catch((err) => {
+  let songs: Song[] = [];
+  try {
+    const json = await apiGet<{ data?: { results?: RawSong[] } }>(
+      `/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`,
+      signal,
+    );
+    const quality = currentAudioQuality();
+    songs = (json.data?.results || []).map((r) => mapSong(r, quality)).filter((s) => s.streamUrl);
+  } catch (err) {
     if (signal?.aborted) throw err;
-    return [] as Song[];
-  });
-
-  const [saavnRes, audiusRes] = await Promise.all([saavnPromise, audiusPromise]);
-  if (saavnRes.length > 0) return saavnRes;
-  return audiusRes;
+  }
+  if (songs.length > 0) return songs;
+  // When JioSaavn mirrors return empty/403/429 (e.g. rate-limited), fall back to Audius.
+  return searchAudiusSongs(query, limit, signal);
 }
 
 export type HomeLanguage = 'global' | 'punjabi' | 'hindi' | 'english';
