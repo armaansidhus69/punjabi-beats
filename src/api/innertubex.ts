@@ -128,6 +128,92 @@ export async function searchInnerTubeSongs(
   }
 }
 
+/**
+ * Queries YouTube's InnerTube search endpoint directly from the device's own IP
+ * (avoids Supabase cloud IP HTTP 403 blocks on Android/iOS).
+ */
+async function searchDirectYouTubeSongs(
+  query: string,
+  limit = 20,
+  signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Song[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const res = await fetchImpl('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+    method: 'POST',
+    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+    },
+    body: JSON.stringify({
+      context: { client: { clientName: 'WEB', clientVersion: '2.20241126.01.00', hl: 'en', gl: 'IN' } },
+      query: q,
+    }),
+  });
+  if (!res.ok) throw new Error(`YT direct HTTP ${res.status}`);
+  const data = (await res.json()) as Record<string, unknown>;
+  const out: Song[] = [];
+  const seen = new Set<string>();
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object' || out.length >= limit) return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    const obj = node as Record<string, any>;
+    const vr = obj.videoRenderer;
+    if (vr && typeof vr.videoId === 'string' && !seen.has(vr.videoId)) {
+      const title = String(
+        vr.title?.simpleText || (Array.isArray(vr.title?.runs) ? vr.title.runs.map((r: any) => r?.text || '').join('') : ''),
+      ).trim();
+      const artist = String(
+        vr.ownerText?.simpleText ||
+          (Array.isArray(vr.ownerText?.runs) ? vr.ownerText.runs.map((r: any) => r?.text || '').join('') : '') ||
+          vr.shortBylineText?.simpleText ||
+          (Array.isArray(vr.shortBylineText?.runs) ? vr.shortBylineText.runs.map((r: any) => r?.text || '').join('') : '') ||
+          'YouTube',
+      )
+        .replace(/\s*-\s*Topic$/i, '')
+        .trim();
+      const lenStr = String(
+        vr.lengthText?.simpleText ||
+          (Array.isArray(vr.lengthText?.runs) ? vr.lengthText.runs.map((r: any) => r?.text || '').join('') : ''),
+      ).trim();
+      const parts = lenStr.split(':').map((n) => parseInt(n, 10));
+      const dur =
+        parts.length === 2 && parts.every((n) => !Number.isNaN(n))
+          ? parts[0] * 60 + parts[1]
+          : parts.length === 3 && parts.every((n) => !Number.isNaN(n))
+            ? parts[0] * 3600 + parts[1] * 60 + parts[2]
+            : 0;
+      const thumbs = Array.isArray(vr.thumbnail?.thumbnails) ? vr.thumbnail.thumbnails : [];
+      const artwork = thumbs.length
+        ? String(thumbs[thumbs.length - 1]?.url || '')
+        : `https://i.ytimg.com/vi/${vr.videoId}/hqdefault.jpg`;
+      if (title && dur > 0) {
+        seen.add(vr.videoId);
+        out.push({
+          id: `yt:${vr.videoId}`,
+          title,
+          artist,
+          album: '',
+          duration: dur,
+          artwork,
+          streamUrl: `${CLOUD_INNERTUBEX_URL}/stream?id=${encodeURIComponent(`yt:${vr.videoId}`)}`,
+        });
+      }
+    }
+    for (const val of Object.values(obj)) {
+      if (val && typeof val === 'object') walk(val);
+    }
+  };
+  walk(data);
+  return out;
+}
+
 export async function searchCloudYouTubeSongs(
   query: string,
   limit = 20,
@@ -143,6 +229,17 @@ export async function searchCloudYouTubeSongs(
   const requestId = createRequestId('ytc');
   const start = Date.now();
   try {
+    // On native Android/iOS (no browser CORS), query YouTube InnerTube directly from
+    // the user's IP so Supabase cloud IP 403 blocks never break Punjabi/artist search.
+    const isNative = typeof window === 'undefined' || typeof document === 'undefined';
+    if (isNative) {
+      try {
+        const direct = await searchDirectYouTubeSongs(q, limit, ac.signal, fetchImpl);
+        if (direct.length > 0) return direct;
+      } catch {
+        if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      }
+    }
     const res = await fetchImpl(
       `${CLOUD_INNERTUBEX_URL}/search?q=${encodeURIComponent(q)}&limit=${limit}`,
       { signal: ac.signal, headers: { 'X-Request-ID': requestId } },
