@@ -5,7 +5,7 @@ import { useRouter } from 'expo-router';
 import type { User } from '@supabase/supabase-js';
 import { supabase, SUPABASE_ANON_KEY } from '../src/api/supabase';
 
-export default function LoginScreen({ onContinueGuest }: { onContinueGuest?: () => void } = {}) {
+export default function LoginScreen() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,20 +86,9 @@ export default function LoginScreen({ onContinueGuest }: { onContinueGuest?: () 
             <Text style={styles.secondaryBtnText}>Sign out</Text>
           </Pressable>
         ) : (
-          <>
-            <Pressable style={styles.primaryBtn} onPress={handleGoogleLogin}>
-              <Text style={styles.primaryBtnText}>Continue with Google</Text>
-            </Pressable>
-            {onContinueGuest && (
-              <Pressable
-                testID="login-continue-guest"
-                style={[styles.secondaryBtn, { marginTop: 10 }]}
-                onPress={onContinueGuest}
-              >
-                <Text style={styles.secondaryBtnText}>Continue without signing in</Text>
-              </Pressable>
-            )}
-          </>
+          <Pressable style={styles.primaryBtn} onPress={handleGoogleLogin}>
+            <Text style={styles.primaryBtnText}>Continue with Google</Text>
+          </Pressable>
         )}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -117,7 +106,7 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     position: 'absolute',
-    top: 20,
+    top: 48,
     left: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,

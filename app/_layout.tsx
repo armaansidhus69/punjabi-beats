@@ -36,6 +36,7 @@ import { installGlobalErrorHandlers, logger } from '../src/utils/logger';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../src/api/supabase';
 import { useLibrary } from '../src/store/library';
+import { useListeningHistory } from '../src/store/listeningHistory';
 import {
   clearLibrarySyncTimer,
   pullAndMergeLibrary,
@@ -114,7 +115,6 @@ export default function Layout() {
   const [booted, setBooted] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-  const [guestMode, setGuestMode] = useState(false);
   const themeMode = useUi((s) => s.themeMode);
   const systemScheme = useColorScheme();
   const isLight = themeMode === 'light' || (themeMode === 'system' && systemScheme === 'light');
@@ -272,8 +272,12 @@ export default function Layout() {
     const unsubLibrary = useLibrary.subscribe(() => {
       scheduleLibraryPush(uid);
     });
+    const unsubHistory = useListeningHistory.subscribe(() => {
+      scheduleLibraryPush(uid);
+    });
     return () => {
       unsubLibrary();
+      unsubHistory();
       clearLibrarySyncTimer();
     };
   }, [user?.id]);
@@ -343,11 +347,11 @@ export default function Layout() {
   }, []);
 
   if (!fontsLoaded || !authChecked) return null;
-  if (!user && !guestMode) {
+  if (!user) {
     return (
       <SafeAreaProvider>
         <StatusBar style={isLight ? 'dark' : 'light'} />
-        <LoginScreen onContinueGuest={() => setGuestMode(true)} />
+        <LoginScreen />
       </SafeAreaProvider>
     );
   }
